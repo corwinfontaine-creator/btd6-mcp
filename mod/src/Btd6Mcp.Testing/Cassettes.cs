@@ -50,7 +50,7 @@ public static class Cassettes
     }
 
     public static string[] Read(string path) =>
-        File.ReadAllText(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        File.ReadAllText(path).Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>The protocol version a cassette was recorded with (its first line's tag).</summary>
     public static string? ProtocolOf(string[] lines) =>
