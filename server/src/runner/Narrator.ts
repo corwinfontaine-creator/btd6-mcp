@@ -323,6 +323,9 @@ export class Narrator {
     const prev = b && matchId ? this.boards.get(matchId) : undefined;
     const parts: string[] = [...(extra.lead ?? [])];
 
+    if (env.ok && call.tool === 'get_match' && !b) {
+      parts.push(`Not in a Match: you are ${place(env.screen.id)}. Call start_match or continue_save first.`);
+    }
     if (env.ok) parts.push(...outcome(call, env, result, prev));
     else if (env.error) parts.push(...errorText(call, env.error, env, prev));
 
