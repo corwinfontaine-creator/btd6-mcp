@@ -129,7 +129,10 @@ async function runTicket(spec: ToolSpec & { route: { kind: 'run'; plan: string }
           .notify({ method: 'notifications/progress', params: { progressToken, progress: progressCount, message: narrator.progress(progress) } })
           .catch((e: unknown) => log('progress notification failed', e));
       }
-      if (ctx.mcpReq.signal.aborted) cancel(ticket);
+      if (ctx.mcpReq.signal.aborted) {
+        cancel(ticket);
+        return env;
+      }
       if (Date.now() >= deadline) {
         cancel(ticket);
         const seconds = timeoutSeconds(spec, input);
