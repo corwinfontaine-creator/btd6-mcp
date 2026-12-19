@@ -125,7 +125,7 @@ public sealed class HostRig : IScenarioTarget, IDisposable
         if (protocolHeader is not null) req.Headers.TryAddWithoutValidation(ProtocolInfo.VersionHeader, protocolHeader);
         using var res = _http.Send(req);
         var text = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-        return new Reply((int)res.StatusCode, JsonNode.Parse(text)!, text);
+        return new Reply((int)res.StatusCode, JsonNode.Parse(text)!, text, body);
     }
 
     public T WithWorld<T>(Func<FakeWorld, T> action)

@@ -12,7 +12,7 @@ using Btd6Mcp.Core.Events;
 namespace Btd6Mcp.Testing;
 
 /// <summary>A reply as the TS side would parse it.</summary>
-public sealed record Reply(int Status, JsonNode Body, string Raw)
+public sealed record Reply(int Status, JsonNode Body, string Raw, string? RequestBody = null)
 {
     public bool Ok => (bool?)Body["ok"] == true;
     public string? ErrorCode => (string?)Body["error"]?["code"] ?? (Status != 200 ? (string?)Body["code"] : null);
@@ -60,7 +60,7 @@ public sealed class CoreRig : IScenarioTarget
         var task = SendAsync(endpoint, body, protocolHeader);
         Pump(task);
         var res = task.Result;
-        return new Reply(res.Status, JsonNode.Parse(res.Body)!, res.Body);
+        return new Reply(res.Status, JsonNode.Parse(res.Body)!, res.Body, body);
     }
 
     public Reply Run(string plan, JsonObject? args = null, int waitMs = ProtocolInfo.MaxWaitMs, bool? confirm = null, string? quoteId = null)
