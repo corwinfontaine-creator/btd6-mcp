@@ -1,0 +1,933 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Game status",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object",
+    },
+    "name": "get_status",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Match state",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object",
+    },
+    "name": "get_match",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Tower details",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "tower": {
+          "description": "Tower Id, from get_match or a Turn Report (the #7 in "Dart Monkey #7").",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "tower",
+      ],
+      "type": "object",
+    },
+    "name": "get_tower",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Tower Types",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "includeLocked": {
+          "default": true,
+          "description": "Include Tower Types and Heroes the Profile has not unlocked (flagged as locked).",
+          "type": "boolean",
+        },
+      },
+      "type": "object",
+    },
+    "name": "list_tower_types",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Check a placement",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "at": {
+          "description": "A World Position on the Map, as shown on the screenshot grid or get_map.",
+          "properties": {
+            "x": {
+              "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
+              "type": "number",
+            },
+            "y": {
+              "description": "World Position y: board units, origin at the centre of the Map, positive upward.",
+              "type": "number",
+            },
+          },
+          "required": [
+            "x",
+            "y",
+          ],
+          "type": "object",
+        },
+        "towerType": {
+          "description": "Tower Type or Hero, by id or display name ("DartMonkey", "dart monkey", "Quincy"). See list_tower_types.",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "towerType",
+        "at",
+      ],
+      "type": "object",
+    },
+    "name": "check_placement",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Map layout",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "simplify": {
+          "description": "Round points to whole units and drop repeated points, for a shorter answer.",
+          "type": "boolean",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_map",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Screenshot with grid",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "gridStep": {
+          "default": 20,
+          "description": "Distance between grid lines, in World Position units.",
+          "maximum": 200,
+          "minimum": 5,
+          "type": "number",
+        },
+        "longEdge": {
+          "description": "Long edge of the returned image in pixels (default 1568, max 2576). Never enlarges.",
+          "maximum": 2576,
+          "minimum": 256,
+          "type": "integer",
+        },
+      },
+      "type": "object",
+    },
+    "name": "screenshot",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Profile",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "sections": {
+          "description": "Only these sections; all when omitted.",
+          "items": {
+            "description": "One section of the Profile.",
+            "enum": [
+              "currency",
+              "knowledge",
+              "unlocks",
+              "inventory",
+            ],
+            "type": "string",
+          },
+          "type": "array",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_profile",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Current events",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "kinds": {
+          "description": "Only these kinds; all when omitted.",
+          "items": {
+            "description": "One event kind.",
+            "enum": [
+              "races",
+              "bosses",
+              "ct",
+              "odyssey",
+              "daily",
+            ],
+            "type": "string",
+          },
+          "type": "array",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_current_events",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Place a Tower",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "at": {
+          "description": "A World Position on the Map, as shown on the screenshot grid or get_map.",
+          "properties": {
+            "x": {
+              "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
+              "type": "number",
+            },
+            "y": {
+              "description": "World Position y: board units, origin at the centre of the Map, positive upward.",
+              "type": "number",
+            },
+          },
+          "required": [
+            "x",
+            "y",
+          ],
+          "type": "object",
+        },
+        "towerType": {
+          "description": "Tower Type or Hero, by id or display name ("DartMonkey", "dart monkey", "Quincy"). See list_tower_types.",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "towerType",
+        "at",
+      ],
+      "type": "object",
+    },
+    "name": "place_tower",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Upgrade a Tower",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "to": {
+          "description": "Target Tiers top-middle-bottom, as in "0-0-2" or "2-0-4", or "paragon".",
+          "pattern": "^([0-5]-[0-5]-[0-5]|paragon)$",
+          "type": "string",
+        },
+        "tower": {
+          "description": "Tower Id, from get_match or a Turn Report (the #7 in "Dart Monkey #7").",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "tower",
+        "to",
+      ],
+      "type": "object",
+    },
+    "name": "upgrade_tower",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Sell a Tower",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "tower": {
+          "description": "Tower Id, from get_match or a Turn Report (the #7 in "Dart Monkey #7").",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "tower",
+      ],
+      "type": "object",
+    },
+    "name": "sell_tower",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Set Targeting",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "at": {
+          "description": "Target point as a World Position, for Towers that take one.",
+          "properties": {
+            "x": {
+              "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
+              "type": "number",
+            },
+            "y": {
+              "description": "World Position y: board units, origin at the centre of the Map, positive upward.",
+              "type": "number",
+            },
+          },
+          "required": [
+            "x",
+            "y",
+          ],
+          "type": "object",
+        },
+        "targeting": {
+          "description": "A Targeting option from get_tower, such as "First", "Last", "Close", "Strong".",
+          "type": "string",
+        },
+        "tower": {
+          "description": "Tower Id, from get_match or a Turn Report (the #7 in "Dart Monkey #7").",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "tower",
+      ],
+      "type": "object",
+    },
+    "name": "set_targeting",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Use an Ability",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ability": {
+          "description": "Ability id or name from get_tower; omit when the Tower has only one.",
+          "type": "string",
+        },
+        "at": {
+          "description": "World Position, for Abilities that need one.",
+          "properties": {
+            "x": {
+              "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
+              "type": "number",
+            },
+            "y": {
+              "description": "World Position y: board units, origin at the centre of the Map, positive upward.",
+              "type": "number",
+            },
+          },
+          "required": [
+            "x",
+            "y",
+          ],
+          "type": "object",
+        },
+        "tower": {
+          "description": "Tower Id, from get_match or a Turn Report (the #7 in "Dart Monkey #7").",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "tower",
+      ],
+      "type": "object",
+    },
+    "name": "use_ability",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Use a Hero Panel control",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "at": {
+          "description": "World Position, for controls that place something.",
+          "properties": {
+            "x": {
+              "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
+              "type": "number",
+            },
+            "y": {
+              "description": "World Position y: board units, origin at the centre of the Map, positive upward.",
+              "type": "number",
+            },
+          },
+          "required": [
+            "x",
+            "y",
+          ],
+          "type": "object",
+        },
+        "control": {
+          "description": "Control id from the Hero Panel in get_tower.",
+          "type": "string",
+        },
+        "item": {
+          "description": "For a shop control: the item to buy or place.",
+          "type": "string",
+        },
+        "onTower": {
+          "description": "Tower Id, for controls applied to a Tower.",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "control",
+      ],
+      "type": "object",
+    },
+    "name": "use_hero_panel",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Use a Power",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "at": {
+          "description": "World Position, for Powers placed on the Map.",
+          "properties": {
+            "x": {
+              "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
+              "type": "number",
+            },
+            "y": {
+              "description": "World Position y: board units, origin at the centre of the Map, positive upward.",
+              "type": "number",
+            },
+          },
+          "required": [
+            "x",
+            "y",
+          ],
+          "type": "object",
+        },
+        "onTower": {
+          "description": "Tower Id, for Powers applied to a Tower.",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+        "power": {
+          "description": "Power id or name, from get_profile.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "power",
+      ],
+      "type": "object",
+    },
+    "name": "use_power",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Place an Insta Monkey",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "at": {
+          "description": "A World Position on the Map, as shown on the screenshot grid or get_map.",
+          "properties": {
+            "x": {
+              "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
+              "type": "number",
+            },
+            "y": {
+              "description": "World Position y: board units, origin at the centre of the Map, positive upward.",
+              "type": "number",
+            },
+          },
+          "required": [
+            "x",
+            "y",
+          ],
+          "type": "object",
+        },
+        "tiers": {
+          "description": "Tiers of the owned Insta Monkey, as in "2-0-3". See get_profile.",
+          "pattern": "^[0-5]-[0-5]-[0-5]$",
+          "type": "string",
+        },
+        "towerType": {
+          "description": "Tower Type or Hero, by id or display name ("DartMonkey", "dart monkey", "Quincy"). See list_tower_types.",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "towerType",
+        "tiers",
+        "at",
+      ],
+      "type": "object",
+    },
+    "name": "place_insta_monkey",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Play a Round",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "fastForward": {
+          "description": "Turn fast forward on or off first; unchanged when omitted.",
+          "type": "boolean",
+        },
+        "timeoutSec": {
+          "default": 600,
+          "description": "Give up waiting after this many seconds (max 900). The game is left as it is.",
+          "maximum": 900,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "type": "object",
+    },
+    "name": "play_round",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Start a Round",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object",
+    },
+    "name": "start_round",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Wait for the game",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "round": {
+          "description": "With until "round": the Round number to wait for, as the player sees it (from 1).",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "timeoutSec": {
+          "default": 300,
+          "description": "Give up waiting after this many seconds (max 900). The game is left as it is.",
+          "maximum": 900,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "until": {
+          "description": "What to wait for: the current Round to end, the Match to end, or Round \`round\` to start.",
+          "enum": [
+            "round_end",
+            "match_end",
+            "round",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "until",
+      ],
+      "type": "object",
+    },
+    "name": "wait_for",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Set speed",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "autoStart": {
+          "description": "Start each Round automatically; unchanged when omitted.",
+          "type": "boolean",
+        },
+        "fastForward": {
+          "description": "Fast forward on or off; unchanged when omitted.",
+          "type": "boolean",
+        },
+      },
+      "type": "object",
+    },
+    "name": "set_speed",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Start a Match",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "difficulty": {
+          "description": "The Difficulty.",
+          "enum": [
+            "Easy",
+            "Medium",
+            "Hard",
+            "Impoppable",
+          ],
+          "type": "string",
+        },
+        "hero": {
+          "description": "Hero to select first; the current choice when omitted.",
+          "type": "string",
+        },
+        "map": {
+          "description": "Map by id or display name ("Monkey Meadow").",
+          "minLength": 1,
+          "type": "string",
+        },
+        "mode": {
+          "default": "Standard",
+          "description": "The Mode within the Difficulty, such as "Standard", "CHIMPS", "Deflation".",
+          "type": "string",
+        },
+        "onSave": {
+          "default": "refuse",
+          "description": "If the Map has a saved Match: "refuse" (report it) or "overwrite" (start over; ask the user first).",
+          "enum": [
+            "refuse",
+            "overwrite",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "map",
+        "difficulty",
+      ],
+      "type": "object",
+    },
+    "name": "start_match",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Continue a saved Match",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "map": {
+          "description": "Map by id or display name.",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "map",
+      ],
+      "type": "object",
+    },
+    "name": "continue_save",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Choose the Hero",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "hero": {
+          "description": "Hero by id or display name ("Quincy").",
+          "minLength": 1,
+          "type": "string",
+        },
+        "skin": {
+          "description": "An owned skin for that Hero; the current one when omitted.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "hero",
+      ],
+      "type": "object",
+    },
+    "name": "choose_hero",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Restart the Match",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object",
+    },
+    "name": "restart_match",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Quit to the main menu",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object",
+    },
+    "name": "quit_to_menu",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Enter Freeplay",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object",
+    },
+    "name": "enter_freeplay",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Continue after defeat",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "confirm": {
+          "description": "false: get the price only. true: pay, with the quoteId from the first call.",
+          "type": "boolean",
+        },
+        "quoteId": {
+          "description": "The quoteId the first call returned; required with confirm true.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "confirm",
+      ],
+      "type": "object",
+    },
+    "name": "continue_after_defeat",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Purchase",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "confirm": {
+          "description": "false: get the price only. true: buy, with the quoteId from the first call.",
+          "type": "boolean",
+        },
+        "item": {
+          "description": "The thing to buy.",
+          "properties": {
+            "id": {
+              "description": "Its id or display name ("More Cash", "Quincy").",
+              "minLength": 1,
+              "type": "string",
+            },
+            "kind": {
+              "description": "What kind of thing to buy.",
+              "enum": [
+                "monkey_knowledge",
+                "hero",
+                "upgrade",
+                "tower_type",
+                "power",
+                "insta_monkey",
+              ],
+              "type": "string",
+            },
+            "quantity": {
+              "description": "How many, for Powers and packs.",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "kind",
+            "id",
+          ],
+          "type": "object",
+        },
+        "quoteId": {
+          "description": "The quoteId the first call returned; required with confirm true.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "item",
+        "confirm",
+      ],
+      "type": "object",
+    },
+    "name": "purchase",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Dismiss a popup",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "button": {
+          "description": "The button label, exactly as the error listed it.",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "button",
+      ],
+      "type": "object",
+    },
+    "name": "dismiss_popup",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Inspect the UI (debug)",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "GameObject path to list under; the whole Screen when omitted.",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "ui_inspect",
+  },
+]
+`;
