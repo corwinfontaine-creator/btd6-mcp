@@ -273,6 +273,30 @@ public class PurchaseTests
     }
 
     [Fact]
+    public void A_Geraldo_shop_item_on_a_build_that_cannot_prime_it_is_unsupported_with_the_probe_reason()
+    {
+        var rig = new CoreRig(Geraldo, degraded: new() { ["prim.Prime.shop_item"] = "InputManager.PrimeTowerShopItem not found" });
+
+        var r = rig.Run("hero_panel", """{"control":"Shooty Turret","at":{"x":50,"y":50}}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Equal("prim.Prime.shop_item", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Equal("InputManager.PrimeTowerShopItem not found", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    private const string Geraldo = """
+        {
+          "screen": "in_match", "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+          "match": { "cash": 650 },
+          "towerTypes": [ { "id": "Geraldo", "name": "Geraldo", "kind": "hero", "cost": 600 } ],
+          "towers": [ { "id": 3, "type": "Geraldo", "at": { "x": 30, "y": 30 } } ],
+          "hero": { "type": "Geraldo", "towerId": 3, "level": 4,
+                    "panel": [ { "id": "shop:ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 } ] }
+        }
+        """;
+
+    [Fact]
     public void A_Geraldo_shop_item_is_primed_by_its_bare_item_name_not_its_panel_control_id()
     {
         var rig = new CoreRig("""
