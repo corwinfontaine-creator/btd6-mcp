@@ -76,6 +76,21 @@ public class LoadTests
         Assert.Equal(new[] { "PressButton" }, rig.World.Actuated.Select(p => p.GetType().Name));
     }
 
+    [Fact]
+    public void The_users_decision_on_a_popup_that_appeared_mid_load_is_pressed_while_the_load_is_still_paused()
+    {
+        // Live, 58.2: START → loading → Modded Client popup on top of the loading Screen, which then never
+        // settles until the popup is answered. press_popup must not wait for a settle the popup itself blocks.
+        var rig = new CoreRig(With(Menu.Replace("\"main_menu\"", "\"title\""),
+            $$""" "loadPopup": { "afterFrames": 100, "popup": {{ModdedClient}} } """));
+        Assert.Equal("unexpected_popup", rig.Run("start_match", """{"map":"Monkey Meadow","difficulty":"Easy"}""").ErrorCode);
+
+        var r = rig.Run("press_popup", """{"button":"Continue","userDecision":true}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("popup:Continue", rig.World.Pressed.Last());
+    }
+
     private const string InMatch = """
         { "screen": "in_match", "loadFrames": 300,
           "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },

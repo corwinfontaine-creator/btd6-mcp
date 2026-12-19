@@ -164,7 +164,8 @@ public sealed class FakeWorld : IGameWorld
             _loadPopupShown = true;
             _popup = new Popup { View = lp.Popup };
         }
-        if (_loadingLeft > 0 && --_loadingLeft == 0 && _afterLoad is { } done)
+        // A popup on top of a load pauses it until the popup is answered (live, 58.2: Modded Client after START).
+        if (_loadingLeft > 0 && _popup is null && --_loadingLeft == 0 && _afterLoad is { } done)
         {
             _afterLoad = null;
             done();

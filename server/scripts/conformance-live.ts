@@ -70,7 +70,7 @@ const walkthrough: Step[] = [
   { tool: 'restart_match', expect: ok },
   { tool: 'quit_to_menu', expect: ok },
   { tool: 'get_profile', expect: ok },
-  { tool: 'purchase', args: { item: { kind: 'power', id: 'Monkey Boost', quantity: 1 }, confirm: false }, note: 'quote only: must NOT buy', expect: (r) => (/confirm|quote/i.test(text(r)) ? undefined : 'expected a quote asking for confirmation') },
+  { tool: 'purchase', args: { item: { kind: 'power', id: 'Monkey Boost', quantity: 1 }, confirm: false }, note: 'quote only: must NOT buy; unsupported until buy buttons are pinned live', expect: (r) => (/confirm|quote|unsupported|does not support/i.test(text(r)) ? undefined : 'expected a quote or an honest unsupported') },
   { tool: 'get_current_events', expect: ok },
 ];
 

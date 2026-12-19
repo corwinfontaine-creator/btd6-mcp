@@ -246,7 +246,10 @@ public sealed class Dispatcher
         var spec = ctx.Spec;
         var start = _host.Now;
         var screen = _raw.Observe(new LensSet(new[] { Lenses.Screen })).Screen;
-        if (screen.Transitioning || screen.Loading)
+        // A popup on top of a load pauses the load until it is answered (live, 58.2), so a Plan that may
+        // act on popups (press_popup) must not wait for a settle the popup itself blocks.
+        var popupBlocksSettle = screen.Popup is not null && spec.AllowsPopup;
+        if ((screen.Transitioning || screen.Loading) && !popupBlocksSettle)
         {
             var settled = 0;
             while (settled < SettleFrames)
