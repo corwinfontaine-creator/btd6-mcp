@@ -24,7 +24,7 @@ const text = (r: ToolResult) => r.content.filter((c) => c.type === 'text').map((
 
 async function connect() {
   const client = new Client({ name: 'btd6-mcp-conformance', version: '0.1.0' });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], stderr: 'inherit' }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { ...process.env } as Record<string, string>, stderr: 'inherit' }));
   return client;
 }
 
@@ -40,18 +40,22 @@ async function call(client: Client, tool: string, args: Record<string, unknown> 
   return r;
 }
 
+const state: { towerId?: number; spot: { x: number; y: number }; known: Set<number> } = { spot: { x: -60, y: -40 }, known: new Set() };
+
 const walkthrough: Step[] = [
   { tool: 'get_status', expect: ok },
-  { tool: 'start_match', args: { map: 'Monkey Meadow', difficulty: 'Easy', mode: 'Standard' }, expect: ok },
+  { tool: 'start_match', args: { map: 'Monkey Meadow', difficulty: 'Easy', mode: 'Standard' }, expect: ok,
+    note: 'if Monkey Meadow has a saved Match, the run continues it instead of overwriting it' },
   { tool: 'get_match', expect: (r) => ok(r) ?? (r.structuredContent?.board?.cash > 0 ? undefined : 'no cash on the board') },
   { tool: 'list_tower_types', expect: ok },
-  { tool: 'check_placement', args: { towerType: 'Dart Monkey', at: { x: 0, y: 0 } }, note: 'on the track: expect not placeable, with nearest spots' },
-  { tool: 'place_tower', args: { towerType: 'Dart Monkey', at: { x: 0, y: 0 } }, expect: (r) => (r.isError ? undefined : 'placing on the track should be refused') },
-  { tool: 'place_tower', args: { towerType: 'Dart Monkey', at: { x: -20, y: -40 } }, expect: ok },
+  { tool: 'check_placement', args: { towerType: 'Dart Monkey', at: { x: -100, y: -18 } }, note: 'on Monkey Meadow\'s first Track strip: expect not placeable, with nearest spots' },
+  { tool: 'place_tower', args: { towerType: 'Dart Monkey', at: { x: -100, y: -18 } }, expect: (r) => (r.isError ? undefined : 'placing on the Track should be refused') },
+  { tool: 'check_placement', args: { towerType: 'Dart Monkey', at: { x: -60, y: -40 } }, note: 'grass near the upper loop; the run places at this spot or its nearest valid one' },
+  { tool: 'place_tower', args: { towerType: 'Dart Monkey', at: '$spot' }, expect: ok },
   { tool: 'get_match', expect: (r) => {
-    const t = r.structuredContent?.board?.towers?.[0];
-    if (!t) return 'no tower on the board';
-    if (Math.abs(t.at.x + 20) > 1 || Math.abs(t.at.y + 40) > 1) return `tower reports ${JSON.stringify(t.at)}, placed at (-20,-40)`;
+    const t = (r.structuredContent?.board?.towers ?? []).find((x: any) => x.id === state.towerId);
+    if (!t) return `tower ${state.towerId} not on the board`;
+    if (Math.abs(t.at.x - state.spot.x) > 1 || Math.abs(t.at.y - state.spot.y) > 1) return `tower reports ${JSON.stringify(t.at)}, placed at ${JSON.stringify(state.spot)}`;
   } },
   { tool: 'upgrade_tower', args: { tower: '$tower', to: '0-0-2' }, expect: ok },
   { tool: 'get_tower', args: { tower: '$tower' }, expect: ok },
@@ -82,15 +86,46 @@ async function main() {
       process.exitCode = r.isError ? 1 : 0;
       return;
     }
-    let towerId: unknown;
     let failures = 0;
-    for (const step of walkthrough) {
-      const args = JSON.parse(JSON.stringify(step.args ?? {}).replace(/"\$tower"/g, JSON.stringify(towerId ?? 0)));
+    // Ninja Kiwi's Modded Client popup is the player's decision. The run answers it only when
+    // BTD6_LIVE_POPUP_CHOICE names the button the player chose (e.g. "Continue").
+    const choice = process.env.BTD6_LIVE_POPUP_CHOICE;
+    const status = await call(client, 'get_status');
+    if (status.structuredContent?.popup || /popup is open/i.test(text(status))) {
+      if (!choice) { console.log('A popup is open; set BTD6_LIVE_POPUP_CHOICE to the button the player chose.'); process.exitCode = 1; return; }
+      console.log(`\n▶ dismiss_popup ${choice} (the player's choice)`);
+      console.log('  ' + text(await call(client, 'dismiss_popup', { button: choice, userDecision: true })).replace(/\n/g, '\n  '));
+    }
+    const skip = new Set((process.env.BTD6_LIVE_SKIP ?? '').split(',').filter(Boolean));
+    for (const step of walkthrough.filter((s) => !skip.has(s.tool))) {
+      const args = JSON.parse(JSON.stringify(step.args ?? {})
+        .replace(/"\$tower"/g, JSON.stringify(state.towerId ?? 0))
+        .replace(/"\$spot"/g, JSON.stringify(state.spot)));
       console.log(`\n▶ ${step.tool} ${JSON.stringify(args)}${step.note ? `   (${step.note})` : ''}`);
-      const r = await call(client, step.tool, args);
+      let r = await call(client, step.tool, args);
+      if (r.isError && choice && /Modded Client/.test(text(r))) {
+        console.log(`  (Modded Client popup: answering with the player's choice "${choice}", then retrying)`);
+        await call(client, 'dismiss_popup', { button: choice, userDecision: true });
+        await new Promise((res) => setTimeout(res, 5000));
+        r = await call(client, step.tool, args);
+      }
       console.log('  ' + text(r).replace(/\n/g, '\n  '));
-      const towers = r.structuredContent?.board?.towers;
-      if (towers?.length && towerId === undefined) towerId = towers[0].id;
+      if (step.tool === 'start_match' && /saved Match/.test(text(r))) {
+        console.log('  (a saved Match exists: continuing it instead of overwriting)');
+        r = await call(client, 'continue_save', { map: 'Monkey Meadow' });
+        console.log('  ' + text(r).replace(/\n/g, '\n  '));
+      }
+      const towers: any[] = r.structuredContent?.board?.towers ?? [];
+      if (step.tool === 'place_tower' && !r.isError) {
+        const fresh = towers.find((t) => !state.known.has(t.id));
+        if (fresh) state.towerId = fresh.id;
+      } else towers.forEach((t) => state.known.add(t.id));
+      if (step.tool === 'check_placement' && step.args && (step.args as any).at?.x === -60) {
+        const sc = r.structuredContent ?? {};
+        const spot = sc.canPlace || sc.placeable ? (step.args as any).at : (sc.nearest?.[0] ?? sc.result?.nearest?.[0]);
+        if (spot) state.spot = { x: spot.x, y: spot.y };
+        console.log(`  (placing at ${JSON.stringify(state.spot)})`);
+      }
       const why = step.expect?.(r);
       if (why) { failures++; console.log(`  ✗ FAIL: ${why}`); } else console.log('  ✓');
     }
