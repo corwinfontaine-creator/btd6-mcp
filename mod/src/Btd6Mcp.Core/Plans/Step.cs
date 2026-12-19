@@ -95,6 +95,15 @@ public static class Errors
             details);
     }
 
+    /// <summary>A capability this needs is degraded in this game build (Probe).</summary>
+    public static ErrorBody Unsupported(string capability, Capabilities caps)
+    {
+        var reason = caps.Entries.TryGetValue(capability, out var s) ? s.DegradedReason : null;
+        return new ErrorBody(ErrorCodes.Unsupported,
+            $"This game build does not support {capability}: {reason}", false,
+            new JsonObject { ["capability"] = capability, ["reason"] = reason });
+    }
+
     /// <summary>press_popup on an account-decision popup without <c>userDecision: true</c>.</summary>
     public static PlanFailedException AccountDecisionRequired(PopupView popup)
     {

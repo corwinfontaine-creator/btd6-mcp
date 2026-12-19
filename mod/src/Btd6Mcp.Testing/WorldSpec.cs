@@ -50,6 +50,16 @@ public sealed class WorldSpec
 
     public List<ScriptSpec> Scripts { get; set; } = new();
 
+    /// <summary>
+    /// Menu names whose opening never settles: the game takes the name as its current menu and stays
+    /// transitioning until the menus are closed (live, 58.2: <c>OpenMenu("StoreMenu")</c>, research 07).
+    /// A name the game does not know behaves the same way.
+    /// </summary>
+    public List<string> StuckMenus { get; set; } = new();
+
+    /// <summary>A popup that appears part-way through the first load (the Modded Client popup during the title load).</summary>
+    public LoadPopupSpec? LoadPopup { get; set; }
+
     /// <summary>Saved Matches: Map id to the Round it was saved on (1-based, as shown).</summary>
     public Dictionary<string, int> Saves { get; set; } = new();
 
@@ -82,6 +92,14 @@ public sealed class WorldSpec
     public static WorldSpec Parse(string json) => JsonSerializer.Deserialize<WorldSpec>(json, Json) ?? new WorldSpec();
 
     public static WorldSpec From(JsonNode? node) => node is null ? new WorldSpec() : Parse(node.ToJsonString());
+}
+
+public sealed class LoadPopupSpec
+{
+    /// <summary>Frames into the load when the popup appears.</summary>
+    public int AfterFrames { get; set; }
+
+    public PopupView Popup { get; set; } = new("", "", System.Array.Empty<string>());
 }
 
 public sealed class MatchSpec

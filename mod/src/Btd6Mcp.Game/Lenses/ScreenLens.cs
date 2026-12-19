@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Btd6Mcp.Core.Contract;
+using Btd6Mcp.Core.Helpers;
+using Il2CppAssets.Scripts;
 using Il2CppAssets.Scripts.Unity.Menu;
 using Il2CppAssets.Scripts.Unity.Scenes;
 using Il2CppAssets.Scripts.Unity.UI_New;
@@ -111,21 +113,16 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// Maps the game's menu name to a Screen id. Only "MainMenuUi" was seen live (research 07);
-    /// the others match by the words the menu names carry and are checked in live conformance.
+    /// Maps the game's menu name to a Screen id: the pinned names of <see cref="UiPaths.MenuForScreen"/>
+    /// exactly (research 07, "Menu names"; only "MainMenuUi" verified live). Nothing matches by
+    /// substring any more: "StoreMenu", a name the game never settled on, read as the store (live, 58.2).
+    /// Any other menu is other_menu; the title and splash scenes are the title screen.
     /// </summary>
     internal static string ScreenOfMenu(string? menuName)
     {
-        var m = GameAccess.Fold(menuName);
-        if (m.Length == 0) return ScreenIds.Loading;
-        if (m.Contains("mainmenu")) return ScreenIds.MainMenu;
-        if (m.Contains("mapselect")) return ScreenIds.MapSelect;
-        if (m.Contains("difficultyselect")) return ScreenIds.DifficultySelect;
-        if (m.Contains("modeselect") || m.Contains("modeui")) return ScreenIds.ModeSelect;
-        if (m.Contains("heroselect") || m.Contains("heroesui") || m.Contains("herosui")) return ScreenIds.HeroSelect;
-        if (m.Contains("knowledge")) return ScreenIds.MonkeyKnowledge;
-        if (m.Contains("store") || m.Contains("shop")) return ScreenIds.Store;
-        if (m.Contains("title") || m.Contains("splash")) return ScreenIds.Title;
+        if (string.IsNullOrEmpty(menuName)) return ScreenIds.Loading;
+        if (UiPaths.ScreenOfMenuName(menuName) is { } screen && screen != ScreenIds.OtherMenu) return screen;
+        if (menuName == SceneNames.TitleScreenUI || menuName == SceneNames.NinjaKiwiSplashUI) return ScreenIds.Title;
         return ScreenIds.OtherMenu;
     }
 

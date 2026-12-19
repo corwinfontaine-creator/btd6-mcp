@@ -1,0 +1,21 @@
+{
+  "name": "edge-menu-never-settles",
+  "description": "A menu whose opening never settles (live, 58.2: a menu name the game did not know stayed transitioning for ever): after about 5 s the Plan closes the menus back to the main menu and fails rejected_by_game (ui_changed); the next Plan is not refused as not_settled.",
+  "world": {
+    "screen": "main_menu",
+    "stuckMenus": ["KnowledgeMainUI"],
+    "profile": { "monkeyMoney": 1000, "knowledgePoints": 4 },
+    "shelf": [ { "kind": "monkey_knowledge", "id": "MoreCash", "name": "More Cash", "price": 1 } ],
+    "towerTypes": [ { "id": "Quincy", "name": "Quincy", "kind": "hero", "cost": 540 } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "More Cash" } }, "confirm": false, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false,
+        "error": { "code": "rejected_by_game", "details": { "reason": "ui_changed", "menu": "KnowledgeMainUI", "recovered": true } },
+        "screen": { "id": "main_menu", "transitioning": false } } },
+      "actuated": ["OpenMenu", "CloseMenus"] },
+    { "call": "run", "body": { "plan": "choose_hero", "args": { "hero": "Quincy" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "hero": "Quincy" }, "screen": { "id": "hero_select" } } },
+      "actuated": ["OpenMenu", "PressButton", "PressButton"] }
+  ]
+}

@@ -58,6 +58,17 @@ public abstract record Primitive
 
     public sealed record OpenMenu(string Name) : Primitive;
 
+    /// <summary>
+    /// Close every open menu back to the main menu, the way the game's own navigation does
+    /// (<c>MenuManager.CloseAllMenus</c>; a menu stuck opening is force-closed first). Menu Plans use it
+    /// to undo an <see cref="OpenMenu"/> that never settled. Not an Action: it changes neither the
+    /// Match nor the Profile, so it also runs where Actions are refused.
+    /// </summary>
+    public sealed record CloseMenus : Primitive
+    {
+        public override bool IsAction => false;
+    }
+
     /// <summary>Press a UI button by GameObject path (Purchases, some Hero Panel controls, popups).</summary>
     public sealed record PressButton(string UiPath) : Primitive;
 

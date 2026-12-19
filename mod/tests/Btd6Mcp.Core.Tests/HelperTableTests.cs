@@ -99,7 +99,7 @@ public class HelperTableTests
     {
         Assert.Equal(new[] { new MenuStep(null, "main_menu", "title:start") },
             Assert.IsType<Route.Steps>(ScreenRoutes.Plan("title", "main_menu")).Hops);
-        Assert.Equal(new[] { new MenuStep(null, "main_menu", "title:start"), new MenuStep("HeroScreen", "hero_select") },
+        Assert.Equal(new[] { new MenuStep(null, "main_menu", "title:start"), new MenuStep("HeroDetailsUI", "hero_select") },
             Assert.IsType<Route.Steps>(ScreenRoutes.Plan("title", "hero_select")).Hops);
         Assert.Empty(Assert.IsType<Route.Steps>(ScreenRoutes.Plan("title", "title")).Hops);
         Assert.IsType<Route.Unreachable>(ScreenRoutes.Plan("title", "in_match"));

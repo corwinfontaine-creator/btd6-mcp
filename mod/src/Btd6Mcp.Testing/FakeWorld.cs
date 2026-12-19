@@ -81,6 +81,8 @@ public sealed class FakeWorld : IGameWorld
     private string? _afterTransition;
     private int _loadingLeft;
     private Action? _afterLoad;
+    private int _loadElapsed;
+    private bool _loadPopupShown;
     private MatchState? _match;
     private long _frame;
     private int _nextReceipt, _nextTower = 1, _nextMatch;
@@ -156,6 +158,11 @@ public sealed class FakeWorld : IGameWorld
             _screen = next;
             _afterTransition = null;
             if (_spec.LobbyOnOpen.TryGetValue(next, out var lobby)) _lobby[next] = lobby;
+        }
+        if (_loadingLeft > 0 && _spec.LoadPopup is { } lp && !_loadPopupShown && ++_loadElapsed >= lp.AfterFrames)
+        {
+            _loadPopupShown = true;
+            _popup = new Popup { View = lp.Popup };
         }
         if (_loadingLeft > 0 && --_loadingLeft == 0 && _afterLoad is { } done)
         {
@@ -537,11 +544,24 @@ public sealed class FakeWorld : IGameWorld
             case Primitive.OpenMenu om:
             {
                 if (!ScreenRoutes.MenuScreens.Contains(_screen)) return No(RejectionReasons.Other, "menus are not open");
+                if (_transitionLeft != 0) return No(RejectionReasons.NotReady, "a menu transition is running");
                 var target = UiPaths.MenuForScreen.FirstOrDefault(kv => kv.Value == om.Name).Key;
-                if (target is null) return No(RejectionReasons.UiChanged, "no such menu");
+                if (target is null || _spec.StuckMenus.Contains(om.Name))
+                {
+                    // The game takes the name and never finishes opening it: transitioning for ever,
+                    // and the receipt never settles (GameWorld gives up after 600 frames).
+                    _screen = target ?? ScreenIds.OtherMenu;
+                    _transitionLeft = -1;
+                    _afterTransition = null;
+                    return new Receipt(id, ReceiptStatus.Pending);
+                }
                 TransitionTo(target);
                 return Ok();
             }
+            case Primitive.CloseMenus:
+                if (!ScreenRoutes.MenuScreens.Contains(_screen)) return No(RejectionReasons.Other, "menus are not open");
+                TransitionTo(ScreenIds.MainMenu);
+                return Ok();
             case Primitive.PressButton pb:
                 return Press(id, pb.UiPath);
             case Primitive.LoadMatch lm:

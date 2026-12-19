@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using BTD_Mod_Helper.Extensions;
 using Btd6Mcp.Core.Contract;
 using Btd6Mcp.Core.Helpers;
+using Il2CppAssets.Scripts;
 using Il2CppAssets.Scripts.Models.Profile;
 using Il2CppAssets.Scripts.Unity.Menu;
 using Il2CppAssets.Scripts.Unity.Scenes;
@@ -46,9 +48,31 @@ public sealed partial class GameWorld
 
     private static IEnumerable<CapabilitySpec> MenuNeeds()
     {
-        yield return Spec(ProbeRunner.Prim(nameof(Primitive.OpenMenu)),
+        var open = new[]
+        {
             Need.Of<MenuManager>(nameof(MenuManager.OpenMenu), 4),
+            Need.Of<MenuManager>(nameof(MenuManager.GetCurrentMenuName), 0),
+        };
+        yield return Spec(ProbeRunner.Prim(nameof(Primitive.OpenMenu)), open);
+        // One capability per menu Screen: only names a primary source opens are opened (research 07, "Menu names").
+        foreach (var screen in UiPaths.MenuForScreen.Keys)
+            yield return Spec(CapabilityNames.OpenMenu(screen), SceneName(screen) is { } scene && UiPaths.OpenableScreens.Contains(screen)
+                ? Concat(open, scene)
+                : new[] { Need.Unmapped($"no primary source opens the {screen} menu by name ({UiPaths.MenuForScreen[screen]}) with OpenMenu; research 07, Menu names") });
+        yield return Spec(ProbeRunner.Prim(nameof(Primitive.CloseMenus)),
+            Need.Of<MenuManager>(nameof(MenuManager.CloseAllMenus), 0),
+            Need.Of<MenuManager>(nameof(MenuManager.ForceCloseMenu), 2),
+            Need.Of<MenuManager>(nameof(MenuManager.IsTransitioning)),
             Need.Of<MenuManager>(nameof(MenuManager.GetCurrentMenuName), 0));
+        // The shop, hero and defeat button paths in UiPaths are placeholders no primary source pins:
+        // degraded, so their Plans answer unsupported instead of pressing guesses.
+        foreach (var kind in UiPaths.Shop.Keys)
+            yield return Spec(CapabilityNames.Shop(kind),
+                Need.Unmapped($"the {kind} shop's item and buy-button paths are not pinned from a primary source or a live run; research 07, Menu names"));
+        yield return Spec(CapabilityNames.HeroSelect,
+            Need.Unmapped("the hero select Screen's hero and select button paths are not pinned from a primary source or a live run; research 07, Menu names"));
+        yield return Spec(CapabilityNames.DefeatContinue,
+            Need.Unmapped("the defeat Screen's continue button path is not pinned from a primary source or a live run; research 07, Menu names"));
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.PressButton)),
             Need.Of<Button>(nameof(Button.onClick)),
             Need.Of<TitleScreen>(nameof(TitleScreen.OnPlayButtonClicked), 0),
@@ -77,6 +101,31 @@ public sealed partial class GameWorld
             Need.Of<InGame>(nameof(InGame.ReturnToMainMenu), 0));
     }
 
+    /// <summary>
+    /// The game's own constant for a menu Screen's name (<c>SceneNames</c>), the probe need that
+    /// breaks the build when the game renames it; null for a Screen without one.
+    /// </summary>
+    private static Need? SceneName(string screen) => screen switch
+    {
+        ScreenIds.MainMenu => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.MainMenuUi)),
+        ScreenIds.MapSelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.MapSelectUI)),
+        ScreenIds.DifficultySelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.DifficultySelectUI)),
+        ScreenIds.ModeSelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.ModeSelectUI)),
+        ScreenIds.HeroSelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.HeroDetailsUI)),
+        ScreenIds.MonkeyKnowledge => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.KnowledgeMainUI)),
+        ScreenIds.Store => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.StoreUI)),
+        ScreenIds.OtherMenu => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.TowerUpgradesUI)),
+        _ => null,
+    };
+
+    /// <summary>The value of the game's <c>SceneNames</c> constant for an openable Screen, read live.</summary>
+    private static string? SceneNameValue(string screen) => screen switch
+    {
+        ScreenIds.HeroSelect => SceneNames.HeroDetailsUI,
+        ScreenIds.MonkeyKnowledge => SceneNames.KnowledgeMainUI,
+        _ => null,
+    };
+
     // ---------------------------------------------------------------- OpenMenu, PressButton
 
     private Receipt OpenMenu(Primitive.OpenMenu p)
@@ -85,6 +134,12 @@ public sealed partial class GameWorld
         if (menus == null) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the menus are not loaded");
         if (menus.IsTransitioning) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "a menu transition is running");
         var name = p.Name;
+        // Never open a name the game may not know: an unknown name leaves MenuManager transitioning
+        // for ever (live, 58.2, "StoreMenu"). Actuate already refused Screens whose capability is degraded.
+        var screen = UiPaths.ScreenOfMenuName(name);
+        if (screen == null || SceneNameValue(screen) is not { } live || live != name)
+            return _receipts.Rejected(Frame, RejectionReasons.UiChanged,
+                $"menu {name} is not a pinned menu name (the game's SceneNames say {(screen == null ? "nothing" : SceneNameValue(screen) ?? "nothing")})");
         var receipt = _receipts.Open(Frame, (pending, frames) =>
         {
             var m = MenuManager.instance;
@@ -95,6 +150,36 @@ public sealed partial class GameWorld
                 : null;
         });
         menus.OpenMenu(p.Name, null, false, true);
+        return receipt;
+    }
+
+    /// <summary>
+    /// Back to the main menu through the game's own navigation: a menu stuck opening is force-closed
+    /// (<c>ForceCloseMenu</c>), then <c>CloseAllMenus</c>, the knowledge-dumper's way back (research 07,
+    /// "Menu names"). Settles when the main menu is current and nothing is transitioning.
+    /// Unverified-live: the stuck case has not been replayed against the game.
+    /// </summary>
+    private Receipt CloseMenus()
+    {
+        var menus = MenuManager.instance;
+        if (menus == null) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the menus are not loaded");
+        if (InGame.instance != null) return _receipts.Rejected(Frame, RejectionReasons.Other, "a Match is loaded; quit it instead");
+        var current = menus.GetCurrentMenuName();
+        if (menus.IsTransitioning && !string.IsNullOrEmpty(current) && current != UiPaths.MainMenu)
+        {
+            _log("closing the menus: " + current + " is stuck opening; force-closing it");
+            menus.ForceCloseMenu(current, true);
+        }
+        var receipt = _receipts.Open(Frame, (pending, frames) =>
+        {
+            var m = MenuManager.instance;
+            if (m != null && !m.IsTransitioning && m.GetCurrentMenuName() == UiPaths.MainMenu)
+                return pending with { Status = ReceiptStatus.Accepted };
+            return frames > MenuFrames
+                ? pending with { Status = ReceiptStatus.Rejected, Reason = RejectionReasons.UiChanged, Raw = "the menus did not return to the main menu" }
+                : null;
+        });
+        menus.CloseAllMenus();
         return receipt;
     }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Btd6Mcp.Core.Contract;
+using Btd6Mcp.Core.Helpers;
 using Btd6Mcp.Core.Ports;
 
 namespace Btd6Mcp.Game.World;
@@ -90,6 +91,7 @@ public sealed partial class GameWorld : IGameWorld
                 Primitive.SetFastForward p => SetFastForward(p),
                 Primitive.SetAutoStart p => SetAutoStart(p),
                 Primitive.OpenMenu p => OpenMenu(p),
+                Primitive.CloseMenus => CloseMenus(),
                 Primitive.PressButton p => PressButton(p),
                 Primitive.LoadMatch p => LoadMatch(p),
                 Primitive.ContinueSave p => ContinueSave(p),
@@ -153,6 +155,8 @@ public sealed partial class GameWorld : IGameWorld
     {
         Primitive.Prime prime => ProbeRunner.Prim(nameof(Primitive.Prime), prime.Kind),
         Primitive.ActivateAbility { At: not null } => ProbeRunner.Prim(nameof(Primitive.ActivateAbility), "at"),
+        // A menu name of a Screen whose capability is degraded is refused here, before the game sees it.
+        Primitive.OpenMenu om when UiPaths.ScreenOfMenuName(om.Name) is { } screen => CapabilityNames.OpenMenu(screen),
         _ => ProbeRunner.Prim(p.GetType().Name),
     };
 

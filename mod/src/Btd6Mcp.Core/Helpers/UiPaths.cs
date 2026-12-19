@@ -12,8 +12,10 @@ public sealed record ShopKind(string Kind, string Screen, string Currency, strin
 /// <summary>
 /// DATA, not game content (ADR 0006 is not touched): the GameObject paths and menu names the
 /// Plans press, and the popup texts they expect. A layout change after a game update is a fix
-/// here, found by live conformance. Only <see cref="MainMenu"/> was verified live (research 07);
-/// every other value is a PLACEHOLDER until the live run pins it (research §4 Q18-21).
+/// here, found by live conformance. <see cref="MainMenu"/> was verified live (research 07); the
+/// other menu names are pinned from primary sources (research 07, "Menu names") and are
+/// unverified-live. Every shop, hero and defeat button path is still a PLACEHOLDER: GameWorld
+/// reports those capabilities degraded (<see cref="CapabilityNames"/>) until a live run pins them.
 /// FakeWorld serves exactly these paths.
 /// </summary>
 public static class UiPaths
@@ -26,16 +28,37 @@ public static class UiPaths
     /// </summary>
     public const string TitleStart = "title:start";
 
-    /// <summary>MenuManager menu name to open for a menu Screen.</summary>
+    /// <summary>
+    /// The game's menu name (<c>MenuManager.GetCurrentMenuName()</c>, <c>SceneNames.*</c>) for a menu
+    /// Screen. Sources: research 07, "Menu names". The screen lens maps exactly these names back.
+    /// </summary>
     public static readonly IReadOnlyDictionary<string, string> MenuForScreen = new Dictionary<string, string>
     {
         [ScreenIds.MainMenu] = MainMenu,
-        [ScreenIds.MapSelect] = "MapSelectScreen",
-        [ScreenIds.HeroSelect] = "HeroScreen",
+        [ScreenIds.MapSelect] = "MapSelectUI",
+        [ScreenIds.DifficultySelect] = "DifficultySelectUI",
+        [ScreenIds.ModeSelect] = "ModeSelectUI",
+        [ScreenIds.HeroSelect] = "HeroDetailsUI",
         [ScreenIds.MonkeyKnowledge] = "KnowledgeMainUI",
-        [ScreenIds.Store] = "StoreMenu",
-        [ScreenIds.OtherMenu] = "UpgradeScreen",
+        [ScreenIds.Store] = "StoreUI",
+        [ScreenIds.OtherMenu] = "TowerUpgradesUI",
     };
+
+    /// <summary>
+    /// The menu Screens a Plan may open by name: those a primary source opens from the main menu with
+    /// <c>MenuManager.OpenMenu(name, null, false)</c> and no menu data (knowledge-dumper, Dec 2026).
+    /// ModeSelectUI is opened there only after the Map and Difficulty are picked, so it is not listed.
+    /// GameWorld reports <see cref="CapabilityNames.OpenMenu"/> degraded for every other Screen.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OpenableScreens = new[] { ScreenIds.HeroSelect, ScreenIds.MonkeyKnowledge };
+
+    /// <summary>The Screen of an exact menu name, or null when the name is not one of <see cref="MenuForScreen"/>.</summary>
+    public static string? ScreenOfMenuName(string? menuName)
+    {
+        foreach (var (screen, name) in MenuForScreen)
+            if (name == menuName) return screen;
+        return null;
+    }
 
     public static readonly IReadOnlyDictionary<string, ShopKind> Shop = new Dictionary<string, ShopKind>
     {
@@ -53,9 +76,9 @@ public static class UiPaths
     /// <summary>The shop's buy button; its text is the price the game shows for the selected item.</summary>
     public static string BuyButton(string kind) => $"{MenuForScreen[Shop[kind].Screen]}/BuyButton";
 
-    public static string HeroButton(string hero) => $"HeroScreen/HeroList/{hero}";
-    public static string HeroSkinButton(string skin) => $"HeroScreen/Skins/{skin}";
-    public const string HeroConfirm = "HeroScreen/SelectButton";
+    public static string HeroButton(string hero) => $"HeroDetailsUI/HeroList/{hero}";
+    public static string HeroSkinButton(string skin) => $"HeroDetailsUI/Skins/{skin}";
+    public const string HeroConfirm = "HeroDetailsUI/SelectButton";
 
     public const string FreeplayButton = "VictoryScreen/FreePlayButton";
 

@@ -67,7 +67,7 @@ internal static class PurchasePlans
     private const string DefeatItem = "defeat_continue";
 
     private static PlanSpec DefeatContinue() => new("defeat_continue", PlanKind.Purchase, new[] { ScreenIds.Defeat },
-        new[] { "lens.ui", "lens.profile", "prim.PressButton" }, 30, Ex(), _ => DefeatContinueRun);
+        new[] { "lens.ui", "lens.profile", "prim.PressButton", CapabilityNames.DefeatContinue }, 30, Ex(), _ => DefeatContinueRun);
 
     private static IEnumerable<Step> DefeatContinueRun(PlanContext ctx)
     {
@@ -108,6 +108,7 @@ internal static class PurchasePlans
 
     private static IEnumerable<Step> PurchaseRun(PlanContext ctx, ShopKind shop, string input)
     {
+        ctx.Require(CapabilityNames.Shop(shop.Kind));
         foreach (var s in MenuPlans.RouteTo(ctx, shop.Screen)) yield return s;
         var names = ctx.Observe(new LensSet(new[] { Lenses.Names }, NamesKind: shop.NamesKind)).Names?.Entries ?? new NameEntry[0];
         var id = PlanContext.ResolveIn(shop.Kind, input, names);

@@ -351,13 +351,7 @@ public sealed class Dispatcher
 
     private static bool Allowed(ModeFacts? mode) => ActionGate.Decide(PlanKind.Action, mode) == GateDecision.Allow;
 
-    private static ErrorBody Unsupported(string capability, Capabilities caps)
-    {
-        var reason = caps.Entries.TryGetValue(capability, out var s) ? s.DegradedReason : null;
-        return new ErrorBody(ErrorCodes.Unsupported,
-            $"This game build does not support {capability}: {reason}", false,
-            new JsonObject { ["capability"] = capability, ["reason"] = reason });
-    }
+    private static ErrorBody Unsupported(string capability, Capabilities caps) => Errors.Unsupported(capability, caps);
 
     // ---- wire ----
 

@@ -35,6 +35,40 @@ internal static class MenuPlans
         }
     }
 
+    /// <summary>How long an opening menu may take to settle before the Plan closes the menus again.</summary>
+    internal const double MenuSettleSec = 5;
+
+    /// <summary>How long closing the menus back to the main menu may take.</summary>
+    internal const double MenuRecoverSec = 10;
+
+    /// <summary>
+    /// Waits until <paramref name="first"/>'s primitive has landed: the Screen is <paramref name="target"/>,
+    /// settled for 5 frames, and <paramref name="arrived"/> holds (a new Match, for restart). The
+    /// Screen decides, not the receipt: a load answers after hundreds of frames (live, 58.2) and the
+    /// game may be there before its receipt settles. Only a rejected receipt or a popup (an
+    /// account-decision one included, as unexpected_popup) ends the wait early; otherwise the Plan's
+    /// own deadline does. Reports progress <c>{stage: "loading"}</c> meanwhile.
+    /// </summary>
+    internal static IEnumerable<Step> WaitArrival(PlanContext ctx, Receipt first, string target, Ref<Observation> into,
+        Func<Receipt, PlanFailedException> rejected, Func<Observation, bool>? arrived = null)
+    {
+        yield return new Step.Progress(new JsonObject { ["stage"] = "loading" });
+        var receipt = first;
+        var settled = 0;
+        while (true)
+        {
+            if (receipt.Status == ReceiptStatus.Rejected) throw rejected(receipt);
+            var pending = receipt.Status == ReceiptStatus.Pending ? new[] { first.Id } : null;
+            var obs = ctx.Observe(new LensSet(new[] { Lenses.Screen, Lenses.Match, Lenses.Board }, Receipts: pending));
+            if (obs.Receipts is not null && obs.Receipts.TryGetValue(first.Id, out var now)) receipt = now;
+            if (receipt.Status == ReceiptStatus.Rejected) throw rejected(receipt);
+            var there = obs.Screen.Id == target && !obs.Screen.Transitioning && !obs.Screen.Loading && (arrived?.Invoke(obs) ?? true);
+            settled = there ? settled + 1 : 0;
+            if (settled >= 5) { into.Value = obs; yield break; }
+            yield return Step.NextFrame;
+        }
+    }
+
     /// <summary>Routes between menu Screens with ScreenRoutes, out of the title screen too; never out of a Match.</summary>
     internal static IEnumerable<Step> RouteTo(PlanContext ctx, string target)
     {
@@ -42,22 +76,79 @@ internal static class MenuPlans
         var route = ScreenRoutes.Plan(from, target);
         if (route is Route.Unreachable u)
             throw Errors.WrongScreen(new[] { target }, from, u.Hint);
-        foreach (var hop in ((Route.Steps)route).Hops)
+        var hops = ((Route.Steps)route).Hops;
+        foreach (var hop in hops)
+            if (hop.Menu is not null) ctx.Require(CapabilityNames.OpenMenu(hop.Expect));
+        foreach (var hop in hops)
         {
             var obs = new Ref<Observation>();
             if (hop.Press is { } path)
             {
-                foreach (var s in Press(ctx, path)) yield return s;
-                foreach (var s in WaitSettledOn(ctx, hop.Expect, obs)) yield return s;
+                // START on the title screen: the game loads the Profile and the menus (seconds).
+                var pressed = ctx.Actuate(new Primitive.PressButton(path));
+                foreach (var s in WaitArrival(ctx, pressed, hop.Expect, obs, r => PressRejected(path, r))) yield return s;
                 continue;
             }
-            var receipt = new Ref<Receipt>();
-            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.OpenMenu(hop.Menu!)), receipt)) yield return s;
-            if (receipt.Value!.Status == ReceiptStatus.Rejected)
-                throw Errors.Rejected(RejectionReasons.UiChanged, $"The game did not open {hop.Menu}.");
-            foreach (var s in WaitSettledOn(ctx, hop.Expect, obs)) yield return s;
+            foreach (var s in OpenMenu(ctx, hop.Menu!, hop.Expect)) yield return s;
         }
     }
+
+    /// <summary>
+    /// Opens one menu and waits for it to settle on <paramref name="expect"/>. A menu that has not
+    /// settled within <see cref="MenuSettleSec"/> is undone through the game's own navigation
+    /// (<see cref="Primitive.CloseMenus"/>, back to the main menu), and the Plan fails
+    /// rejected_by_game (ui_changed): an opening that never finishes leaves the game transitioning for
+    /// ever and refuses every later Plan as not_settled (live, 58.2).
+    /// </summary>
+    private static IEnumerable<Step> OpenMenu(PlanContext ctx, string menu, string expect)
+    {
+        var first = ctx.Actuate(new Primitive.OpenMenu(menu));
+        if (first.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(RejectionReasons.UiChanged, $"The game did not open {menu}.",
+                new JsonObject { ["menu"] = menu, ["raw"] = first.Raw });
+        var until = ctx.Host.Now + MenuSettleSec;
+        var receipt = first;
+        var settled = 0;
+        while (true)
+        {
+            var obs = ctx.Observe(new LensSet(new[] { Lenses.Screen }, Receipts: new[] { first.Id }));
+            if (obs.Receipts is not null && obs.Receipts.TryGetValue(first.Id, out var now)) receipt = now;
+            settled = obs.Screen.Id == expect && !obs.Screen.Transitioning && !obs.Screen.Loading ? settled + 1 : 0;
+            if (settled >= 5) yield break;
+            if (receipt.Status == ReceiptStatus.Rejected || ctx.Host.Now > until) break;
+            yield return Step.NextFrame;
+        }
+
+        var recovered = new Ref<bool>();
+        foreach (var s in CloseMenus(ctx, recovered)) yield return s;
+        throw Errors.Rejected(RejectionReasons.UiChanged,
+            recovered.Value
+                ? $"The game did not settle on {menu} within {MenuSettleSec:0} s, so its menus were closed back to the main menu. Nothing was bought or changed."
+                : $"The game did not settle on {menu} within {MenuSettleSec:0} s, and closing its menus did not reach the main menu either; the game may need a restart.",
+            new JsonObject { ["menu"] = menu, ["recovered"] = recovered.Value, ["raw"] = receipt.Raw });
+    }
+
+    /// <summary>Closes the menus back to a settled main menu, up to <see cref="MenuRecoverSec"/>. Sets whether it got there.</summary>
+    private static IEnumerable<Step> CloseMenus(PlanContext ctx, Ref<bool> recovered)
+    {
+        var first = ctx.Actuate(new Primitive.CloseMenus());
+        if (first.Status == ReceiptStatus.Rejected) yield break;
+        var until = ctx.Host.Now + MenuRecoverSec;
+        var receipt = first;
+        var settled = 0;
+        while (ctx.Host.Now <= until && receipt.Status != ReceiptStatus.Rejected)
+        {
+            yield return Step.NextFrame;
+            var obs = ctx.Observe(new LensSet(new[] { Lenses.Screen }, Receipts: new[] { first.Id }));
+            if (obs.Receipts is not null && obs.Receipts.TryGetValue(first.Id, out var now)) receipt = now;
+            settled = obs.Screen.Id == ScreenIds.MainMenu && !obs.Screen.Transitioning && !obs.Screen.Loading ? settled + 1 : 0;
+            if (settled >= 5) { recovered.Value = true; yield break; }
+        }
+    }
+
+    private static PlanFailedException PressRejected(string path, Receipt r) =>
+        Errors.Rejected(r.Reason ?? RejectionReasons.UiChanged, $"The game did not press {path}.",
+            new JsonObject { ["path"] = path, ["raw"] = r.Raw });
 
     /// <summary>Leaves the title screen for the main menu when the game is on it; otherwise nothing.</summary>
     internal static IEnumerable<Step> LeaveTitle(PlanContext ctx) =>
@@ -67,9 +158,7 @@ internal static class MenuPlans
     {
         var receipt = new Ref<Receipt>();
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PressButton(path)), receipt)) yield return s;
-        if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.UiChanged, $"The game did not press {path}.",
-                new JsonObject { ["path"] = path, ["raw"] = receipt.Value.Raw });
+        if (receipt.Value!.Status == ReceiptStatus.Rejected) throw PressRejected(path, receipt.Value);
     }
 
     // ---------------- start_match ----------------
@@ -102,14 +191,11 @@ internal static class MenuPlans
                 $"{map} has a saved Match ({save.Display}). Continue it with continue_save, or start over with onSave: \"overwrite\".",
                 new JsonObject { ["map"] = map, ["round"] = RoundOf(save) });
 
-        yield return new Step.Progress(new JsonObject { ["stage"] = "loading" });
-        var receipt = new Ref<Receipt>();
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.LoadMatch(map, difficulty, mode)), receipt)) yield return s;
-        if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game did not start {map} {difficulty} {mode}.",
-                new JsonObject { ["raw"] = receipt.Value.Raw });
         var obs = new Ref<Observation>();
-        foreach (var s in WaitSettledOn(ctx, ScreenIds.InMatch, obs)) yield return s;
+        foreach (var s in WaitArrival(ctx, ctx.Actuate(new Primitive.LoadMatch(map, difficulty, mode)), ScreenIds.InMatch, obs,
+                     r => Errors.Rejected(r.Reason ?? RejectionReasons.Other, $"The game did not start {map} {difficulty} {mode}.",
+                         new JsonObject { ["raw"] = r.Raw })))
+            yield return s;
         yield return new Step.Done(new JsonObject
         {
             ["started"] = true, ["map"] = map, ["difficulty"] = difficulty, ["mode"] = mode, ["matchId"] = obs.Value!.Match?.Id,
@@ -143,13 +229,10 @@ internal static class MenuPlans
         var map = ctx.ResolveName("map", mapIn);
         if (SaveOn(ctx, map) is null)
             throw Errors.Rejected(RejectionReasons.Other, $"There is no saved Match on {map}; start one with start_match.");
-        yield return new Step.Progress(new JsonObject { ["stage"] = "loading" });
-        var receipt = new Ref<Receipt>();
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.ContinueSave(map)), receipt)) yield return s;
-        if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game did not continue {map}.");
         var obs = new Ref<Observation>();
-        foreach (var s in WaitSettledOn(ctx, ScreenIds.InMatch, obs)) yield return s;
+        foreach (var s in WaitArrival(ctx, ctx.Actuate(new Primitive.ContinueSave(map)), ScreenIds.InMatch, obs,
+                     r => Errors.Rejected(r.Reason ?? RejectionReasons.Other, $"The game did not continue {map}.")))
+            yield return s;
         yield return new Step.Done(new JsonObject
         {
             ["continued"] = true, ["map"] = map, ["round"] = obs.Value!.Board?.Round, ["matchId"] = obs.Value.Match?.Id,
@@ -175,6 +258,7 @@ internal static class MenuPlans
         var type = ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == hero);
         if (type is { Locked: true })
             throw Errors.Rejected(RejectionReasons.Locked, $"{type.Name} is not unlocked; purchase it first.");
+        ctx.Require(CapabilityNames.HeroSelect);
         foreach (var s in RouteTo(ctx, ScreenIds.HeroSelect)) yield return s;
         foreach (var s in Press(ctx, UiPaths.HeroButton(hero))) yield return s;
         if (skin is not null) foreach (var s in Press(ctx, UiPaths.HeroSkinButton(skin))) yield return s;
@@ -190,12 +274,12 @@ internal static class MenuPlans
     private static IEnumerable<Step> RestartRun(PlanContext ctx)
     {
         var old = ctx.Observe(Lenses.Match).Match?.Id;
-        var receipt = new Ref<Receipt>();
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Restart()), receipt)) yield return s;
-        if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game did not restart.");
         var obs = new Ref<Observation>();
-        foreach (var s in WaitSettledOn(ctx, ScreenIds.InMatch, obs)) yield return s;
+        // The old Match is still on screen, settled, until the restart's load begins: wait for a new one.
+        foreach (var s in WaitArrival(ctx, ctx.Actuate(new Primitive.Restart()), ScreenIds.InMatch, obs,
+                     r => Errors.Rejected(r.Reason ?? RejectionReasons.Other, "The game did not restart."),
+                     o => o.Match?.Id is { } id && id != old))
+            yield return s;
         yield return new Step.Done(new JsonObject { ["restarted"] = true, ["previousMatchId"] = old, ["matchId"] = obs.Value!.Match?.Id });
     }
 
@@ -204,12 +288,10 @@ internal static class MenuPlans
 
     private static IEnumerable<Step> QuitRun(PlanContext ctx)
     {
-        var receipt = new Ref<Receipt>();
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.QuitToMenu()), receipt)) yield return s;
-        if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game did not quit to the menu.");
         var obs = new Ref<Observation>();
-        foreach (var s in WaitSettledOn(ctx, ScreenIds.MainMenu, obs)) yield return s;
+        foreach (var s in WaitArrival(ctx, ctx.Actuate(new Primitive.QuitToMenu()), ScreenIds.MainMenu, obs,
+                     r => Errors.Rejected(r.Reason ?? RejectionReasons.Other, "The game did not quit to the menu.")))
+            yield return s;
         yield return new Step.Done(new JsonObject { ["quit"] = true });
     }
 

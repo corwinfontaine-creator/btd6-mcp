@@ -16,6 +16,27 @@ public sealed record Capabilities(IReadOnlyDictionary<string, CapabilityStatus> 
         !Entries.TryGetValue(capability, out var s) || s.IsOk;
 }
 
+/// <summary>
+/// Capability names that depend on a Plan's arguments: one per menu Screen a Plan may open, and one
+/// per set of UI paths a Plan presses (UiPaths). GameWorld reports one degraded when its menu name or
+/// button paths are not pinned from a primary source, so the Plan answers <c>unsupported</c> instead
+/// of touching the game (research 07, "Menu names").
+/// </summary>
+public static class CapabilityNames
+{
+    /// <summary>Opening the menu of one Screen by its menu name: <c>prim.OpenMenu.&lt;screen&gt;</c>.</summary>
+    public static string OpenMenu(string screen) => "prim.OpenMenu." + screen;
+
+    /// <summary>A shop's item and buy-button paths for one Purchase kind: <c>prim.PressButton.shop_&lt;kind&gt;</c>.</summary>
+    public static string Shop(string kind) => "prim.PressButton.shop_" + kind;
+
+    /// <summary>The hero select Screen's hero, skin and select buttons.</summary>
+    public const string HeroSelect = "prim.PressButton.hero_select";
+
+    /// <summary>The defeat Screen's Monkey Money continue button.</summary>
+    public const string DefeatContinue = "prim.PressButton.defeat_continue";
+}
+
 /// <summary>A capability's state: <c>"ok"</c>, or <c>{"degraded": "&lt;reason&gt;"}</c> on the wire.</summary>
 [JsonConverter(typeof(CapabilityStatusConverter))]
 public sealed record CapabilityStatus(string? DegradedReason)

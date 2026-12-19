@@ -63,6 +63,16 @@ public sealed class PlanContext
         return obs;
     }
 
+    /// <summary>
+    /// Fails <c>unsupported</c> when Probe reports <paramref name="capability"/> degraded. For needs
+    /// that depend on the arguments (which shop, which menu), checked before anything is actuated.
+    /// </summary>
+    public void Require(string capability)
+    {
+        var caps = World.Probe();
+        if (!caps.IsOk(capability)) throw new PlanFailedException(Errors.Unsupported(capability, caps));
+    }
+
     public Receipt Actuate(Primitive p)
     {
         var r = World.Actuate(p);
