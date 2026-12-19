@@ -24,6 +24,6 @@
     <!-- The game install, used only by Btd6Mcp.Game as a build reference.
          Order: Directory.Build.props.user, then env BTD6_GAME_DIR, then the default Steam path. -->
     <BloonsTD6 Condition="'$(BloonsTD6)' == '' and '$(BTD6_GAME_DIR)' != ''">$(BTD6_GAME_DIR)</BloonsTD6>
-    <BloonsTD6 Condition="'$(BloonsTD6)' == ''">J:/SteamLibrary/steamapps/common/BloonsTD6</BloonsTD6>
+    <BloonsTD6 Condition="'$(BloonsTD6)' == ''">C:/Program Files (x86)/Steam/steamapps/common/BloonsTD6</BloonsTD6>
   </PropertyGroup>
 </Project>

@@ -72,7 +72,7 @@ From README "HOW TO MANUALLY USE MELONLOADER" (`README.md@v0.7.4`), corrected fo
 
 1. Close the game.
 2. Requirements: README "Il2Cpp Games: .NET 6.0 Desktop Runtime. On Windows, the .NET 6.0 Desktop Runtime will be installed automatically". Mod Helper's Install Guide still tells users to install the .NET 6 desktop runtime manually, and warns that `Internal Failure / il2cpp_init_detour` means it is missing. v0.7.3 added "Portable .NET Runtime Fallback", and v0.7.4 "Changed Portable Dotnet Handling to download from official Microsoft Sources". In those versions MelonLoader can fetch a portable runtime into `<GAME>/dotnet` or `<GAME>/MelonLoader/Dependencies/dotnet` (v0.7.3 notes, PR #1062).
-3. Extract `MelonLoader.x64.zip` into `J:\SteamLibrary\steamapps\common\BloonsTD6\`. You get:
+3. Extract `MelonLoader.x64.zip` into `<game folder>\`. You get:
    - `winhttp.dll` (v0.7.4) or `version.dll` (v0.7.3) next to `BloonsTD6.exe`.
    - `MelonLoader\` containing `net6\` (MelonLoader.dll, 0Harmony.dll, Il2CppInterop.Runtime.dll, Newtonsoft.Json.dll, UnityEngine.Il2CppAssetBundleManager.dll, …) and `Dependencies\` (Il2CppAssemblyGenerator, SupportModules, …).
 4. Uninstall: delete the proxy DLL and the `MelonLoader\` folder. For a full uninstall also delete `Plugins\`, `Mods\` and `UserData\` (README). For Mod Helper, also delete `BTD6ModHelper\` and `Disabled Mods\` (Install Guide "Uninstalling"). Note that the Install Guide still says `version.dll`. On 0.7.4, delete `winhttp.dll` instead.
@@ -198,7 +198,7 @@ What it does:
 #### btd6-mcp repo implications
 
 - Our repo will not live in `Documents/BTD6 Mod Sources`. Options:
-  - (a) Set `<BloonsTD6>J:\SteamLibrary\steamapps\common\BloonsTD6</BloonsTD6>` in a git-ignored `Directory.Build.props` or `*.user` file, and import a copy of `btd6.targets` vendored into the repo. Mod Helper's own csproj does this: it imports `..\..\btd6.targets` if present, else its local `btd6.targets`.
+  - (a) Set `<BloonsTD6>D:\SteamLibrary\steamapps\common\BloonsTD6</BloonsTD6>` in a git-ignored `Directory.Build.props` or `*.user` file, and import a copy of `btd6.targets` vendored into the repo. Mod Helper's own csproj does this: it imports `..\..\btd6.targets` if present, else its local `btd6.targets`.
   - (b) Reference the DLLs directly with a `GamePath` property.
   - The wiki says `BloonsTD6` is only overridden when empty (`Condition="'$(BloonsTD6)' == ''"`), so (a) works.
 - CI for a public repo: the template's `build.yml` runs on `ubuntu-latest`.
@@ -345,7 +345,7 @@ Anything beyond the BCL, MelonLoader's `net6` folder and Mod Helper must be merg
 
 - `MelonLoader.Utils.MelonEnvironment` (`MelonLoader/Utils/MelonEnvironment.cs@v0.7.4`):
   - `MelonBaseDirectory` = `LoaderConfig.Current.Loader.BaseDirectory`, which is the game folder unless `--melonloader.basedir` is set.
-  - `UserDataDirectory` = `Path.Combine(MelonBaseDirectory, "UserData")` → `J:\SteamLibrary\steamapps\common\BloonsTD6\UserData`.
+  - `UserDataDirectory` = `Path.Combine(MelonBaseDirectory, "UserData")` → `<game folder>\UserData`.
   - Also `ModsDirectory`, `PluginsDirectory`, `UserLibsDirectory`, `MelonLoaderDirectory`, `Il2CppAssembliesDirectory`, `GameRootDirectory`, `GameExecutablePath`.
 - Usage pattern (racktide):
   ```csharp
