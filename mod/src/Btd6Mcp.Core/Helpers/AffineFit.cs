@@ -32,8 +32,11 @@ public static class AffineFit
             if (m2 is not null) { m = m2; pts = kept; }
         }
         var rms = Math.Sqrt(pts.Average(p => Err(m, p) * Err(m, p)));
-        return new AffineResult(m.Select(v => Math.Round(v, 6)).ToArray(), Math.Round(rms, 3), pts.Count);
+        return new AffineResult(m.Select(v => Clean(Math.Round(v, 6))).ToArray(), Clean(Math.Round(rms, 3)), pts.Count);
     }
+
+    /// <summary>No negative zero on the wire.</summary>
+    private static double Clean(double v) => v == 0 ? 0 : v;
 
     private static double Err(double[] m, (double X, double Y, double Px, double Py) p)
     {
