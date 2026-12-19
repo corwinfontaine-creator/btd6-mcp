@@ -292,7 +292,7 @@ internal static class MatchPlans
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.ActivateAbility(id, a.Id, at)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {a.Name}.");
-        yield return new Step.Done(new JsonObject { ["tower"] = id, ["ability"] = a.Id });
+        yield return new Step.Done(new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name });
     }
 
     // ---------------- hero_panel ----------------

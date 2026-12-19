@@ -36,9 +36,12 @@ public sealed partial class GameWorld
         if (tts == null) return null;
         var cash = bridge.GetCash(GameAccess.InputId(bridge));
 
+        // A Hero has a Hero Level, not Tiers: the game keeps it in the model's top Tier (live, 58.2).
+        var hero = tts.hero;
         var paths = new List<UpgradePathView>();
-        for (var path = 0; path < 3; path++)
-            paths.Add(UpgradePathOf(bridge, tts, path, cash));
+        if (hero == null)
+            for (var path = 0; path < 3; path++)
+                paths.Add(UpgradePathOf(bridge, tts, path, cash));
 
         var options = new List<string>();
         var types = tts.Def.targetTypes;
@@ -64,7 +67,7 @@ public sealed partial class GameWorld
         return new TowerDetailView(
             Id: tts.Id.Id,
             Type: tts.Def.baseId,
-            Tiers: GameAccess.TiersOf(tts),
+            Tiers: hero == null ? GameAccess.TiersOf(tts) : HeroTiers,
             At: GameAccess.PositionOf(tts),
             Targeting: TargetingOf(tts),
             TargetingOptions: options,
@@ -72,8 +75,12 @@ public sealed partial class GameWorld
             Abilities: abilities,
             Sell: Math.Floor(tts.sellFor),
             CanTargetPoint: !string.IsNullOrEmpty(SafeTargetInputClass(tts)),
-            Paragon: ParagonOf(bridge, tts, cash));
+            Paragon: hero == null ? ParagonOf(bridge, tts, cash) : null,
+            Level: hero?.level);
     }
+
+    /// <summary>What a Hero reports as Tiers: it has none.</summary>
+    internal const string HeroTiers = "0-0-0";
 
     private static UpgradePathView UpgradePathOf(UnityToSimulation bridge, TowerToSimulation tts, int path, double cash)
     {

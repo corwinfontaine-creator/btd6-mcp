@@ -10,6 +10,14 @@ export function spaced(id: string): string {
     .trim();
 }
 
+/**
+ * Where a Tower stands: its Tiers ("2-0-4"), or for the Hero its Hero Level ("level 17").
+ * A Hero has no Tiers or Upgrade Paths (GLOSSARY).
+ */
+export function standing(t: { tiers?: unknown; level?: unknown }): string {
+  return typeof t.level === 'number' ? `level ${t.level}` : String(t.tiers);
+}
+
 /** 2310 → "2,310"; at most two decimals. */
 export function num(n: number): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: 2 });

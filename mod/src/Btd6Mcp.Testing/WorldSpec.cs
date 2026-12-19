@@ -76,6 +76,12 @@ public sealed class WorldSpec
     public List<ShelfSpec> Shelf { get; set; } = new();
     public HeroSpec? Hero { get; set; }
 
+    /// <summary>
+    /// The Geraldo shop stock the game holds for the player. The real game keeps one whatever
+    /// the Hero (found live in 58.2 with Quincy), so it shows in the Hero Panel only for Geraldo.
+    /// </summary>
+    public List<HeroPanelControl> GeraldoShop { get; set; } = new();
+
     /// <summary>Capabilities Probe reports as degraded, with the reason.</summary>
     public Dictionary<string, string> Degraded { get; set; } = new();
 
@@ -237,5 +243,9 @@ public sealed class HeroSpec
     public int? TowerId { get; set; }
     public int Level { get; set; } = 1;
     public double? LevelUpPrice { get; set; }
+    /// <summary>
+    /// The Hero's own Hero Panel controls beyond <c>level_up</c>, which every Hero has
+    /// (Corvus spells, Rosalia modes, ...). Geraldo's shop comes from <see cref="WorldSpec.GeraldoShop"/>.
+    /// </summary>
     public List<HeroPanelControl> Panel { get; set; } = new();
 }

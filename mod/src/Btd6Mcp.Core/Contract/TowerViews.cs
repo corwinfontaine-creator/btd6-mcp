@@ -11,8 +11,10 @@ namespace Btd6Mcp.Core.Contract;
 public sealed record TowerTypeView(string Id, string Name, string Kind, double? Cost, bool Locked);
 
 /// <summary>One Tower in detail (the <c>tower(id)</c> lens).</summary>
-/// <param name="Paths">Exactly three: top, middle, bottom.</param>
+/// <param name="Tiers">Top-middle-bottom; always "0-0-0" for the Hero.</param>
+/// <param name="Paths">Exactly three: top, middle, bottom. None for the Hero, which has no Upgrade Paths.</param>
 /// <param name="CanTargetPoint">The Tower takes a target point (Mortar, Dartling, ...).</param>
+/// <param name="Level">The Hero Level; set only for the Hero.</param>
 public sealed record TowerDetailView(
     int Id,
     string Type,
@@ -24,7 +26,8 @@ public sealed record TowerDetailView(
     IReadOnlyList<AbilityView> Abilities,
     double Sell,
     bool CanTargetPoint = false,
-    ParagonView? Paragon = null);
+    ParagonView? Paragon = null,
+    int? Level = null);
 
 /// <summary>One Upgrade Path of a Tower: its Tier and whether the next Tier can be bought now.</summary>
 /// <param name="Path">0 = top, 1 = middle, 2 = bottom.</param>
