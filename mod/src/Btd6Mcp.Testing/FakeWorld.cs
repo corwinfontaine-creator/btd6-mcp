@@ -346,6 +346,7 @@ public sealed class FakeWorld : IGameWorld
         var id = "r" + (++_nextReceipt).ToString(CultureInfo.InvariantCulture);
         Func<Receipt> resolve = script?.Reject is { } reason
             ? () => new Receipt(id, ReceiptStatus.Rejected, Reason: reason, Raw: "scripted")
+            : script?.AcceptOnly == true ? () => new Receipt(id, ReceiptStatus.Accepted, Raw: "scripted")
             : () => Apply(id, p);
         var delay = script?.Frames ?? p switch
         {
@@ -812,6 +813,7 @@ public sealed class FakeWorld : IGameWorld
     /// </summary>
     public void Apply(JsonObject op)
     {
+        op = (JsonObject)JsonNode.Parse(op.ToJsonString())!; // values typed as JSON numbers, whatever built them
         switch ((string?)op["op"])
         {
             case "setCash": _match!.Cash = (double)op["value"]!; break;

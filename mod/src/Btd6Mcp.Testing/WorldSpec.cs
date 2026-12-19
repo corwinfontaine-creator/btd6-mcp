@@ -170,6 +170,9 @@ public sealed class ScriptSpec
     public int? Frames { get; set; }
     public bool Never { get; set; }
     public string? Throw { get; set; }
+
+    /// <summary>Answer accepted without doing anything (a callback that lies).</summary>
+    public bool AcceptOnly { get; set; }
 }
 
 public sealed class ProfileSpec
