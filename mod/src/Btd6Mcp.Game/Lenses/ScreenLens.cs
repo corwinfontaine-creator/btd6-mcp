@@ -199,7 +199,7 @@ public sealed partial class GameWorld
         foreach (var p in screen.AllActivePopups().ToList())
             if (p != null && p.gameObject.activeInHierarchy)
                 top = p;
-        if (top == null) return null;
+        if (top == null) return ReadOverlay();
 
         var title = TextOf(top.title);
         var body = TextOf(top.body);
@@ -233,12 +233,51 @@ public sealed partial class GameWorld
     internal static GameObject? TopPopupObject()
     {
         var screen = PopupScreen.instance;
-        if (screen == null) return null;
+        if (screen == null) return OverlayObject();
         GameObject? top = null;
         foreach (var p in screen.AllActivePopups().ToList())
             if (p != null && p.gameObject.activeInHierarchy)
                 top = p.gameObject;
-        return top;
+        return top ?? OverlayObject();
+    }
+
+    /// <summary>
+    /// Full-screen overlays the game shows outside PopupScreen that block a Match until a player taps
+    /// through them. Live, 58.2: an account rank-up mid-Match showed /LevelUpCanvas/LevelUpScreen with
+    /// one button (NextBtn), and every Action stalled while the mod still reported a plain Match.
+    /// </summary>
+    private static readonly (string Path, string Title)[] Overlays =
+    {
+        ("LevelUpCanvas/LevelUpScreen", "Level Up"),
+    };
+
+    internal static GameObject? OverlayObject()
+    {
+        foreach (var (path, _) in Overlays)
+        {
+            var go = GameObject.Find(path);
+            if (go != null && go.activeInHierarchy) return go;
+        }
+        return null;
+    }
+
+    private static PopupView? ReadOverlay()
+    {
+        foreach (var (path, title) in Overlays)
+        {
+            var go = GameObject.Find(path);
+            if (go == null || !go.activeInHierarchy) continue;
+            var texts = new List<string>();
+            foreach (var t in go.GetComponentsInChildren<TMP_Text>(false))
+            {
+                var s = TextOf(t);
+                if (s.Length > 0) texts.Add(s);
+            }
+            var buttons = new List<string>();
+            foreach (var b in PopupButtons(go)) buttons.Add(LabelOf(b));
+            return new PopupView(title, string.Join("\n", texts), buttons);
+        }
+        return null;
     }
 
     internal static string LabelOf(Button b)
@@ -255,7 +294,9 @@ public sealed partial class GameWorld
     internal static string NameLabel(Button b)
     {
         var n = b.gameObject.name ?? "";
-        return n.EndsWith("Button", StringComparison.Ordinal) && n.Length > 6 ? n.Substring(0, n.Length - 6) : n;
+        if (n.EndsWith("Button", StringComparison.Ordinal) && n.Length > 6) return n.Substring(0, n.Length - 6);
+        if (n.EndsWith("Btn", StringComparison.Ordinal) && n.Length > 3) return n.Substring(0, n.Length - 3);
+        return n;
     }
 
     internal static string TextOf(TMP_Text? t)
