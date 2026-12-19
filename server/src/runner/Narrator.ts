@@ -206,7 +206,7 @@ function errorText(call: Call, error: ErrorBody, env: Envelope, prev: BoardView 
     case 'unexpected_popup': {
       const title = s(d.title) ?? env.screen.popup?.title ?? '';
       const body = s(d.body) ?? env.screen.popup?.body ?? '';
-      return [`A popup is open: '${title}'${body ? `: ${body}` : ''}. Nothing was done.`];
+      return [`A popup is open: '${title}'${body ? `: ${body.trim().replace(/[.!?]$/, '')}` : ''}. Nothing was done.`];
     }
     case 'wrong_screen':
       return [];
