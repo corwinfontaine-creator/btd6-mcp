@@ -32,3 +32,5 @@ Each file is `{name, description, tags?, world, steps}`. `name` equals the file 
 ## FakeHost
 
 `dotnet mod/src/Btd6Mcp.FakeHost/bin/Debug/net10.0/Btd6Mcp.FakeHost.dll --port 7650 --connection-dir <dir> --scenario protocol/scenarios/<name>.json` serves the real Core and Endpoint over FakeWorld. It writes `<dir>/connection.json`, prints one ready line (`{"ready":true,"port":..,"connectionFile":..,"listener":..,"session":"s-test"}`) and serves until stdin closes (`--no-stdin` to ignore stdin). `--clock demand` (default) matches the cassettes; `--clock realtime` runs at 60 frames a second. Test-only endpoints, same token: `POST /v1/_fake/reset {"world": {...}}`, `/v1/_fake/world {"op": ...}`, `/v1/_fake/frames {"n": 60}`, `/v1/_fake/actuated`.
+
+The server's seam-4 tests start it themselves: `dotnet build mod/src/Btd6Mcp.FakeHost -c Release`, then `pnpm test:e2e` in `server/` (`FAKEHOST_DLL` overrides the DLL path). They replay every scenario through `HttpBridge` against its cassette and run design examples (a)-(c) end to end.

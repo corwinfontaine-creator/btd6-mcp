@@ -1,0 +1,82 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: server (typecheck, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  mod-core:
+    name: mod core (build, xUnit, cassettes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            6.0.x
+      # Btd6Mcp.Ci.slnf is the solution without Btd6Mcp.Game. Game references the game's own
+      # MelonLoader and Il2Cpp interop assemblies from a local BloonsTD6 install, which CI does not
+      # have and the repo must not carry (ADR 0006). Everything it calls into is Core, which this
+      # job builds and tests; Game is built locally against the real game (mod/src/Btd6Mcp.Game/README.md).
+      - run: dotnet build mod/Btd6Mcp.Ci.slnf -c Release
+      - run: dotnet test mod/tests/Btd6Mcp.Core.Tests -c Release --no-build
+      # The Endpoint suite compares every recording with the committed cassette; a cassette that
+      # differs here changed without a protocol minor bump.
+      - name: cassettes unchanged
+        run: git diff --exit-code -- protocol/cassettes
+
+  e2e:
+    name: e2e (HttpBridge against FakeHost)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            6.0.x
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+      - run: dotnet build mod/src/Btd6Mcp.FakeHost -c Release
+      - run: pnpm install --frozen-lockfile
+        working-directory: server
+      - run: pnpm test:e2e
+        working-directory: server
+
+  banned-calls:
+    name: banned calls (ADR 0004)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh mod/tools/check-banned-calls.sh

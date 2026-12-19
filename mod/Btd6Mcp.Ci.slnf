@@ -1,0 +1,11 @@
+{
+  "solution": {
+    "path": "Btd6Mcp.sln",
+    "projects": [
+      "src\\Btd6Mcp.Core\\Btd6Mcp.Core.csproj",
+      "src\\Btd6Mcp.Testing\\Btd6Mcp.Testing.csproj",
+      "src\\Btd6Mcp.FakeHost\\Btd6Mcp.FakeHost.csproj",
+      "tests\\Btd6Mcp.Core.Tests\\Btd6Mcp.Core.Tests.csproj"
+    ]
+  }
+}
