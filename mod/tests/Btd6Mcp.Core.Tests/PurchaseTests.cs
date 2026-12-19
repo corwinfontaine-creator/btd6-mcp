@@ -21,6 +21,32 @@ public class PurchaseTests
 
     private static bool PressedBuy(CoreRig rig) => rig.World.Pressed.Any(p => p.EndsWith("/BuyButton"));
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_purchase_quantity_other_than_one_is_a_bad_request_and_presses_nothing(int quantity)
+    {
+        var rig = new CoreRig(Shop);
+
+        var reply = rig.Send("run", $$$"""{"plan":"purchase","args":{"item":{"kind":"monkey_knowledge","id":"More Cash","quantity":{{{quantity}}}}},"confirm":true}""");
+
+        Assert.Equal(400, reply.Status);
+        Assert.Equal("bad_request", (string?)reply.Body["code"]);
+        Assert.Equal("/args/item/quantity", (string?)reply.Body["details"]!["errors"]![0]!["pointer"]);
+        Assert.Empty(rig.World.Pressed);
+    }
+
+    [Fact]
+    public void A_purchase_quantity_of_one_is_the_same_as_none()
+    {
+        var rig = new CoreRig(Shop);
+
+        var r = rig.Run("purchase", """{"item":{"kind":"monkey_knowledge","id":"More Cash","quantity":1}}""", confirm: false);
+
+        Assert.Equal("confirmation_required", r.ErrorCode);
+        Assert.Equal(1, (double)r.Body["error"]!["details"]!["quote"]!["price"]!);
+    }
+
     [Fact]
     public void Design_example_b_the_first_call_quotes_and_buys_nothing()
     {
