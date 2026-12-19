@@ -1,0 +1,29 @@
+<Project>
+  <!--
+    Shared settings for every project under mod/.
+
+    Machine-specific settings (for example the game directory) go in the git-ignored
+    Directory.Build.props.user beside this file:
+
+      <Project>
+        <PropertyGroup>
+          <BloonsTD6>D:/Games/BloonsTD6</BloonsTD6>
+        </PropertyGroup>
+      </Project>
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.props.user"
+          Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.props.user')" />
+
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+
+    <!-- The game install, used only by Btd6Mcp.Game as a build reference.
+         Order: Directory.Build.props.user, then env BTD6_GAME_DIR, then the default Steam path. -->
+    <BloonsTD6 Condition="'$(BloonsTD6)' == '' and '$(BTD6_GAME_DIR)' != ''">$(BTD6_GAME_DIR)</BloonsTD6>
+    <BloonsTD6 Condition="'$(BloonsTD6)' == ''">J:/SteamLibrary/steamapps/common/BloonsTD6</BloonsTD6>
+  </PropertyGroup>
+</Project>
