@@ -9,7 +9,14 @@ namespace Btd6Mcp.Core.Contract;
 /// <param name="TowerId">The new Tower's id when a placement was accepted.</param>
 /// <param name="Reason">When rejected: one of <see cref="RejectionReasons"/>.</param>
 /// <param name="Raw">Anything the game said verbatim, for diagnostics.</param>
-public sealed record Receipt(string Id, string Status, int? TowerId = null, string? Reason = null, string? Raw = null);
+/// <param name="Capture">For an accepted <see cref="Primitive.Capture"/>: the image and its samples.</param>
+public sealed record Receipt(
+    string Id,
+    string Status,
+    int? TowerId = null,
+    string? Reason = null,
+    string? Raw = null,
+    CaptureView? Capture = null);
 
 /// <summary>Values of <see cref="Receipt.Status"/>.</summary>
 public static class ReceiptStatus

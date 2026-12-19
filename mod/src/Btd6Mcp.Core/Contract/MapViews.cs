@@ -28,6 +28,18 @@ public static class AreaKinds
 /// <summary>Live names of one kind, for NameResolver (the <c>names(kind)</c> lens).</summary>
 public sealed record NamesView(string Kind, IReadOnlyList<NameEntry> Entries);
 
+/// <summary>Values of <see cref="LensSet.NamesKind"/> (and <see cref="NamesView.Kind"/>).</summary>
+public static class NameKinds
+{
+    public const string TowerType = "tower_type";
+    public const string Hero = "hero";
+    public const string Map = "map";
+    public const string Difficulty = "difficulty";
+    public const string Mode = "mode";
+    public const string Power = "power";
+    public const string Knowledge = "knowledge";
+}
+
 /// <summary>A game id and its display name.</summary>
 public sealed record NameEntry(string Id, string Display);
 
