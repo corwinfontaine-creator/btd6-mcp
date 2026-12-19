@@ -4,7 +4,9 @@
  * the ticket loop (await ≤ 25 s per call, until the tool's timeout), forwards
  * `progress` as MCP progress notifications, cancels on the MCP abort signal,
  * retries `busy` and `not_settled` for up to 5 s, and turns the envelope into
- * a result through Narrator and NextStep. Logs go to stderr only.
+ * a result through Narrator and NextStep. `wait_for` looks from the seq
+ * WaitCursor keeps, so a Round that ended before the wait is still seen.
+ * Logs go to stderr only.
  */
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -16,6 +18,7 @@ import { compose, type AffineFit } from '../vision/Vision.js';
 import { Narrator, type Call, type Report } from './Narrator.js';
 import { hint } from './NextStep.js';
 import { mapData, readLead } from './reads.js';
+import { WaitCursor } from './WaitCursor.js';
 
 const ANNOTATIONS = {
   ro: { readOnlyHint: true, destructiveHint: false },
@@ -88,15 +91,28 @@ interface Loop {
   bridge: Bridge;
   ctx: ServerContext;
   narrator: Narrator;
+  cursor: WaitCursor;
+}
+
+/** The Plan args on the wire: a wait gets the Journal seq to look from; an Action marks where its events begin. */
+function wireArgs(spec: ToolSpec & { route: { kind: 'run'; plan: string } }, input: Record<string, unknown>, cursor: WaitCursor): Record<string, unknown> {
+  const args = toWire(spec, input);
+  if (spec.route.plan === 'await') {
+    if (args.sinceSeq !== undefined) return args;
+    const sinceSeq = cursor.waitFrom();
+    return sinceSeq === undefined ? args : { ...args, sinceSeq };
+  }
+  if (spec.annotation !== 'ro') cursor.beforeAction();
+  return args;
 }
 
 /** run, then await until the ticket resolves or the deadline passes. */
 async function runTicket(spec: ToolSpec & { route: { kind: 'run'; plan: string } }, input: Record<string, unknown>, loop: Loop): Promise<Envelope> {
-  const { bridge, ctx, narrator } = loop;
+  const { bridge, ctx, narrator, cursor } = loop;
   const started = Date.now();
   const deadline = started + timeoutSeconds(spec, input) * 1000 + TIMEOUT_GRACE_MS;
   const waitMs = () => Math.max(0, Math.min(MAX_WAIT_MS, deadline - Date.now()));
-  const args = toWire(spec, input);
+  const args = wireArgs(spec, input, cursor);
   const options = spec.purchase
     ? { confirm: input.confirm === true, ...(typeof input.quoteId === 'string' ? { quoteId: input.quoteId } : {}) }
     : {};
@@ -164,9 +180,9 @@ async function screenshot(env: Envelope, input: Record<string, unknown>, call: C
   return toResult(report, [{ data: composed.png.toString('base64'), mimeType: 'image/png' }]);
 }
 
-async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: ServerContext, deps: ServerDeps, narrator: Narrator): Promise<ToolResult> {
+async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: ServerContext, deps: ServerDeps, narrator: Narrator, cursor: WaitCursor): Promise<ToolResult> {
   const call: Call = { tool: spec.name, args: input };
-  const { bridge } = deps;
+  const bridge = cursor.watch(deps.bridge);
   try {
     if (spec.route.kind === 'node' && spec.route.handler === 'events') {
       if (!deps.openData) return toResult(failure('internal', 'No event source is configured.', spec.name));
@@ -199,7 +215,7 @@ async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: Serve
       return toResult(narrator.report(call, env, { lead: env.ok ? readLead(spec.name, data, input) : [], structured: { data: shown } }));
     }
 
-    const env = await runTicket(spec as ToolSpec & { route: { kind: 'run'; plan: string } }, input, { bridge, ctx, narrator });
+    const env = await runTicket(spec as ToolSpec & { route: { kind: 'run'; plan: string } }, input, { bridge, ctx, narrator, cursor });
     if (spec.name === 'screenshot') return await screenshot(env, input, call, narrator);
     return toResult(narrator.report(call, env));
   } catch (error) {
@@ -211,6 +227,7 @@ async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: Serve
 
 export function register(server: McpServer, catalog: readonly ToolSpec[], deps: ServerDeps): void {
   const narrator = new Narrator();
+  const cursor = new WaitCursor();
   for (const spec of catalog) {
     if (spec.debugOnly && !deps.settings.debug) continue;
     const meta = spec.purchase && deps.settings.confirmPurchases ? { _meta: { 'anthropic/requiresUserInteraction': true } } : {};
@@ -224,7 +241,7 @@ export function register(server: McpServer, catalog: readonly ToolSpec[], deps: 
         annotations: { title: spec.title, ...ANNOTATIONS[spec.annotation], openWorldHint: spec.openWorld ?? false },
         ...meta,
       },
-      (input: Record<string, unknown>, ctx: ServerContext) => handle(spec, input, ctx, deps, narrator),
+      (input: Record<string, unknown>, ctx: ServerContext) => handle(spec, input, ctx, deps, narrator, cursor),
     );
   }
 }

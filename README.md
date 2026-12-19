@@ -12,7 +12,7 @@ Not affiliated with or endorsed by Ninja Kiwi. Bloons TD 6 is their game. This r
 > [!WARNING]
 > **Your account can be flagged.** Ninja Kiwi tolerates modded clients only in private single-player and private co-op. Their Terms of Service forbid "autoplay, bot" without written consent, and an AI player plausibly counts. A flagged account is kept out of leaderboards and matched only with other flagged players. **Use a separate account for modding**, or ask Ninja Kiwi support for consent.
 >
-> btd6-mcp tries not to make things worse. It refuses every Action in races, public co-op and Odyssey, where merely running a mod gets an account flagged; reading still works there. It never changes Monkey Money, unlocks, experience or owned items. It acts only through the game's own controls, at the game's own prices. It never presses Ninja Kiwi's "Modded Client" popup for you.
+> btd6-mcp tries not to make things worse. It refuses every Action in races, public co-op and Odyssey, where merely running a mod gets an account flagged; reading still works there. It never writes Monkey Money, unlocks, experience or owned items directly. Purchases spend them only through the game's own buy buttons, at the price the game shows, after you confirm a quote. Purchases currently answer `unsupported` until the shop buttons are verified on a live game. Everything else it does goes through the game's own controls, at the game's own prices. It never presses Ninja Kiwi's "Modded Client" popup for you.
 
 ## Setup (Windows)
 

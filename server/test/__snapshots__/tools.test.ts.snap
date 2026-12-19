@@ -862,8 +862,8 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
               "type": "string",
             },
             "quantity": {
-              "description": "How many, for Powers and packs.",
-              "maximum": 9007199254740991,
+              "description": "Must be 1 for now: one item per Purchase.",
+              "maximum": 1,
               "minimum": 1,
               "type": "integer",
             },

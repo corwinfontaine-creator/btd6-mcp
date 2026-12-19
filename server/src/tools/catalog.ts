@@ -408,7 +408,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
         .object({
           kind: z.enum(['monkey_knowledge', 'hero', 'upgrade', 'tower_type', 'power', 'insta_monkey']).describe('What kind of thing to buy.'),
           id: z.string().min(1).describe('Its id or display name ("More Cash", "Quincy").'),
-          quantity: z.number().int().min(1).optional().describe('How many, for Powers and packs.'),
+          quantity: z.number().int().min(1).max(1).optional().describe('Must be 1 for now: one item per Purchase.'),
         })
         .describe('The thing to buy.'),
       confirm: z.boolean().describe('false: get the price only. true: buy, with the quoteId from the first call.'),
