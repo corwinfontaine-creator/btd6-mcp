@@ -1,0 +1,16 @@
+{
+  "title": "sell_tower args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "tower": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "Tower Id, from get_match or a Turn Report (the #7 in \"Dart Monkey #7\")."
+    }
+  },
+  "required": [
+    "tower"
+  ]
+}

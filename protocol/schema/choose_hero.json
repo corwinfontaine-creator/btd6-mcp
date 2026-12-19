@@ -1,0 +1,19 @@
+{
+  "title": "choose_hero args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "hero": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Hero by id or display name (\"Quincy\")."
+    },
+    "skin": {
+      "description": "An owned skin for that Hero; the current one when omitted.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "hero"
+  ]
+}

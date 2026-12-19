@@ -1,0 +1,32 @@
+{
+  "title": "await args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "until": {
+      "type": "string",
+      "enum": [
+        "round_end",
+        "match_end",
+        "round"
+      ],
+      "description": "What to wait for: the current Round to end, the Match to end, or Round `round` to start."
+    },
+    "round": {
+      "description": "With until \"round\": the Round number to wait for, as the player sees it (from 1).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "timeoutSec": {
+      "default": 300,
+      "description": "Give up waiting after this many seconds (max 900). The game is left as it is.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 900
+    }
+  },
+  "required": [
+    "until"
+  ]
+}

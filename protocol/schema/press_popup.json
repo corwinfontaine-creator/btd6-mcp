@@ -1,0 +1,15 @@
+{
+  "title": "press_popup args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "button": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The button label, exactly as the error listed it."
+    }
+  },
+  "required": [
+    "button"
+  ]
+}

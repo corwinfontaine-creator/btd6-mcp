@@ -1,0 +1,43 @@
+{
+  "title": "purchase args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "item": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "monkey_knowledge",
+            "hero",
+            "upgrade",
+            "tower_type",
+            "power",
+            "insta_monkey"
+          ],
+          "description": "What kind of thing to buy."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its id or display name (\"More Cash\", \"Quincy\")."
+        },
+        "quantity": {
+          "description": "How many, for Powers and packs.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "description": "The thing to buy."
+    }
+  },
+  "required": [
+    "item"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "title": "place_insta args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "towerType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tower Type or Hero, by id or display name (\"DartMonkey\", \"dart monkey\", \"Quincy\"). See list_tower_types."
+    },
+    "tiers": {
+      "type": "string",
+      "pattern": "^[0-5]-[0-5]-[0-5]$",
+      "description": "Tiers of the owned Insta Monkey, as in \"2-0-3\". See get_profile."
+    },
+    "at": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "World Position x: board units, origin at the centre of the Map, positive to the right."
+        },
+        "y": {
+          "type": "number",
+          "description": "World Position y: board units, origin at the centre of the Map, positive upward."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "description": "A World Position on the Map, as shown on the screenshot grid or get_map."
+    }
+  },
+  "required": [
+    "towerType",
+    "tiers",
+    "at"
+  ]
+}
