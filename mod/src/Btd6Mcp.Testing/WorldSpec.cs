@@ -1,0 +1,220 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Btd6Mcp.Core.Contract;
+
+namespace Btd6Mcp.Testing;
+
+/// <summary>
+/// The initial world of a FakeWorld, as written in <c>protocol/scenarios/*.json</c> ("world").
+/// Hand-made: every name and price here is a fixture, not game data (ADR 0006).
+/// Rounds follow the game: <see cref="MatchSpec.GameRound"/> is 0-based, as GetCurrentRound().
+/// </summary>
+public sealed class WorldSpec
+{
+    public string Screen { get; set; } = ScreenIds.MainMenu;
+    public PopupView? Popup { get; set; }
+
+    /// <summary>The Mode of the Match on screen (in_match, victory, defeat).</summary>
+    public ModeFacts? Mode { get; set; }
+
+    /// <summary>Mode facts reported on a menu Screen, by Screen id: a race lobby is a flaggable one.</summary>
+    public Dictionary<string, ModeFacts> LobbyModes { get; set; } = new();
+
+    /// <summary>Lobby mode facts that appear when a menu is opened (a menu Plan that lands in a race lobby).</summary>
+    public Dictionary<string, ModeFacts> LobbyOnOpen { get; set; } = new();
+
+    public MatchSpec? Match { get; set; }
+
+    /// <summary>The Match LoadMatch, ContinueSave and Restart create.</summary>
+    public MatchSpec NewMatch { get; set; } = new();
+
+    public List<TowerTypeSpec> TowerTypes { get; set; } = new();
+    public List<TowerSpec> Towers { get; set; } = new();
+
+    /// <summary>Rectangles of Track: placement there is refused (invalid_placement) and charges nothing.</summary>
+    public List<RectSpec> Track { get; set; } = new();
+
+    /// <summary>Frames until a Place, Upgrade, Sell or Commit callback arrives (research 07: frames later).</summary>
+    public int CallbackFrames { get; set; } = 3;
+
+    public int TransitionFrames { get; set; } = 2;
+    public int LoadFrames { get; set; } = 30;
+
+    /// <summary>Frames the Screen stays transitioning at the start; -1 for ever.</summary>
+    public int TransitioningFrames { get; set; }
+
+    /// <summary>The Screen stays loading at the start for this many frames; -1 for ever.</summary>
+    public int LoadingFrames { get; set; }
+
+    public List<ScriptSpec> Scripts { get; set; } = new();
+
+    /// <summary>Saved Matches: Map id to the Round it was saved on (1-based, as shown).</summary>
+    public Dictionary<string, int> Saves { get; set; } = new();
+
+    public List<NameEntry> Maps { get; set; } = new() { new("Tutorial", "Monkey Meadow") };
+    public List<NameEntry> Difficulties { get; set; } = new() { new("Easy", "Easy"), new("Medium", "Medium"), new("Hard", "Hard"), new("Impoppable", "Impoppable") };
+    public List<NameEntry> Modes { get; set; } = new() { new("Standard", "Standard"), new("CHIMPS", "CHIMPS"), new("Deflation", "Deflation"), new("Sandbox", "Sandbox") };
+
+    public ProfileSpec Profile { get; set; } = new();
+    public List<PowerSpec> Powers { get; set; } = new();
+    public List<InstaSpec> Instas { get; set; } = new();
+    public List<ShelfSpec> Shelf { get; set; } = new();
+    public HeroSpec? Hero { get; set; }
+
+    /// <summary>Capabilities Probe reports as degraded, with the reason.</summary>
+    public Dictionary<string, string> Degraded { get; set; } = new();
+
+    public double DefeatContinuePrice { get; set; } = 50;
+    public int DefeatContinueLives { get; set; } = 1;
+    public double SellRate { get; set; } = 0.7;
+
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    public static WorldSpec Parse(string json) => JsonSerializer.Deserialize<WorldSpec>(json, Json) ?? new WorldSpec();
+
+    public static WorldSpec From(JsonNode? node) => node is null ? new WorldSpec() : Parse(node.ToJsonString());
+}
+
+public sealed class MatchSpec
+{
+    public string? Id { get; set; }
+    public double Cash { get; set; } = 650;
+    public int Lives { get; set; } = 200;
+
+    /// <summary>0-based, as the game's GetCurrentRound(): 5 is the player's Round 6.</summary>
+    public int GameRound { get; set; }
+
+    /// <summary>0-based, as GetEndRound(): 39 is Round 40.</summary>
+    public int GameEndRound { get; set; } = 39;
+
+    /// <summary>Frames a Round lasts at normal speed; 0 ends it in the same call that starts it.</summary>
+    public int RoundFrames { get; set; } = 120;
+
+    /// <summary>Cash paid at the end of each Round.</summary>
+    public double RoundCash { get; set; } = 100;
+
+    /// <summary>Lives lost in each Round.</summary>
+    public int LeakPerRound { get; set; }
+
+    public bool RoundRunning { get; set; }
+    public int? RoundFramesLeft { get; set; }
+    public bool FastForward { get; set; }
+    public bool AutoStart { get; set; }
+    public bool Flaggable { get; set; }
+}
+
+public sealed class TowerTypeSpec
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = TowerTypeKinds.Tower;
+    public double Cost { get; set; }
+    public bool Locked { get; set; }
+
+    /// <summary>Prices per Upgrade Path (top, middle, bottom) per Tier 1..5.</summary>
+    public double[][]? Upgrades { get; set; }
+
+    public double? ParagonPrice { get; set; }
+    public List<string> Targeting { get; set; } = new() { "First", "Last", "Close", "Strong" };
+    public List<AbilitySpec> Abilities { get; set; } = new();
+    public bool CanTargetPoint { get; set; }
+}
+
+public sealed class AbilitySpec
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public double CooldownSec { get; set; } = 30;
+    public bool NeedsPosition { get; set; }
+}
+
+public sealed class TowerSpec
+{
+    public int Id { get; set; }
+    public string Type { get; set; } = "";
+    public string Tiers { get; set; } = "0-0-0";
+    public WorldPosition At { get; set; } = new(0, 0);
+    public double? Invested { get; set; }
+    public string Targeting { get; set; } = "First";
+}
+
+public sealed class RectSpec
+{
+    public double X1 { get; set; }
+    public double Y1 { get; set; }
+    public double X2 { get; set; }
+    public double Y2 { get; set; }
+}
+
+/// <summary>
+/// A scripted behaviour for the n-th Actuate of one primitive (by record name, e.g. "Place"):
+/// refuse it, answer late, never answer, or throw (as an IL2CPP failure in GameWorld would).
+/// </summary>
+public sealed class ScriptSpec
+{
+    public string Primitive { get; set; } = "";
+
+    /// <summary>Which call, from 1; 0 for every call.</summary>
+    public int Nth { get; set; } = 1;
+
+    public string? Reject { get; set; }
+    public int? Frames { get; set; }
+    public bool Never { get; set; }
+    public string? Throw { get; set; }
+
+    /// <summary>Answer accepted without doing anything (a callback that lies).</summary>
+    public bool AcceptOnly { get; set; }
+}
+
+public sealed class ProfileSpec
+{
+    public double MonkeyMoney { get; set; }
+    public int KnowledgePoints { get; set; }
+    public long Xp { get; set; }
+    public List<string> OwnedKnowledge { get; set; } = new();
+    public List<string> UnlockedTowers { get; set; } = new();
+    public List<string> UnlockedHeroes { get; set; } = new();
+    public bool AccountFlagged { get; set; }
+}
+
+public sealed class PowerSpec
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Count { get; set; }
+}
+
+public sealed class InstaSpec
+{
+    public string Type { get; set; } = "";
+    public string Tiers { get; set; } = "0-0-0";
+    public int Count { get; set; }
+}
+
+/// <summary>An item a shop Screen sells through its buy button. Kind: a key of UiPaths.Shop.</summary>
+public sealed class ShelfSpec
+{
+    public string Kind { get; set; } = "";
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public double Price { get; set; }
+    public bool Owned { get; set; }
+}
+
+public sealed class HeroSpec
+{
+    public string Type { get; set; } = "";
+    public int? TowerId { get; set; }
+    public int Level { get; set; } = 1;
+    public double? LevelUpPrice { get; set; }
+    public List<HeroPanelControl> Panel { get; set; } = new();
+}

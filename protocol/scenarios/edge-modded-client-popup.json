@@ -1,0 +1,19 @@
+{
+  "name": "edge-modded-client-popup",
+  "description": "Ninja Kiwi's Modded Client popup on the title screen is a decision about the player's account: it surfaces as unexpected_popup and is never pressed, even when asked.",
+  "tags": ["live-read"],
+  "world": {
+    "screen": "title",
+    "popup": { "title": "Modded Client", "body": "You are using a modified game client.", "buttons": ["Continue", "Logout", "Close Game"] }
+  },
+  "steps": [
+    { "call": "observe", "body": { "lenses": ["screen"] },
+      "expect": { "status": 200, "body": { "ok": true, "screen": { "id": "title", "popup": { "title": "Modded Client", "buttons": ["Continue", "Logout", "Close Game"] } } } } },
+    { "call": "run", "body": { "plan": "start_match", "args": { "map": "Monkey Meadow", "difficulty": "Easy" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unexpected_popup", "retryable": false,
+        "details": { "title": "Modded Client", "body": "You are using a modified game client.", "buttons": ["Continue", "Logout", "Close Game"] } } } } },
+    { "call": "run", "body": { "plan": "press_popup", "args": { "button": "Continue" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unexpected_popup", "details": { "title": "Modded Client" } } } },
+      "actuated": [] }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "c-race-refuses-actions",
+  "description": "Design example (c): in a race, a Flaggable Mode, every read works and an Action is refused before it reaches the game; the board still comes back.",
+  "tags": ["live-read", "design-example"],
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Race", "flaggable": true },
+    "match": { "cash": 2310, "lives": 87, "gameRound": 13 },
+    "towerTypes": [ { "id": "NinjaMonkey", "name": "Ninja Monkey", "cost": 400 } ]
+  },
+  "steps": [
+    { "call": "observe", "body": { "lenses": ["screen", "match"] },
+      "expect": { "status": 200, "body": { "ok": true, "data": { "screen": { "id": "in_match", "mode": { "mode": "Race", "flaggable": true } }, "match": { "actionsAllowed": false } } } } },
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "Ninja Monkey", "at": { "x": 10, "y": -30 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false,
+        "error": { "code": "refused_flaggable_mode", "retryable": false, "details": { "mode": "Race", "readsAllowed": true } },
+        "screen": { "id": "in_match", "mode": { "flaggable": true } },
+        "match": { "actionsAllowed": false },
+        "board": { "round": 14, "lives": 87, "cash": 2310 } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "play_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "refused_flaggable_mode" } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "capture", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "mime": "image/jpeg", "width": 32, "height": 24, "worldToPixel": [0.1, 0, 16, 0, -0.1, 12] } } },
+      "actuated": ["Capture"] }
+  ]
+}

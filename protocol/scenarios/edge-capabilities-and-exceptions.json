@@ -1,0 +1,27 @@
+{
+  "name": "edge-capabilities-and-exceptions",
+  "description": "A degraded capability fails exactly the Plans that need it with unsupported; an exception inside a step is game_exception, and the next Plan runs.",
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+    "match": { "cash": 650 },
+    "towerTypes": [ { "id": "DartMonkey", "name": "Dart Monkey", "cost": 200, "upgrades": [[100, 200, 300, 400, 500], [100, 200, 300, 400, 500], [100, 200, 300, 400, 500]] } ],
+    "degraded": { "prim.Upgrade": "UpgradeTower not found", "lens.hero": "HeroLens: Hero.instance missing" },
+    "scripts": [ { "primitive": "Place", "nth": 1, "throw": "Il2CppException: object was collected" } ]
+  },
+  "steps": [
+    { "call": "hello", "body": {},
+      "expect": { "status": 200, "body": { "capabilities": { "prim.Upgrade": { "degraded": "UpgradeTower not found" }, "lens.hero": { "degraded": "HeroLens: Hero.instance missing" } } } } },
+    { "call": "observe", "body": { "lenses": ["hero"] },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "lens.hero", "reason": "HeroLens: Hero.instance missing" } } } } },
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": -40, "y": 40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "game_exception", "details": { "type": "InvalidOperationException", "frame": "<any>" } } } } },
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": -40, "y": 40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "towerId": 1 } } } },
+    { "call": "run", "body": { "plan": "upgrade_tower", "args": { "tower": 1, "to": "1-0-0" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.Upgrade" } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "sell_tower", "args": { "tower": 1 }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "refund": 140 } } } }
+  ]
+}
