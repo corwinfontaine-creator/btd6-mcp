@@ -60,7 +60,7 @@ public sealed class Ticket
 /// await and cancel; <see cref="Tick"/> runs on the main thread (OnUpdate) and drains jobs within a
 /// per-frame budget. Each Plan runs as one coroutine started from inside a job through
 /// <see cref="IFrameHost.Start"/>.
-/// Lanes: one exclusive Action or Purchase Plan at a time; Reads and Waits share a lane.
+/// Slots: one Exclusive Action or Purchase Plan at a time; Reads and Waits run in the Shared Slot.
 /// Tickets are kept 60 s after they end, then forgotten.
 /// </summary>
 public sealed class PlanRunner
@@ -72,7 +72,7 @@ public sealed class PlanRunner
 
     private readonly ConcurrentQueue<Action> _jobs = new();
     private readonly ConcurrentDictionary<string, Ticket> _tickets = new();
-    private readonly object _laneGate = new();
+    private readonly object _slotGate = new();
     private readonly IFrameHost _host;
     private readonly Journal _journal;
     private Ticket? _exclusive;
@@ -101,17 +101,17 @@ public sealed class PlanRunner
     }
 
     /// <summary>
-    /// Reserves a lane and creates a ticket. Returns null with <paramref name="busyWith"/> set when
-    /// an exclusive Plan is already running and this one needs the exclusive lane.
+    /// Reserves a Slot and creates a ticket. Returns null with <paramref name="busyWith"/> set when
+    /// an Exclusive Plan is already running and this one needs the Exclusive Slot.
     /// </summary>
     public Ticket? Submit(BoundPlan plan, out Ticket? busyWith)
     {
         busyWith = null;
         var id = "t" + Interlocked.Increment(ref _nextTicket).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var ticket = new Ticket(id, plan, _host.Now + plan.DeadlineSec + PreambleAllowanceSec) { StartSeq = _journal.Seq };
-        if (plan.Spec.Lane == Lane.Exclusive)
+        if (plan.Spec.Slot == Slot.Exclusive)
         {
-            lock (_laneGate)
+            lock (_slotGate)
             {
                 if (_exclusive is { IsDone: false }) { busyWith = _exclusive; return null; }
                 _exclusive = ticket;
@@ -238,7 +238,7 @@ public sealed class PlanRunner
     private void Finish(Ticket t, Envelope e)
     {
         t.CompletedAt = _host.Now;
-        lock (_laneGate) if (ReferenceEquals(_exclusive, t)) _exclusive = null;
+        lock (_slotGate) if (ReferenceEquals(_exclusive, t)) _exclusive = null;
         t.Complete(e);
     }
 

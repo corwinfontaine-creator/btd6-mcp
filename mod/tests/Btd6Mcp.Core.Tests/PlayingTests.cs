@@ -246,7 +246,7 @@ public class PlayingTests
     }
 
     [Fact]
-    public void Lanes_a_second_action_is_busy_while_a_read_interleaves()
+    public void Slots_a_second_action_is_busy_while_a_read_interleaves()
     {
         var rig = Rig(World.Replace("\"track\"", "\"towers\": [{\"id\": 7, \"type\": \"DartMonkey\", \"at\": {\"x\": -40, \"y\": 20}}], \"track\""));
 

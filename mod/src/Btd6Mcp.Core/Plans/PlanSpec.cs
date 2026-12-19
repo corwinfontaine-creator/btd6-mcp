@@ -5,8 +5,8 @@ using Btd6Mcp.Core.Contract;
 
 namespace Btd6Mcp.Core.Plans;
 
-/// <summary>Where a Plan runs: one exclusive Action or Purchase at a time; Reads and Waits share.</summary>
-public enum Lane { Shared, Exclusive }
+/// <summary>A Plan's Slot (GLOSSARY): one Exclusive Action or Purchase at a time; Reads and Waits are Shared.</summary>
+public enum Slot { Shared, Exclusive }
 
 /// <summary>
 /// One Plan in the <see cref="PlanCatalog"/>: its effect class, the Screens it may start on, the
@@ -70,7 +70,7 @@ public sealed class PlanSpec
     /// <summary>When set, the Plan takes a <c>timeoutSec</c> argument up to this, which becomes its deadline.</summary>
     public double? MaxTimeoutSec { get; }
 
-    public Lane Lane => Kind is PlanKind.Action or PlanKind.Purchase ? Lane.Exclusive : Lane.Shared;
+    public Slot Slot => Kind is PlanKind.Action or PlanKind.Purchase ? Slot.Exclusive : Slot.Shared;
 }
 
 /// <summary>A resolved Plan with bound arguments, ready to submit.</summary>

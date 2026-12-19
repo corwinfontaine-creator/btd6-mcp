@@ -144,3 +144,9 @@ _Avoid_: Command, move, input
 **Player Path**:
 The route an **Action** takes through the game when a person does it, with the game's own costs and checks applied. Every **Action** takes the **Player Path**.
 _Avoid_: Legit path, normal API
+
+## Runtime
+
+**Slot**:
+Where a running Plan sits in the mod's queue. The Exclusive **Slot** holds one **Action** or **Purchase** Plan at a time, and a second one is answered busy; reads and waits run in the Shared **Slot**, beside it and each other. A runtime term, unrelated to the **Track** or an **Upgrade Path**.
+_Avoid_: Lane (taken by **Track** and **Upgrade Path**), channel, queue position
