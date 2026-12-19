@@ -1,0 +1,20 @@
+{
+  "name": "a-upgrade-stops-at-first-refusal",
+  "description": "Design example (a), the alternative: Cash runs out at the second step of upgrade_tower to 0-0-2; the first step's Cash stays spent.",
+  "tags": ["design-example"],
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Hard", "mode": "CHIMPS", "flaggable": false },
+    "match": { "cash": 195, "lives": 1, "gameRound": 5, "gameEndRound": 99 },
+    "towerTypes": [ { "id": "DartMonkey", "name": "Dart Monkey", "cost": 255,
+                      "upgrades": [[140, 220, 300, 1800, 15000], [115, 190, 400, 7000, 45500], [85, 230, 520, 2500, 32000]] } ],
+    "towers": [ { "id": 7, "type": "DartMonkey", "at": { "x": -40, "y": 20 } } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "upgrade_tower", "args": { "tower": 7, "to": "0-0-2" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false,
+        "error": { "code": "rejected_by_game", "retryable": false, "details": { "reason": "cannot_afford", "reachedTiers": "0-0-1", "price": 230, "have": 110, "spent": 85, "path": 2 } },
+        "board": { "cash": 110, "towers": [ { "id": 7, "tiers": "0-0-1" } ] } } },
+      "actuated": ["Upgrade"] }
+  ]
+}

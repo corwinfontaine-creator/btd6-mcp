@@ -1,0 +1,36 @@
+{
+  "name": "edge-menus-and-saves",
+  "description": "start_match refuses to overwrite a saved Match unless onSave is overwrite; continue_save resumes it; choose_hero routes to the hero Screen and refuses a locked Hero; a menu Plan inside a Match is wrong_screen suggesting quit.",
+  "tags": ["live"],
+  "world": {
+    "screen": "main_menu",
+    "saves": { "Tutorial": 23 },
+    "newMatch": { "cash": 650, "lives": 150 },
+    "maps": [ { "id": "Tutorial", "display": "Monkey Meadow" }, { "id": "TreeStump", "display": "Tree Stump" } ],
+    "towerTypes": [ { "id": "Quincy", "name": "Quincy", "kind": "hero", "cost": 540 },
+                    { "id": "Gwendolin", "name": "Gwendolin", "kind": "hero", "cost": 725, "locked": true } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "choose_hero", "args": { "hero": "gwen" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "locked" } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "choose_hero", "args": { "hero": "quincy" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "hero": "Quincy" }, "screen": { "id": "hero_select" } } },
+      "actuated": ["OpenMenu", "PressButton", "PressButton"] },
+    { "call": "run", "body": { "plan": "start_match", "args": { "map": "Monkey Meadow", "difficulty": "Easy" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "save_exists", "details": { "map": "Tutorial", "round": 23 } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "start_match", "args": { "map": "Monkey Mead", "difficulty": "Banana" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unknown_name", "details": { "kind": "difficulty", "suggestions": "<any>" } } } } },
+    { "call": "run", "body": { "plan": "continue_save", "args": { "map": "monkey meadow" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "continued": true, "map": "Tutorial", "round": 23 }, "board": { "round": 23 } } },
+      "actuated": ["ContinueSave"] },
+    { "call": "run", "body": { "plan": "start_match", "args": { "map": "Tree Stump", "difficulty": "Easy" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "wrong_screen", "details": { "actual": "in_match", "suggest": "quit" } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "quit", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "quit": true }, "screen": { "id": "main_menu" }, "board": null, "match": null } } },
+    { "call": "run", "body": { "plan": "start_match", "args": { "map": "Tree Stump", "difficulty": "Easy", "mode": "standard", "onSave": "overwrite" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "started": true, "map": "TreeStump", "difficulty": "Easy", "mode": "Standard" }, "board": { "lives": 150 } } } }
+  ]
+}

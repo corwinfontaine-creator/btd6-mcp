@@ -1,0 +1,37 @@
+{
+  "name": "a-chimps-dart-to-002-one-round",
+  "description": "Design example (a): start a CHIMPS Match from the main menu, place a Dart Monkey, upgrade it to 0-0-2, play one Round. Prices are illustrative, not game data.",
+  "tags": ["live", "design-example"],
+  "world": {
+    "screen": "main_menu",
+    "newMatch": { "cash": 650, "lives": 1, "gameRound": 5, "gameEndRound": 99, "roundFrames": 120, "roundCash": 232 },
+    "maps": [ { "id": "Tutorial", "display": "Monkey Meadow" } ],
+    "towerTypes": [ { "id": "DartMonkey", "name": "Dart Monkey", "cost": 255,
+                      "upgrades": [[140, 220, 300, 1800, 15000], [115, 190, 400, 7000, 45500], [85, 230, 520, 2500, 32000]] } ]
+  },
+  "steps": [
+    { "call": "hello", "body": {},
+      "expect": { "status": 200, "body": { "protocol": "1.0", "session": "s-test" } } },
+    { "call": "run", "note": "slow: answers pending while loading",
+      "body": { "plan": "start_match", "args": { "map": "Monkey Meadow", "difficulty": "Hard", "mode": "CHIMPS" }, "waitMs": 0 },
+      "expect": { "status": 200, "body": { "ok": true, "pending": { "ticket": "t1", "progress": { "stage": "loading" } }, "screen": { "id": "loading", "loading": true } } },
+      "save": { "ticket": "/pending/ticket" } },
+    { "call": "await", "body": { "ticket": "$ticket", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "started": true, "map": "Tutorial", "difficulty": "Hard", "mode": "CHIMPS", "matchId": "m-0001" },
+        "screen": { "id": "in_match", "phase": "between_rounds", "mode": { "map": "Tutorial", "difficulty": "Hard", "mode": "CHIMPS", "flaggable": false } },
+        "match": { "id": "m-0001", "actionsAllowed": true },
+        "board": { "cash": 650, "lives": 1, "round": 6, "lastRound": 100, "speed": "normal", "autoStart": false, "towers": [] } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "dart", "at": { "x": -40, "y": 20 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "towerId": 1, "towerType": "DartMonkey", "at": { "x": -40, "y": 20 }, "cost": 255 },
+        "board": { "cash": 395, "towers": [ { "id": 1, "type": "DartMonkey", "tiers": "0-0-0", "at": { "x": -40, "y": 20 }, "targeting": "First", "next": [140, 115, 85], "sell": 178, "abilitiesReady": [] } ] } } },
+      "actuated": ["Place"] },
+    { "call": "run", "body": { "plan": "upgrade_tower", "args": { "tower": 1, "to": "0-0-2" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "tower": 1, "tiers": "0-0-2", "spent": 315 }, "board": { "cash": 80 } } },
+      "actuated": ["Upgrade", "Upgrade"] },
+    { "call": "run", "body": { "plan": "play_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "round": 6, "ended": "round_end", "livesLost": 0, "cashBefore": 80, "cashAfter": 312, "cashEarned": 232 },
+        "screen": { "phase": "between_rounds" }, "board": { "round": 7, "cash": 312, "lives": 1 } } },
+      "actuated": ["StartRound"] }
+  ]
+}

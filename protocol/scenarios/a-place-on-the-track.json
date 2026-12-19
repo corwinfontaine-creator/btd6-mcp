@@ -1,0 +1,23 @@
+{
+  "name": "a-place-on-the-track",
+  "description": "Placement on the Track is refused by the game's own check, charges nothing, and names three nearest valid spots: on the 12-unit ring (19 points, 4 units apart) the first three with |y| > 10, counter-clockwise from angle 0.",
+  "tags": ["live"],
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Hard", "mode": "Standard", "flaggable": false },
+    "match": { "cash": 650 },
+    "towerTypes": [ { "id": "DartMonkey", "name": "Dart Monkey", "cost": 255 } ],
+    "track": [ { "x1": -200, "y1": -10, "x2": 200, "y2": 10 } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "check_placement", "args": { "towerType": "Dart Monkey", "at": { "x": 0, "y": 0 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "towerType": "DartMonkey", "canPlace": false, "cost": 255, "reason": "invalid_placement",
+        "nearest": [ { "x": 2.9, "y": 11.6 }, { "x": -1, "y": 12 }, { "x": -4.8, "y": 11 } ] } } } },
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "Dart Monkey", "at": { "x": 0, "y": 0 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "invalid_placement", "price": 255, "have": 650, "nearest": ["<any>", "<any>", "<any>"] } },
+        "board": { "cash": 650, "towers": [] } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "check_placement", "args": { "towerType": "DartMonkey", "at": { "x": 0, "y": 40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "canPlace": true, "cost": 255, "nearest": null } } } }
+  ]
+}

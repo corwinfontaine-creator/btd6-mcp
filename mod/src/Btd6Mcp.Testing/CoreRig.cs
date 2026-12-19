@@ -26,7 +26,7 @@ public sealed record Reply(int Status, JsonNode Body, string Raw)
 /// advance only while a request needs the main thread (<see cref="Dispatcher.NeedsFrames"/>), so a
 /// run is the same every time.
 /// </summary>
-public sealed class CoreRig
+public sealed class CoreRig : IScenarioTarget
 {
     public static readonly HostInfo TestHost = new("0.1.0-test", "58.2", "3.6.15", "58.2", "s-test");
 
@@ -110,4 +110,15 @@ public sealed class CoreRig
 
     /// <summary>Advance the game by <paramref name="n"/> frames with no request waiting.</summary>
     public void Step(int n) => Frames.Step(n);
+
+    public static CoreRig For(Scenario s) => new(WorldSpec.From(s.World));
+
+    bool IScenarioTarget.IsHttp => false;
+
+    Reply IScenarioTarget.Call(string endpoint, string body, string? protocolHeader, string? auth, string? path) =>
+        Send(endpoint, body, protocolHeader);
+
+    T IScenarioTarget.WithWorld<T>(Func<FakeWorld, T> action) => action(World);
+
+    void IScenarioTarget.StepFrames(int n) => Frames.Step(n);
 }

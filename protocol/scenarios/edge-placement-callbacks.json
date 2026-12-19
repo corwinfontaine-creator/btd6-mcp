@@ -1,0 +1,19 @@
+{
+  "name": "edge-placement-callbacks",
+  "description": "The game's placement callback arrives frames later: 3 frames (the default) and 40 frames are answered; a callback that never comes times out after 30 frames.",
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+    "match": { "cash": 2000 },
+    "towerTypes": [ { "id": "DartMonkey", "name": "Dart Monkey", "cost": 200 } ],
+    "scripts": [ { "primitive": "Place", "nth": 2, "frames": 25 }, { "primitive": "Place", "nth": 3, "never": true } ]
+  },
+  "steps": [
+    { "call": "run", "note": "callback 3 frames late", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": -40, "y": 40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "towerId": 1, "cost": 200 } } } },
+    { "call": "run", "note": "callback 25 frames late", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": 40, "y": 40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "towerId": 2, "cost": 200 } } } },
+    { "call": "run", "note": "no callback", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": 40, "y": -40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "wait_timeout", "retryable": true, "details": { "cash": 1600, "receipt": "<any>" } } } } }
+  ]
+}
