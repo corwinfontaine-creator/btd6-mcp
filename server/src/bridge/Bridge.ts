@@ -22,7 +22,7 @@ export interface RunOptions {
 }
 
 export interface Bridge {
-  /** Plans, lenses, capabilities and versions. Cached until `session` changes. */
+  /** Plans, lenses, capabilities and versions. Cached until `session` changes (HttpBridge re-asks at least every 30 s). */
   hello(): Promise<Hello>;
   /** Read lenses in one frame. */
   observe(lenses: readonly Lens[], args?: ObserveArgs): Promise<Envelope>;

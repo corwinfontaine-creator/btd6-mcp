@@ -11,9 +11,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BridgeUnavailable } from '../src/bridge/Bridge.js';
-import { HttpBridge } from '../src/bridge/HttpBridge.js';
+import { HELLO_MAX_AGE_MS, HttpBridge } from '../src/bridge/HttpBridge.js';
+import { DEFAULT_HELLO } from './support/FakeBridge.js';
+import { error, inMatch } from './support/envelopes.js';
 
 function gameDir(connection?: { port: number; token: string }): string {
   const dir = mkdtempSync(join(tmpdir(), 'b6g-'));
@@ -86,6 +88,81 @@ describe('HttpBridge connection discovery (no host)', () => {
     expect((await unavailable(bridge)).message).toBe('The mod is not answering on port 2.');
     writeFileSync(join(dir, 'UserData', 'btd6-mcp', 'connection.json'), JSON.stringify({ port: 5, token: 't' }));
     expect((await unavailable(bridge)).message).toBe('The mod is not answering on port 5.');
+  });
+});
+
+/**
+ * A scripted mod behind HttpBridge's fetch: each hello answers the current session and Plans,
+ * and `next` queues replies (a status or a body) for the other endpoints.
+ */
+function scriptedMod() {
+  const mod = {
+    session: 'boot-1',
+    plans: [{ name: 'play_round', kind: 'action' }] as Array<{ name: string; kind: string }>,
+    hellos: 0,
+    next: [] as Array<number | unknown>,
+    fetch: (async (url: string | URL | Request) => {
+      if (String(url).endsWith('/v1/hello')) {
+        mod.hellos += 1;
+        return new Response(JSON.stringify({ ...DEFAULT_HELLO, session: mod.session, plans: mod.plans }), { status: 200 });
+      }
+      const reply = mod.next.shift();
+      if (typeof reply === 'number') return new Response('{"code":"unauthorized"}', { status: reply });
+      return new Response(JSON.stringify(reply), { status: 200 });
+    }) as typeof fetch,
+  };
+  return mod;
+}
+
+function bridgeOn(mod: ReturnType<typeof scriptedMod>): HttpBridge {
+  return new HttpBridge({ env: { BTD6_MCP_TOKEN: 't', BTD6_MCP_PORT: '1' }, steamRoots: [], fetch: mod.fetch });
+}
+
+describe('HttpBridge hello cache (design §1.2, §2.6: dropped when hello.session changes)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('answers from the cache within the max age', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const mod = scriptedMod();
+    const bridge = bridgeOn(mod);
+    await bridge.hello();
+    vi.setSystemTime(Date.now() + HELLO_MAX_AGE_MS - 1);
+    await bridge.hello();
+    expect(mod.hellos).toBe(1);
+  });
+
+  it('re-asks after 30 s and drops the old Plans and capabilities when the session changed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const mod = scriptedMod();
+    const bridge = bridgeOn(mod);
+    expect((await bridge.hello()).plans.map((p) => p.name)).toEqual(['play_round']);
+    mod.session = 'boot-2';
+    mod.plans = [{ name: 'play_round', kind: 'action' }, { name: 'use_power', kind: 'action' }];
+    vi.setSystemTime(Date.now() + 30_000);
+    const fresh = await bridge.hello();
+    expect(fresh.session).toBe('boot-2');
+    expect(fresh.plans.map((p) => p.name)).toEqual(['play_round', 'use_power']);
+    expect(mod.hellos).toBe(2);
+  });
+
+  it('re-asks after an envelope says the mod restarted', async () => {
+    const mod = scriptedMod();
+    const bridge = bridgeOn(mod);
+    await bridge.hello();
+    mod.session = 'boot-2';
+    mod.next.push(inMatch({ error: error('cancelled', 'The mod restarted.', { reason: 'mod_restarted' }) }));
+    await bridge.await('t1', 0);
+    expect((await bridge.hello()).session).toBe('boot-2');
+  });
+
+  it('re-asks after a 401, even when the re-read token is the same', async () => {
+    const mod = scriptedMod();
+    const bridge = bridgeOn(mod);
+    await bridge.hello();
+    mod.session = 'boot-2';
+    mod.next.push(401, inMatch());
+    await bridge.observe(['screen']);
+    expect((await bridge.hello()).session).toBe('boot-2');
   });
 });
 

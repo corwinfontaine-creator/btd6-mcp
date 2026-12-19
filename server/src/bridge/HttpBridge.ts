@@ -3,10 +3,18 @@
  * http://127.0.0.1:<port>/v1/<endpoint> with the bearer token and protocol
  * header. HTTP status covers transport only; every game outcome is a 200
  * envelope. Throws only BridgeUnavailable.
+ *
+ * The hello cache (§1.2, §2.6) lives at most HELLO_MAX_AGE_MS, and is dropped
+ * at once when something suggests the mod restarted: a cancelled{mod_restarted}
+ * envelope, a 401 or a connection error. A re-fetched hello whose `session`
+ * differs replaces the cached Plans and capabilities wholesale.
  */
 import { BridgeUnavailable, type Bridge, type ObserveArgs, type RunOptions } from './Bridge.js';
 import { defaultSteamRoots, findConnection, type Connection } from './connection.js';
 import { Envelope, Hello, PROTOCOL_HEADER, PROTOCOL_VERSION, type Lens } from '../protocol/types.js';
+
+/** How long a hello answer is trusted before the Runner's capability pre-check asks again. */
+export const HELLO_MAX_AGE_MS = 30_000;
 
 export interface HttpBridgeOptions {
   env?: NodeJS.ProcessEnv;
@@ -17,7 +25,7 @@ export interface HttpBridgeOptions {
 
 export class HttpBridge implements Bridge {
   private connection: Connection | undefined;
-  private helloCache: Hello | undefined;
+  private helloCache: { hello: Hello; at: number } | undefined;
   private readonly env: NodeJS.ProcessEnv;
   private readonly steamRoots: readonly string[];
   private readonly fetchFn: typeof fetch;
@@ -29,9 +37,13 @@ export class HttpBridge implements Bridge {
   }
 
   async hello(): Promise<Hello> {
-    if (this.helloCache) return this.helloCache;
+    const cached = this.helloCache;
+    if (cached && Date.now() - cached.at < HELLO_MAX_AGE_MS) return cached.hello;
     const hello = Hello.parse(await this.post('hello', {}));
-    this.helloCache = hello;
+    if (cached && cached.hello.session !== hello.session) {
+      console.error('[btd6-mcp]', `mod session changed (${cached.hello.session} -> ${hello.session}); dropped the cached Plans and capabilities`);
+    }
+    this.helloCache = { hello, at: Date.now() };
     return hello;
   }
 
@@ -99,6 +111,7 @@ export class HttpBridge implements Bridge {
     if (response.status === 401) {
       await response.body?.cancel();
       this.connection = undefined;
+      this.helloCache = undefined;
       if (!afterUnauthorized) return this.post(endpoint, body, true);
       throw new BridgeUnavailable('token_mismatch', `The mod refused the token from ${connection.source}.`);
     }

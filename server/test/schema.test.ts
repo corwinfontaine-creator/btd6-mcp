@@ -21,4 +21,11 @@ describe('protocol/schema', () => {
     const purchase = planArgSchemas().purchase as { properties: Record<string, unknown> };
     expect(Object.keys(purchase.properties)).toEqual(['item']);
   });
+
+  it('names the purchase kinds as design §3.3 does, and allows a quantity of 1 only', () => {
+    const purchase = planArgSchemas().purchase as { properties: { item: { properties: Record<string, { enum?: string[]; minimum?: number; maximum?: number }> } } };
+    const item = purchase.properties.item.properties;
+    expect(item.kind?.enum).toEqual(['monkey_knowledge', 'hero', 'upgrade', 'tower_type', 'power', 'insta_monkey']);
+    expect(item.quantity).toMatchObject({ minimum: 1, maximum: 1 });
+  });
 });

@@ -24,10 +24,10 @@
           "description": "Its id or display name (\"More Cash\", \"Quincy\")."
         },
         "quantity": {
-          "description": "How many, for Powers and packs.",
+          "description": "Must be 1 for now: one item per Purchase.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991
+          "maximum": 1
         }
       },
       "required": [
