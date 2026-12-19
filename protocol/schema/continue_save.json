@@ -1,0 +1,15 @@
+{
+  "title": "continue_save args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "map": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Map by id or display name."
+    }
+  },
+  "required": [
+    "map"
+  ]
+}

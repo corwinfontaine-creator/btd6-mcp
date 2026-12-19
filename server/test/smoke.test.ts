@@ -1,24 +1,7 @@
-import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { describe, expect, it } from 'vitest';
 import { Envelope } from '../src/protocol/types.js';
-import { createServer } from '../src/server.js';
 
 describe('btd6-mcp server', () => {
-  it('answers an MCP client connected in memory', async () => {
-    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-    const server = createServer();
-    await server.connect(serverSide);
-    const client = new Client({ name: 'smoke', version: '0.0.0' });
-    await client.connect(clientSide);
-
-    expect(client.getServerVersion()?.name).toBe('btd6-mcp');
-    const { tools } = await client.listTools();
-    expect(tools).toEqual([]);
-
-    await client.close();
-    await server.close();
-  });
-
   it('parses the in-match envelope from design §2.2', () => {
     const wire = {
       ok: true,

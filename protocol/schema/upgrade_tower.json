@@ -1,0 +1,22 @@
+{
+  "title": "upgrade_tower args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "tower": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "Tower Id, from get_match or a Turn Report (the #7 in \"Dart Monkey #7\")."
+    },
+    "to": {
+      "type": "string",
+      "pattern": "^([0-5]-[0-5]-[0-5]|paragon)$",
+      "description": "Target Tiers top-middle-bottom, as in \"0-0-2\" or \"2-0-4\", or \"paragon\"."
+    }
+  },
+  "required": [
+    "tower",
+    "to"
+  ]
+}

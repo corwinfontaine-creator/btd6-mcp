@@ -1,0 +1,38 @@
+{
+  "title": "set_targeting args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "tower": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "Tower Id, from get_match or a Turn Report (the #7 in \"Dart Monkey #7\")."
+    },
+    "targeting": {
+      "description": "A Targeting option from get_tower, such as \"First\", \"Last\", \"Close\", \"Strong\".",
+      "type": "string"
+    },
+    "at": {
+      "description": "Target point as a World Position, for Towers that take one.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "World Position x: board units, origin at the centre of the Map, positive to the right."
+        },
+        "y": {
+          "type": "number",
+          "description": "World Position y: board units, origin at the centre of the Map, positive upward."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    }
+  },
+  "required": [
+    "tower"
+  ]
+}

@@ -17,7 +17,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "dev": "tsx src/index.ts"
+    "dev": "tsx src/index.ts",
+    "gen:schema": "tsx scripts/gen-schema.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
