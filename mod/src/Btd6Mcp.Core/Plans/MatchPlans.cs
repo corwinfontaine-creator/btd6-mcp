@@ -556,6 +556,14 @@ internal static class MatchPlans
                 yield return new Step.Done(new JsonObject { ["ended"] = ended, ["round"] = e.Round, ["seq"] = e.Seq });
                 yield break;
             }
+            if (frame == 0 && until == "round_end" && first.Screen.Phase == MatchPhases.BetweenRounds)
+            {
+                // Nothing to wait for: the Round already ended (possibly before this wait was
+                // registered, live 58.2) or none was started. Report the last finished Round.
+                var last = first.Board?.Round is int next ? next - 1 : (int?)null;
+                yield return new Step.Done(new JsonObject { ["ended"] = "no_round_running", ["round"] = last });
+                yield break;
+            }
             if (frame % 30 == 0)
             {
                 var obs = ctx.World.Observe(new LensSet(new[] { Lenses.Screen, Lenses.Board }));

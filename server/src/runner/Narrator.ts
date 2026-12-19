@@ -142,7 +142,7 @@ function explainedCash(result: Result): number | undefined {
 
 function deltas(call: Call, env: Envelope, result: Result, prev: BoardView, b: BoardView): string[] {
   const parts: string[] = [];
-  const roundReport = ROUND_TOOLS.has(call.tool) && typeof result.ended === 'string';
+  const roundReport = ROUND_TOOLS.has(call.tool) && typeof result.ended === 'string' && result.ended !== 'no_round_running';
   if (roundReport) {
     const lost = n(result.livesLost) ?? prev.lives - b.lives;
     parts.push(`Lives ${num(b.lives)} (lost ${num(lost)}).`);
@@ -281,6 +281,8 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       if (result.ended === 'victory') return [`Victory: Round ${round} done, the Match is won.`];
       if (result.ended === 'defeat') return [`Defeat on Round ${round}.`];
       if (result.ended === 'round_end') return [`Round ${round} done.`];
+      if (result.ended === 'no_round_running')
+        return [`No Round is running: Round ${round} was the last to finish. Call play_round or start_round to start Round ${b?.round ?? (round ?? 0) + 1}.`];
       if (b) return [`Round ${b.round} started.`];
       return [];
     }

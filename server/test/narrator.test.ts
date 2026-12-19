@@ -115,6 +115,18 @@ const ROWS: Row[] = [
     text: 'Round 12 done. Lives 97 (lost 3). Cash 100 → 130. Round 13 next. Dart Monkey #7 is now 1-0-0. Gone: Tack Shooter #8.',
   },
   {
+    name: 'waiting when no Round is running says so instead of claiming a Round started',
+    before: { cash: 2000, round: 88, towers: [dart7()] },
+    tool: 'wait_for',
+    args: { until: 'round_end' },
+    plan: 'await',
+    after: inMatch({
+      result: { round: 87, ended: 'no_round_running' },
+      board: { cash: 2000, round: 88, towers: [dart7()] },
+    }),
+    text: 'No Round is running: Round 87 was the last to finish. Call play_round or start_round to start Round 88.',
+  },
+  {
     name: 'victory ends the Round Report without a next Round',
     before: { cash: 5000, lives: 5, round: 100, towers: [dart7({ next: [null, null, null] })] },
     tool: 'play_round',
