@@ -1,0 +1,629 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Btd6Mcp.Core.Contract;
+using Btd6Mcp.Core.Events;
+using Btd6Mcp.Core.Helpers;
+using static Btd6Mcp.Core.Plans.PlanCatalog;
+
+namespace Btd6Mcp.Core.Plans;
+
+/// <summary>Plans played inside a Match (design §3.1, §3.2).</summary>
+internal static class MatchPlans
+{
+    private static readonly IReadOnlyList<string> InMatchOrEnded = new[] { ScreenIds.InMatch, ScreenIds.Victory, ScreenIds.Defeat };
+
+    public static IEnumerable<PlanSpec> All() => new[]
+    {
+        CheckPlacement(), PlaceTower(), UpgradeTower(), SellTower(), SetTargeting(), UseAbility(), HeroPanel(),
+        UsePower(), PlaceInsta(), PlayRound(), StartRound(), Await(), SetSpeed(), Capture(),
+    };
+
+    // ---------------- check_placement (Read) ----------------
+
+    private static PlanSpec CheckPlacement() => new("check_placement", PlanKind.Read, InMatch,
+        new[] { "lens.placement", "lens.names" }, 5,
+        Ex(("towerType", "DartMonkey"), ("at", Pos(-40, 20))),
+        r =>
+        {
+            var type = r.String("towerType", required: true);
+            var at = r.Position("at", required: true);
+            return ctx => CheckPlacementRun(ctx, type!, at!);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> CheckPlacementRun(PlanContext ctx, string input, WorldPosition at)
+    {
+        var type = ctx.ResolveName("tower_type", input);
+        var p = Placement(ctx, type, at);
+        var result = new JsonObject
+        {
+            ["towerType"] = type, ["at"] = Pos(at), ["canPlace"] = p.CanPlace, ["cost"] = p.Cost,
+        };
+        if (!p.CanPlace)
+        {
+            result["reason"] = p.Reason ?? RejectionReasons.InvalidPlacement;
+            var nearest = new Ref<List<WorldPosition>>();
+            foreach (var s in Nearest(ctx, type, at, nearest)) yield return s;
+            result["nearest"] = Positions(nearest.Value!);
+        }
+        yield return new Step.Done(result);
+    }
+
+    private static PlacementView Placement(PlanContext ctx, string type, WorldPosition at) =>
+        ctx.Observe(new LensSet(new[] { Lenses.Placement }, Placement: new PlacementQuery(type, at.X, at.Y))).Placement
+        ?? new PlacementView(type, at, false, null, RejectionReasons.Other);
+
+    /// <summary>The three nearest spots the game's own check accepts, at most 200 probes per frame.</summary>
+    internal static IEnumerable<Step> Nearest(PlanContext ctx, string type, WorldPosition at, Ref<List<WorldPosition>> into, int count = 3)
+    {
+        var found = new List<WorldPosition>();
+        var probes = 0;
+        foreach (var c in PlacementAdvisor.Candidates(at))
+        {
+            if (probes > 0 && probes % PlacementAdvisor.ProbesPerFrame == 0) yield return Step.NextFrame;
+            probes++;
+            if (Placement(ctx, type, c).CanPlace)
+            {
+                found.Add(c);
+                if (found.Count == count) break;
+            }
+        }
+        into.Value = found;
+    }
+
+    // ---------------- place_tower ----------------
+
+    private static PlanSpec PlaceTower() => new("place_tower", PlanKind.Action, InMatch,
+        new[] { "lens.placement", "lens.names", "prim.Place" }, 5,
+        Ex(("towerType", "DartMonkey"), ("at", Pos(-40, 20))),
+        r =>
+        {
+            var type = r.String("towerType", required: true);
+            var at = r.Position("at", required: true);
+            return ctx => PlaceTowerRun(ctx, type!, at!);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> PlaceTowerRun(PlanContext ctx, string input, WorldPosition at)
+    {
+        var type = ctx.ResolveName("tower_type", input);
+        var before = ctx.Board();
+        var p = Placement(ctx, type, at);
+        if (!p.CanPlace)
+        {
+            var reason = p.Reason ?? RejectionReasons.InvalidPlacement;
+            var details = new JsonObject { ["price"] = p.Cost, ["have"] = before.Cash };
+            if (reason == RejectionReasons.InvalidPlacement)
+            {
+                var near = new Ref<List<WorldPosition>>();
+                foreach (var s in Nearest(ctx, type, at, near)) yield return s;
+                details["nearest"] = Positions(near.Value!);
+            }
+            throw Errors.Rejected(reason, $"The game will not place {type} at ({at.X}, {at.Y}): {reason}.", details);
+        }
+
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Place(type, at)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+        {
+            var reason = receipt.Value.Reason ?? RejectionReasons.Other;
+            var details = new JsonObject { ["price"] = p.Cost, ["have"] = before.Cash, ["raw"] = receipt.Value.Raw };
+            if (reason == RejectionReasons.InvalidPlacement)
+            {
+                var near = new Ref<List<WorldPosition>>();
+                foreach (var s in Nearest(ctx, type, at, near)) yield return s;
+                details["nearest"] = Positions(near.Value!);
+            }
+            throw Errors.Rejected(reason, $"The game refused to place {type}: {reason}.", details);
+        }
+
+        var after = ctx.Board();
+        var oldIds = before.Towers.Select(t => t.Id).ToHashSet();
+        var id = receipt.Value.TowerId ?? after.Towers.Where(t => !oldIds.Contains(t.Id)).Select(t => (int?)t.Id).FirstOrDefault();
+        yield return new Step.Done(new JsonObject
+        {
+            ["towerId"] = id, ["towerType"] = type, ["at"] = Pos(at), ["cost"] = before.Cash - after.Cash,
+        });
+    }
+
+    // ---------------- upgrade_tower ----------------
+
+    private static PlanSpec UpgradeTower() => new("upgrade_tower", PlanKind.Action, InMatch,
+        new[] { "lens.tower", "prim.Upgrade" }, 10,
+        Ex(("tower", 7), ("to", "0-0-2")),
+        r =>
+        {
+            var id = r.Int("tower", required: true, min: 0);
+            var to = r.String("to", required: true);
+            if (to is not null && to != "paragon" && !UpgradePlanner.TryParse(to, out _))
+                r.Invalid("to", "must be Tiers like \"0-0-2\" (each 0 to 5) or \"paragon\"");
+            return ctx => to == "paragon" ? ParagonRun(ctx, id!.Value) : UpgradeRun(ctx, id!.Value, to!);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> UpgradeRun(PlanContext ctx, int id, string target)
+    {
+        var tower = ctx.Tower(id);
+        if (UpgradePlanner.Plan(tower.Tiers, target) is UpgradePlan.Invalid bad)
+            throw Errors.Rejected(RejectionReasons.TierBlocked, bad.Reason, new JsonObject { ["reachedTiers"] = tower.Tiers, ["spent"] = 0 });
+        var steps = ((UpgradePlan.Steps)UpgradePlanner.Plan(tower.Tiers, target)).Paths;
+
+        double spent = 0;
+        foreach (var path in steps)
+        {
+            var d = ctx.Tower(id);
+            var pv = d.Paths.First(x => x.Path == path);
+            var cash = ctx.Board().Cash;
+            if (!pv.Allowed)
+                throw Errors.Rejected(pv.Reason ?? RejectionReasons.Other,
+                    $"Stopped at {d.Tiers}: the next {PathName(path)} Tier is not available ({pv.Reason}).",
+                    new JsonObject { ["price"] = pv.NextPrice, ["have"] = cash, ["reachedTiers"] = d.Tiers, ["spent"] = spent, ["path"] = path });
+            var receipt = new Ref<Receipt>();
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Upgrade(id, path)), receipt)) yield return s;
+            if (receipt.Value!.Status == ReceiptStatus.Rejected)
+                throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other,
+                    $"Stopped at {d.Tiers}: the game refused the {PathName(path)} upgrade ({receipt.Value.Reason}).",
+                    new JsonObject { ["price"] = pv.NextPrice, ["have"] = cash, ["reachedTiers"] = d.Tiers, ["spent"] = spent, ["path"] = path, ["raw"] = receipt.Value.Raw });
+            spent += cash - ctx.Board().Cash;
+        }
+        var final = ctx.Tower(id);
+        yield return new Step.Done(new JsonObject { ["tower"] = id, ["tiers"] = final.Tiers, ["spent"] = spent });
+    }
+
+    private static IEnumerable<Step> ParagonRun(PlanContext ctx, int id)
+    {
+        var d = ctx.Tower(id);
+        var cash = ctx.Board().Cash;
+        if (d.Paragon is not { Available: true } pg)
+            throw Errors.Rejected(d.Paragon?.Reason ?? RejectionReasons.TierBlocked, "This Tower cannot become a Paragon now.",
+                new JsonObject { ["price"] = d.Paragon?.Price, ["have"] = cash, ["reachedTiers"] = d.Tiers });
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.UpgradeParagon(id)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game refused the Paragon.",
+                new JsonObject { ["price"] = pg.Price, ["have"] = cash, ["reachedTiers"] = d.Tiers, ["raw"] = receipt.Value.Raw });
+        var newId = receipt.Value.TowerId ?? id;
+        var after = ctx.Tower(newId);
+        yield return new Step.Done(new JsonObject
+        {
+            ["tower"] = newId, ["tiers"] = "paragon", ["degree"] = after.Paragon?.Degree, ["spent"] = cash - ctx.Board().Cash,
+        });
+    }
+
+    private static string PathName(int p) => p switch { 0 => "top", 1 => "middle", _ => "bottom" };
+
+    // ---------------- sell_tower ----------------
+
+    private static PlanSpec SellTower() => new("sell_tower", PlanKind.Action, InMatch,
+        new[] { "lens.tower", "prim.Sell" }, 5,
+        Ex(("tower", 7)),
+        r =>
+        {
+            var id = r.Int("tower", required: true, min: 0);
+            return ctx => SellRun(ctx, id!.Value);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> SellRun(PlanContext ctx, int id)
+    {
+        var d = ctx.Tower(id);
+        var cash = ctx.Board().Cash;
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Sell(id)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game refused to sell.", new JsonObject { ["raw"] = receipt.Value.Raw });
+        yield return new Step.Done(new JsonObject
+        {
+            ["tower"] = id, ["towerType"] = d.Type, ["tiers"] = d.Tiers, ["refund"] = ctx.Board().Cash - cash,
+        });
+    }
+
+    // ---------------- set_targeting ----------------
+
+    private static PlanSpec SetTargeting() => new("set_targeting", PlanKind.Action, InMatch,
+        new[] { "lens.tower", "prim.SetTargeting" }, 5,
+        Ex(("tower", 7), ("targeting", "Strong")),
+        r =>
+        {
+            var id = r.Int("tower", required: true, min: 0);
+            var targeting = r.String("targeting");
+            var at = r.Position("at");
+            if (targeting is null && at is null && !r.Has("targeting") && !r.Has("at"))
+                r.Invalid("targeting", "give targeting, at, or both");
+            return ctx => SetTargetingRun(ctx, id!.Value, targeting, at);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> SetTargetingRun(PlanContext ctx, int id, string? input, WorldPosition? at)
+    {
+        var d = ctx.Tower(id);
+        var receipt = new Ref<Receipt>();
+        if (input is not null)
+        {
+            var t = PlanContext.ResolveIn("targeting", input, d.TargetingOptions.Select(o => new NameEntry(o, o)).ToList());
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.SetTargeting(id, t)), receipt)) yield return s;
+            if (receipt.Value!.Status == ReceiptStatus.Rejected)
+                throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game refused the Targeting.");
+        }
+        if (at is not null)
+        {
+            if (!d.CanTargetPoint)
+                throw Errors.Rejected(RejectionReasons.Other, $"{d.Type} does not take a target point.");
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.SetTargetPoint(id, at)), receipt)) yield return s;
+            if (receipt.Value!.Status == ReceiptStatus.Rejected)
+                throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game refused the target point.");
+        }
+        var final = ctx.Tower(id);
+        var result = new JsonObject { ["tower"] = id, ["targeting"] = final.Targeting };
+        if (at is not null) result["at"] = Pos(at);
+        yield return new Step.Done(result);
+    }
+
+    // ---------------- use_ability ----------------
+
+    private static PlanSpec UseAbility() => new("use_ability", PlanKind.Action, InMatch,
+        new[] { "lens.tower", "prim.ActivateAbility" }, 5,
+        Ex(("tower", 7)),
+        r =>
+        {
+            var id = r.Int("tower", required: true, min: 0);
+            var ability = r.String("ability");
+            var at = r.Position("at");
+            return ctx => UseAbilityRun(ctx, id!.Value, ability, at);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> UseAbilityRun(PlanContext ctx, int id, string? input, WorldPosition? at)
+    {
+        var d = ctx.Tower(id);
+        if (d.Abilities.Count == 0) throw Errors.Rejected(RejectionReasons.NotReady, $"Tower {id} has no Abilities.");
+        AbilityView a;
+        if (input is not null)
+        {
+            var aid = PlanContext.ResolveIn("ability", input, d.Abilities.Select(x => new NameEntry(x.Id, x.Name)).ToList());
+            a = d.Abilities.First(x => x.Id == aid);
+        }
+        else if (d.Abilities.Count == 1) a = d.Abilities[0];
+        else throw Errors.UnknownName("ability", "", d.Abilities.Select(x => x.Id));
+
+        if (!a.Ready)
+            throw Errors.Rejected(RejectionReasons.NotReady, $"{a.Name} is cooling down ({a.CooldownRemainingSec:0.#} s).",
+                new JsonObject { ["cooldownRemainingSec"] = a.CooldownRemainingSec });
+        if (a.NeedsPosition && at is null)
+            throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
+
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.ActivateAbility(id, a.Id, at)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {a.Name}.");
+        yield return new Step.Done(new JsonObject { ["tower"] = id, ["ability"] = a.Id });
+    }
+
+    // ---------------- hero_panel ----------------
+
+    private static PlanSpec HeroPanel() => new("hero_panel", PlanKind.Action, InMatch,
+        new[] { "lens.hero", "prim.PanelControl" }, 5,
+        Ex(("control", "Stance")),
+        r =>
+        {
+            var control = r.String("control", required: true);
+            var item = r.String("item");
+            var at = r.Position("at");
+            var onTower = r.Int("onTower", min: 0);
+            return ctx => HeroPanelRun(ctx, item ?? control!, at, onTower);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> HeroPanelRun(PlanContext ctx, string input, WorldPosition? at, int? onTower)
+    {
+        var hero = ctx.Observe(Lenses.Hero).Hero;
+        if (hero?.TowerId is not { } heroTower)
+            throw Errors.Rejected(RejectionReasons.Other, "No Hero is placed in this Match.");
+        var panel = hero.Panel ?? Array.Empty<HeroPanelControl>();
+        var cid = PlanContext.ResolveIn("hero_panel_control", input, panel.Select(c => new NameEntry(c.Id, c.Label)).ToList());
+        var c = panel.First(x => x.Id == cid);
+        if (!c.Available)
+            throw Errors.Rejected(c.Reason ?? RejectionReasons.NotReady, $"{c.Label} is not available now.", new JsonObject { ["price"] = c.Price });
+
+        var receipt = new Ref<Receipt>();
+        if (c.Kind == HeroPanelKinds.ShopItem)
+        {
+            if (!ctx.World.Probe().IsOk("prim.Prime.shop_item"))
+                throw new PlanFailedException(ErrorCodes.Unsupported, "This game build cannot prime Hero shop items.",
+                    new JsonObject { ["capability"] = "prim.Prime.shop_item" });
+            if (at is null) throw Errors.Rejected(RejectionReasons.Other, $"{c.Label} is placed on the board: pass at.");
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.ShopItem, c.Id)), receipt)) yield return s;
+            if (receipt.Value!.Status == ReceiptStatus.Rejected)
+                throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {c.Label}.");
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at, onTower)), receipt)) yield return s;
+            if (receipt.Value!.Status == ReceiptStatus.Rejected)
+                throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidPlacement, $"The game refused to put {c.Label} there.");
+            ctx.PrimeClosed();
+        }
+        else
+        {
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PanelControl(heroTower, c.Id, at)), receipt)) yield return s;
+            if (receipt.Value!.Status == ReceiptStatus.Rejected)
+                throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {c.Label}.");
+        }
+        yield return new Step.Done(new JsonObject { ["control"] = c.Id, ["kind"] = c.Kind, ["price"] = c.Price });
+    }
+
+    // ---------------- use_power / place_insta (prime then commit) ----------------
+
+    private static PlanSpec UsePower() => new("use_power", PlanKind.Action, InMatch,
+        new[] { "lens.inventory", "lens.names", "prim.Prime.power", "prim.Commit" }, 5,
+        Ex(("power", "CashDrop"), ("at", Pos(0, 0))),
+        r =>
+        {
+            var power = r.String("power", required: true);
+            var at = r.Position("at");
+            var onTower = r.Int("onTower", min: 0);
+            return ctx => UsePowerRun(ctx, power!, at, onTower);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> UsePowerRun(PlanContext ctx, string input, WorldPosition? at, int? onTower)
+    {
+        var id = ctx.ResolveName("power", input);
+        var before = Owned(ctx, id);
+        if (before <= 0) throw Errors.Rejected(RejectionReasons.NoneOwned, $"No {id} is owned.", new JsonObject { ["owned"] = 0 });
+
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.Power, id)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to prime {id}.");
+        // Powers without a position are committed at the origin: the game's own input mode ignores it.
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidPlacement, $"The game refused to use {id} there.");
+        ctx.PrimeClosed();
+
+        var after = Owned(ctx, id);
+        CheckConsumedOne(id, before, after);
+        yield return new Step.Done(new JsonObject { ["power"] = id, ["used"] = 1, ["remaining"] = after });
+    }
+
+    private static int Owned(PlanContext ctx, string power) =>
+        ctx.Observe(Lenses.Inventory).Inventory?.Powers.FirstOrDefault(p => p.Id == power)?.Count ?? 0;
+
+    /// <summary>Exactly one owned item must be gone; anything else is reported, never hidden.</summary>
+    private static void CheckConsumedOne(string item, int before, int after)
+    {
+        if (before - after == 1) return;
+        throw Errors.Rejected(RejectionReasons.Other,
+            before == after ? $"The game accepted {item} but consumed nothing." : $"The game consumed {before - after} of {item}, not one.",
+            new JsonObject { ["ownedBefore"] = before, ["ownedAfter"] = after });
+    }
+
+    private static PlanSpec PlaceInsta() => new("place_insta", PlanKind.Action, InMatch,
+        new[] { "lens.inventory", "lens.names", "prim.Prime.insta", "prim.Commit" }, 5,
+        Ex(("towerType", "DartMonkey"), ("tiers", "2-0-0"), ("at", Pos(-40, 20))),
+        r =>
+        {
+            var type = r.String("towerType", required: true);
+            var tiers = r.String("tiers", required: true);
+            if (tiers is not null && !UpgradePlanner.TryParse(tiers, out _)) r.Invalid("tiers", "must be Tiers like \"2-0-0\"");
+            var at = r.Position("at", required: true);
+            return ctx => PlaceInstaRun(ctx, type!, tiers!, at!);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> PlaceInstaRun(PlanContext ctx, string input, string tiers, WorldPosition at)
+    {
+        var type = ctx.ResolveName("tower_type", input);
+        int OwnedInsta() => ctx.Observe(Lenses.Inventory).Inventory?.InstaMonkeys
+            .FirstOrDefault(i => i.TowerType == type && i.Tiers == tiers)?.Count ?? 0;
+        var before = OwnedInsta();
+        if (before <= 0)
+            throw Errors.Rejected(RejectionReasons.NoneOwned, $"No {tiers} {type} Insta Monkey is owned.", new JsonObject { ["owned"] = 0 });
+        var ids = ctx.Board().Towers.Select(t => t.Id).ToHashSet();
+
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.Insta, $"{type}:{tiers}")), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game refused to prime the Insta Monkey.");
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+        {
+            var reason = receipt.Value.Reason ?? RejectionReasons.InvalidPlacement;
+            var details = new JsonObject();
+            if (reason == RejectionReasons.InvalidPlacement)
+            {
+                var near = new Ref<List<WorldPosition>>();
+                foreach (var s in Nearest(ctx, type, at, near)) yield return s;
+                details["nearest"] = Positions(near.Value!);
+            }
+            throw Errors.Rejected(reason, "The game refused to place the Insta Monkey there; nothing was used.", details);
+        }
+        ctx.PrimeClosed();
+
+        var after = OwnedInsta();
+        CheckConsumedOne($"{tiers} {type}", before, after);
+        var newId = receipt.Value.TowerId ?? ctx.Board().Towers.Where(t => !ids.Contains(t.Id)).Select(t => (int?)t.Id).FirstOrDefault();
+        yield return new Step.Done(new JsonObject
+        {
+            ["towerId"] = newId, ["towerType"] = type, ["tiers"] = tiers, ["at"] = Pos(at), ["remaining"] = after,
+        });
+    }
+
+    // ---------------- play_round / start_round / await ----------------
+
+    private static PlanSpec PlayRound() => new("play_round", PlanKind.Action, InMatch,
+        new[] { "lens.board", "prim.StartRound" }, 600,
+        Ex(),
+        r =>
+        {
+            var ff = r.Bool("fastForward");
+            return ctx => PlayRoundRun(ctx, ff);
+        }, maxTimeoutSec: 3600);
+
+    private static IEnumerable<Step> PlayRoundRun(PlanContext ctx, bool? fastForward)
+    {
+        var obs = ctx.Observe(Lenses.Screen, Lenses.Board);
+        var board = obs.Board ?? throw Errors.WrongScreen(InMatch, obs.Screen.Id, null);
+        if (obs.Screen.Phase == MatchPhases.RoundRunning)
+            throw Errors.Rejected(RejectionReasons.NotReady, $"Round {board.Round} is already running; wait for it with await.");
+
+        var since = ctx.Journal.Seq; // before StartRound, so a fast Round cannot end unseen
+        var receipt = new Ref<Receipt>();
+        if (fastForward is { } ff)
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.SetFastForward(ff)), receipt)) yield return s;
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.StartRound()), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game did not start the Round.");
+
+        var round = board.Round;
+        yield return new Step.Progress(new JsonObject { ["round"] = round, ["livesLost"] = 0 });
+        for (var frame = 1; ; frame++)
+        {
+            foreach (var e in ctx.Journal.Since(since))
+            {
+                var ended = e.Kind switch
+                {
+                    GameEvents.Victory => "victory",
+                    GameEvents.Defeat => "defeat",
+                    GameEvents.RoundEnded when e.Round == round => "round_end",
+                    _ => null,
+                };
+                if (ended is null) continue;
+                var after = ctx.World.Observe(new LensSet(new[] { Lenses.Board })).Board;
+                yield return new Step.Done(new JsonObject
+                {
+                    ["round"] = round, ["ended"] = ended,
+                    ["livesLost"] = board.Lives - (after?.Lives ?? 0),
+                    ["cashBefore"] = board.Cash, ["cashAfter"] = after?.Cash,
+                    ["cashEarned"] = after is null ? null : after.Cash - board.Cash,
+                });
+                yield break;
+            }
+            if (frame % 30 == 0)
+            {
+                var now = ctx.World.Observe(new LensSet(new[] { Lenses.Board })).Board;
+                yield return new Step.Progress(new JsonObject { ["round"] = round, ["livesLost"] = board.Lives - (now?.Lives ?? board.Lives) });
+            }
+            yield return Step.NextFrame;
+        }
+    }
+
+    private static PlanSpec StartRound() => new("start_round", PlanKind.Action, InMatch,
+        new[] { "prim.StartRound" }, 5, Ex(), _ => StartRoundRun, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> StartRoundRun(PlanContext ctx)
+    {
+        var obs = ctx.Observe(Lenses.Screen, Lenses.Board);
+        if (obs.Screen.Phase == MatchPhases.RoundRunning)
+            throw Errors.Rejected(RejectionReasons.NotReady, $"Round {obs.Board?.Round} is already running.");
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.StartRound()), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game did not start the Round.");
+        yield return new Step.Done(new JsonObject { ["round"] = obs.Board?.Round, ["started"] = true });
+    }
+
+    private static readonly string[] Untils = { "round_end", "match_end", "round" };
+
+    private static PlanSpec Await() => new("await", PlanKind.Wait, InMatchOrEnded,
+        new[] { "lens.board" }, 600,
+        Ex(("until", "round_end")),
+        r =>
+        {
+            var until = r.OneOf("until", Untils, fallback: "round_end")!;
+            var round = r.Int("round", min: 1);
+            if (until == "round" && round is null && !r.Has("round")) r.Invalid("round", "required when until is \"round\"");
+            var since = r.Number("sinceSeq", min: 0);
+            return ctx => AwaitRun(ctx, until, round, since is null ? null : (long)since.Value);
+        }, maxTimeoutSec: 900);
+
+    private static IEnumerable<Step> AwaitRun(PlanContext ctx, string until, int? round, long? sinceSeq)
+    {
+        var since = sinceSeq ?? ctx.StartSeq;
+        var first = ctx.Observe(Lenses.Screen, Lenses.Board);
+        if (first.Screen.Id is ScreenIds.Victory or ScreenIds.Defeat)
+        {
+            yield return new Step.Done(new JsonObject { ["ended"] = first.Screen.Id, ["round"] = first.Board?.Round });
+            yield break;
+        }
+        for (var frame = 0; ; frame++)
+        {
+            foreach (var e in ctx.Journal.Since(since))
+            {
+                string? ended = e.Kind switch
+                {
+                    GameEvents.Victory => "victory",
+                    GameEvents.Defeat => "defeat",
+                    GameEvents.RoundEnded when until == "round_end" => "round_end",
+                    GameEvents.RoundStarted when until == "round" && e.Round >= round => "round",
+                    _ => null,
+                };
+                if (ended is null) continue;
+                yield return new Step.Done(new JsonObject { ["ended"] = ended, ["round"] = e.Round, ["seq"] = e.Seq });
+                yield break;
+            }
+            if (frame % 30 == 0)
+            {
+                var obs = ctx.World.Observe(new LensSet(new[] { Lenses.Screen, Lenses.Board }));
+                if (until == "round" && obs.Board is { } b
+                    && (b.Round > round || (b.Round == round && obs.Screen.Phase == MatchPhases.RoundRunning)))
+                {
+                    yield return new Step.Done(new JsonObject { ["ended"] = "round", ["round"] = b.Round });
+                    yield break;
+                }
+                if (frame > 0) yield return new Step.Progress(new JsonObject { ["round"] = obs.Board?.Round, ["lives"] = obs.Board?.Lives });
+            }
+            yield return Step.NextFrame;
+        }
+    }
+
+    // ---------------- set_speed ----------------
+
+    private static PlanSpec SetSpeed() => new("set_speed", PlanKind.Action, InMatch,
+        new[] { "prim.SetFastForward", "prim.SetAutoStart" }, 5,
+        Ex(("fastForward", true)),
+        r =>
+        {
+            var ff = r.Bool("fastForward");
+            var auto = r.Bool("autoStart");
+            if (ff is null && auto is null && !r.Has("fastForward") && !r.Has("autoStart"))
+                r.Invalid("fastForward", "give fastForward, autoStart, or both");
+            return ctx => SetSpeedRun(ctx, ff, auto);
+        }, stayOnRequiredScreen: true);
+
+    private static IEnumerable<Step> SetSpeedRun(PlanContext ctx, bool? ff, bool? auto)
+    {
+        var receipt = new Ref<Receipt>();
+        if (ff is { } f) foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.SetFastForward(f)), receipt)) yield return s;
+        if (auto is { } a) foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.SetAutoStart(a)), receipt)) yield return s;
+        var b = ctx.Board();
+        yield return new Step.Done(new JsonObject { ["speed"] = b.Speed, ["autoStart"] = b.AutoStart });
+    }
+
+    // ---------------- capture (Read) ----------------
+
+    private static PlanSpec Capture() => new("capture", PlanKind.Read, null,
+        new[] { "prim.Capture" }, 5,
+        Ex(("samplePoints", 9)),
+        r =>
+        {
+            var n = r.Int("samplePoints", min: 3, max: 64) ?? 9;
+            return ctx => CaptureRun(ctx, n);
+        });
+
+    private static IEnumerable<Step> CaptureRun(PlanContext ctx, int n)
+    {
+        var first = ctx.Actuate(new Primitive.Capture(n));
+        yield return Step.EndOfFrameStep;
+        var receipt = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(first, receipt)) yield return s;
+        var cap = receipt.Value!.Capture;
+        if (receipt.Value.Status == ReceiptStatus.Rejected || cap is null)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, "The game did not return a frame.");
+        var fit = AffineFit.Fit(cap.Samples, cap.Height);
+        var result = new JsonObject
+        {
+            ["mime"] = "image/jpeg", ["jpeg"] = cap.JpegBase64, ["width"] = cap.Width, ["height"] = cap.Height,
+        };
+        if (fit is not null)
+        {
+            var m = new JsonArray();
+            foreach (var v in fit.WorldToPixel) m.Add(v);
+            result["worldToPixel"] = m;
+            result["residualPx"] = fit.ResidualPx;
+            result["samplesUsed"] = fit.Used;
+        }
+        yield return new Step.Done(result);
+    }
+}

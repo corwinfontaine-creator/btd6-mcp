@@ -1,0 +1,830 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Btd6Mcp.Core.Contract;
+using Btd6Mcp.Core.Events;
+using Btd6Mcp.Core.Helpers;
+using Btd6Mcp.Core.Ports;
+
+namespace Btd6Mcp.Testing;
+
+/// <summary>
+/// A second, simplified BTD6 behind the game seam (design §1.1), for tests and FakeHost. It
+/// behaves as research 07 says the game does: callbacks arrive frames later; a placement on the
+/// Track is refused and charges nothing; Rounds are 0-based inside and 1-based in the DTOs;
+/// Cash short means the upgrade callback says no and nothing is charged. Call <see cref="Tick"/>
+/// once per frame (ManualFrames.OnUpdate). Main thread only.
+/// </summary>
+public sealed class FakeWorld : IGameWorld
+{
+    /// <summary>A 32×24 JPEG, generated (not a game frame).</summary>
+    public const string FrameJpeg =
+        "/9j/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAYACADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAP/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAME/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AkAxoAAAAAAP/2Q==";
+
+    /// <summary>The fake camera: image pixel = ((x + 160) / 10, (120 - y) / 10) on a 32×24 frame.</summary>
+    public const int FrameWidth = 32, FrameHeight = 24;
+
+    private sealed class Tower
+    {
+        public int Id;
+        public string Type = "";
+        public int[] Tiers = new int[3];
+        public WorldPosition At = new(0, 0);
+        public double Invested;
+        public string Targeting = "First";
+        public WorldPosition? TargetPoint;
+        public int? ParagonDegree;
+        public Dictionary<string, double> Cooldown = new();
+    }
+
+    private sealed class Popup
+    {
+        public PopupView View = new("", "", Array.Empty<string>());
+        public Action<string>? OnPress;
+    }
+
+    private sealed class MatchState
+    {
+        public string Id = "";
+        public ModeFacts Mode = new("", "", "", false);
+        public double Cash;
+        public int Lives;
+        public int Round0;
+        public int End0;
+        public bool Running;
+        public double RoundLeft;
+        public bool Fast;
+        public bool AutoStart;
+        public bool Freeplay;
+        public MatchSpec Spec = new();
+    }
+
+    private readonly WorldSpec _spec;
+    private readonly Journal _journal;
+    private readonly Dictionary<int, Tower> _towers = new();
+    private readonly Dictionary<string, Receipt> _receipts = new();
+    private readonly List<(long Due, string Id, Func<Receipt> Resolve)> _scheduled = new();
+    private readonly Dictionary<string, int> _counts = new();
+    private readonly Dictionary<string, int> _powers;
+    private readonly Dictionary<string, int> _instas;
+    private readonly HashSet<string> _ownedShelf;
+    private readonly Dictionary<string, double> _shelfPrice;
+    private readonly HashSet<string> _ownedKnowledge, _unlockedTowers, _unlockedHeroes;
+    private readonly Dictionary<string, ModeFacts> _lobby;
+    private readonly Dictionary<string, int> _saves;
+
+    private string _screen;
+    private Popup? _popup;
+    private int _transitionLeft;
+    private string? _afterTransition;
+    private int _loadingLeft;
+    private Action? _afterLoad;
+    private MatchState? _match;
+    private long _frame;
+    private int _nextReceipt, _nextTower = 1, _nextMatch;
+    private (string Kind, string Item)? _prime;
+    private (string Kind, string Id)? _selected;
+    private string? _pendingHero;
+    private double _mm;
+    private int _kp;
+    private long _xp;
+    private HeroSpec? _hero;
+
+    public FakeWorld(WorldSpec spec, Journal journal)
+    {
+        _spec = spec;
+        _journal = journal;
+        _screen = spec.Screen;
+        _transitionLeft = spec.TransitioningFrames;
+        _loadingLeft = spec.LoadingFrames;
+        if (spec.Popup is { } p) _popup = new Popup { View = p };
+        _powers = spec.Powers.ToDictionary(p => p.Id, p => p.Count);
+        _instas = spec.Instas.ToDictionary(i => $"{i.Type}:{i.Tiers}", i => i.Count);
+        _ownedShelf = spec.Shelf.Where(s => s.Owned).Select(s => s.Id).ToHashSet();
+        _shelfPrice = spec.Shelf.ToDictionary(s => s.Id, s => s.Price);
+        _ownedKnowledge = spec.Profile.OwnedKnowledge.ToHashSet();
+        _unlockedTowers = spec.Profile.UnlockedTowers.ToHashSet();
+        _unlockedHeroes = spec.Profile.UnlockedHeroes.ToHashSet();
+        _lobby = new Dictionary<string, ModeFacts>(spec.LobbyModes);
+        _saves = new Dictionary<string, int>(spec.Saves);
+        _mm = spec.Profile.MonkeyMoney;
+        _kp = spec.Profile.KnowledgePoints;
+        _xp = spec.Profile.Xp;
+        _hero = spec.Hero;
+        if (spec.Match is { } m && spec.Mode is { } mode) _match = NewMatchState(m, mode);
+        foreach (var t in spec.Towers)
+        {
+            UpgradePlanner.TryParse(t.Tiers, out var tiers);
+            _towers[t.Id] = new Tower
+            {
+                Id = t.Id, Type = t.Type, Tiers = tiers, At = t.At, Targeting = t.Targeting,
+                Invested = t.Invested ?? TypeOf(t.Type)?.Cost ?? 0,
+            };
+            _nextTower = Math.Max(_nextTower, t.Id + 1);
+        }
+    }
+
+    // ---------------- what tests look at ----------------
+
+    /// <summary>Every primitive Actuate received, in order (refused by GatedWorld ones never get here).</summary>
+    public List<Primitive> Actuated { get; } = new();
+
+    public IEnumerable<Primitive> ActuatedActions => Actuated.Where(p => p.IsAction);
+
+    /// <summary>Every UI path pressed.</summary>
+    public List<string> Pressed { get; } = new();
+
+    public string? SelectedHero { get; private set; }
+    public string ScreenId => _screen;
+    public double? Cash => _match?.Cash;
+    public double MonkeyMoney => _mm;
+
+    // ---------------- per frame ----------------
+
+    public void Tick()
+    {
+        _frame++;
+        foreach (var due in _scheduled.Where(s => s.Due <= _frame).ToList())
+        {
+            _scheduled.Remove(due);
+            _receipts[due.Id] = due.Resolve();
+        }
+        if (_transitionLeft > 0 && --_transitionLeft == 0 && _afterTransition is { } next)
+        {
+            _screen = next;
+            _afterTransition = null;
+            if (_spec.LobbyOnOpen.TryGetValue(next, out var lobby)) _lobby[next] = lobby;
+        }
+        if (_loadingLeft > 0 && --_loadingLeft == 0 && _afterLoad is { } done)
+        {
+            _afterLoad = null;
+            done();
+        }
+        if (_match is { Running: true } m && ScreenRoutes.MatchScreens.Contains(_screen) && _screen == ScreenIds.InMatch)
+        {
+            m.RoundLeft -= m.Fast ? 3 : 1;
+            if (m.RoundLeft <= 0) EndRound(m);
+        }
+        foreach (var t in _towers.Values)
+            foreach (var k in t.Cooldown.Keys.ToList())
+                t.Cooldown[k] = Math.Max(0, t.Cooldown[k] - 1 / 60.0);
+    }
+
+    // ---------------- Observe ----------------
+
+    public Observation Observe(LensSet lenses)
+    {
+        var want = lenses.Lenses.ToHashSet();
+        var inMatchScreen = ScreenRoutes.MatchScreens.Contains(_screen) && _match is not null;
+        Dictionary<string, Receipt>? receipts = null;
+        if (lenses.Receipts is { } ids)
+        {
+            receipts = new Dictionary<string, Receipt>();
+            foreach (var id in ids) if (_receipts.TryGetValue(id, out var r)) receipts[id] = r;
+        }
+        return new Observation(
+            Screen(),
+            Match: want.Contains(Lenses.Match) && _match is not null && inMatchScreen ? new MatchView(_match.Id, !_match.Mode.Flaggable) : null,
+            Board: want.Contains(Lenses.Board) && inMatchScreen ? Board() : null,
+            Tower: want.Contains(Lenses.Tower) && inMatchScreen && lenses.Tower is { } tid && _towers.ContainsKey(tid) ? Detail(_towers[tid]) : null,
+            TowerTypes: want.Contains(Lenses.TowerTypes) ? _spec.TowerTypes.Select(TypeView).ToList() : null,
+            Placement: want.Contains(Lenses.Placement) && lenses.Placement is { } pq ? PlacementOf(pq.Type, new WorldPosition(pq.X, pq.Y)) : null,
+            Map: want.Contains(Lenses.Map) && _match is not null ? MapOf() : null,
+            Hero: want.Contains(Lenses.Hero) && _hero is not null ? HeroView(withPanel: true) : null,
+            Inventory: want.Contains(Lenses.Inventory) ? Inventory() : null,
+            Profile: want.Contains(Lenses.Profile) ? Profile() : null,
+            Names: want.Contains(Lenses.Names) && lenses.NamesKind is { } kind ? new NamesView(kind, Names(kind)) : null,
+            Ui: want.Contains(Lenses.Ui) ? new UiView(lenses.UiPath, Buttons()) : null,
+            Receipts: receipts);
+    }
+
+    private ScreenView Screen()
+    {
+        var mode = ScreenRoutes.MatchScreens.Contains(_screen) ? _match?.Mode : _lobby.TryGetValue(_screen, out var l) ? l : null;
+        return new ScreenView(
+            _screen,
+            _screen == ScreenIds.InMatch && _match is not null ? (_match.Running ? MatchPhases.RoundRunning : MatchPhases.BetweenRounds) : null,
+            Transitioning: _transitionLeft != 0,
+            Loading: _loadingLeft != 0 || _screen == ScreenIds.Loading,
+            Popup: _popup?.View,
+            Mode: mode is null ? null : mode with { AccountFlagged = _spec.Profile.AccountFlagged });
+    }
+
+    private BoardView Board()
+    {
+        var m = _match!;
+        return new BoardView(m.Cash, m.Lives, m.Round0 + 1, m.End0 + 1, m.Fast ? Speeds.Fast : Speeds.Normal, m.AutoStart,
+            _towers.Values.OrderBy(t => t.Id).Select(TowerView).ToList(),
+            _hero is null ? null : HeroView(withPanel: false));
+    }
+
+    private TowerView TowerView(Tower t) => new(t.Id, t.Type, Tiers(t), t.At, t.Targeting,
+        Enumerable.Range(0, 3).Select(p => NextPrice(t, p) is { } price && Blocked(t, p) is null ? (double?)price : null).ToList(),
+        SellValue(t),
+        AbilitiesOf(t).Where(a => !t.Cooldown.TryGetValue(a.Id, out var c) || c <= 0).Select(a => a.Id).ToList(),
+        t.ParagonDegree);
+
+    private TowerDetailView Detail(Tower t)
+    {
+        var type = TypeOf(t.Type);
+        var paths = Enumerable.Range(0, 3).Select(p =>
+        {
+            var price = NextPrice(t, p);
+            var blocked = Blocked(t, p);
+            var reason = blocked ?? (price is null ? RejectionReasons.TierBlocked : _match!.Cash < price ? RejectionReasons.CannotAfford : null);
+            return new UpgradePathView(p, t.Tiers[p], price is null ? null : $"{type?.Name} {PathLabel(p)} {t.Tiers[p] + 1}", price, reason is null, reason);
+        }).ToList();
+        ParagonView? paragon = null;
+        if (type?.ParagonPrice is { } pp)
+        {
+            if (t.ParagonDegree is { } d) paragon = new ParagonView(false, null, d, RejectionReasons.TierBlocked);
+            else if (!t.Tiers.Contains(5)) paragon = new ParagonView(false, pp, null, RejectionReasons.TierBlocked);
+            else paragon = new ParagonView(_match!.Cash >= pp, pp, null, _match.Cash >= pp ? null : RejectionReasons.CannotAfford);
+        }
+        return new TowerDetailView(t.Id, t.Type, Tiers(t), t.At, t.Targeting, type?.Targeting ?? new List<string>(), paths,
+            AbilitiesOf(t).Select(a =>
+            {
+                var cd = t.Cooldown.TryGetValue(a.Id, out var c) ? c : 0;
+                return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.NeedsPosition);
+            }).ToList(),
+            SellValue(t), type?.CanTargetPoint ?? false, paragon);
+    }
+
+    private static string PathLabel(int p) => p switch { 0 => "top", 1 => "middle", _ => "bottom" };
+
+    private TowerTypeView TypeView(TowerTypeSpec t) =>
+        new(t.Id, t.Name, t.Kind, _match is null ? null : t.Cost, t.Locked);
+
+    private PlacementView PlacementOf(string type, WorldPosition at)
+    {
+        var t = TypeOf(type);
+        if (t is null) return new PlacementView(type, at, false, null, RejectionReasons.Other);
+        var ok = CanStand(at);
+        return new PlacementView(type, at, ok, t.Cost, ok ? null : RejectionReasons.InvalidPlacement);
+    }
+
+    private bool CanStand(WorldPosition at) =>
+        Math.Abs(at.X) <= PlacementAdvisor.HalfWidth && Math.Abs(at.Y) <= PlacementAdvisor.HalfHeight
+        && !_spec.Track.Any(r => at.X >= Math.Min(r.X1, r.X2) && at.X <= Math.Max(r.X1, r.X2)
+                              && at.Y >= Math.Min(r.Y1, r.Y2) && at.Y <= Math.Max(r.Y1, r.Y2));
+
+    private MapView MapOf() => new(_match!.Mode.Map, _spec.Maps.FirstOrDefault(m => m.Id == _match.Mode.Map)?.Display ?? _match.Mode.Map,
+        _spec.Track.Select(r => new PlacementAreaView(AreaKinds.Track, new[]
+        {
+            new WorldPosition(r.X1, r.Y1), new WorldPosition(r.X2, r.Y1), new WorldPosition(r.X2, r.Y2), new WorldPosition(r.X1, r.Y2),
+        })).ToList(),
+        new List<TrackView>());
+
+    private HeroView HeroView(bool withPanel) =>
+        new(_hero!.Type, _hero.TowerId, _hero.Level, _hero.Level >= 20 ? null : _hero.LevelUpPrice, withPanel ? _hero.Panel : null);
+
+    private InventoryView Inventory() => new(
+        _powers.Select(kv => new OwnedPower(kv.Key, kv.Value)).ToList(),
+        _instas.Select(kv => { var parts = kv.Key.Split(':'); return new OwnedInsta(parts[0], parts[1], kv.Value); }).ToList());
+
+    private ProfileView Profile() => new(_mm, _kp, _xp, _ownedKnowledge.OrderBy(x => x).ToList(),
+        _unlockedTowers.OrderBy(x => x).ToList(), _unlockedHeroes.OrderBy(x => x).ToList(), _spec.Profile.AccountFlagged);
+
+    private IReadOnlyList<NameEntry> Names(string kind) => kind switch
+    {
+        "tower_type" => _spec.TowerTypes.Select(t => new NameEntry(t.Id, t.Name)).ToList(),
+        "hero" => _spec.TowerTypes.Where(t => t.Kind == TowerTypeKinds.Hero).Select(t => new NameEntry(t.Id, t.Name)).ToList(),
+        "map" => _spec.Maps,
+        "difficulty" => _spec.Difficulties,
+        "mode" => _spec.Modes,
+        "power" => _spec.Powers.Select(p => new NameEntry(p.Id, p.Name))
+                       .Concat(_spec.Shelf.Where(s => s.Kind == "power").Select(s => new NameEntry(s.Id, s.Name)))
+                       .GroupBy(e => e.Id).Select(g => g.First()).ToList(),
+        "save" => _saves.Select(kv => new NameEntry(kv.Key, $"round {kv.Value}")).ToList(),
+        "insta_pack" => ShelfNames("insta"),
+        _ => ShelfNames(kind),
+    };
+
+    private List<NameEntry> ShelfNames(string kind) =>
+        _spec.Shelf.Where(s => s.Kind == kind).Select(s => new NameEntry(s.Id, s.Name)).ToList();
+
+    private IReadOnlyList<UiButton> Buttons()
+    {
+        var list = new List<UiButton>();
+        if (_popup is { } p)
+        {
+            list.AddRange(p.View.Buttons.Select(b => new UiButton(UiPaths.PopupButton(b), b, true)));
+            return list;
+        }
+        foreach (var (kind, shop) in UiPaths.Shop)
+        {
+            if (shop.Screen != _screen) continue;
+            list.AddRange(_spec.Shelf.Where(s => s.Kind == kind).Select(s => new UiButton(UiPaths.ShopItem(kind, s.Id), s.Name, true)));
+        }
+        if (_selected is { } sel && UiPaths.Shop[sel.Kind].Screen == _screen && Shelf(sel.Id) is { } item)
+            list.Add(new UiButton(UiPaths.BuyButton(sel.Kind), Price(_shelfPrice[item.Id]), CanBuy(item)));
+        if (_screen == ScreenIds.HeroSelect)
+        {
+            list.AddRange(_spec.TowerTypes.Where(t => t.Kind == TowerTypeKinds.Hero).Select(t => new UiButton(UiPaths.HeroButton(t.Id), t.Name, !t.Locked)));
+            list.Add(new UiButton(UiPaths.HeroConfirm, "Select", true));
+        }
+        if (_screen == ScreenIds.Victory) list.Add(new UiButton(UiPaths.FreeplayButton, "Free Play", true));
+        if (_screen == ScreenIds.Defeat)
+            list.Add(new UiButton(UiPaths.DefeatContinueButton, Price(_spec.DefeatContinuePrice), _mm >= _spec.DefeatContinuePrice));
+        return list;
+    }
+
+    private static string Price(double p) => p.ToString("#,0", CultureInfo.InvariantCulture);
+
+    // ---------------- Actuate ----------------
+
+    public Receipt Actuate(Primitive p)
+    {
+        Actuated.Add(p);
+        var name = p.GetType().Name;
+        _counts[name] = _counts.TryGetValue(name, out var c) ? c + 1 : 1;
+        var script = _spec.Scripts.FirstOrDefault(s => s.Primitive == name && (s.Nth == 0 || s.Nth == _counts[name]));
+        if (script?.Throw is { } boom) throw new InvalidOperationException(boom);
+
+        var id = "r" + (++_nextReceipt).ToString(CultureInfo.InvariantCulture);
+        Func<Receipt> resolve = script?.Reject is { } reason
+            ? () => new Receipt(id, ReceiptStatus.Rejected, Reason: reason, Raw: "scripted")
+            : () => Apply(id, p);
+        var delay = script?.Frames ?? p switch
+        {
+            Primitive.Place or Primitive.Upgrade or Primitive.UpgradeParagon or Primitive.Sell or Primitive.Commit => _spec.CallbackFrames,
+            Primitive.Capture => 1,
+            _ => 0,
+        };
+        var pending = new Receipt(id, ReceiptStatus.Pending);
+        _receipts[id] = pending;
+        if (script?.Never == true) return pending;
+        if (delay <= 0)
+        {
+            var r = resolve();
+            _receipts[id] = r;
+            return r;
+        }
+        _scheduled.Add((_frame + delay, id, resolve));
+        return pending;
+    }
+
+    private Receipt Apply(string id, Primitive p)
+    {
+        Receipt Ok(int? tower = null) => new(id, ReceiptStatus.Accepted, tower);
+        Receipt No(string reason, string? raw = null) => new(id, ReceiptStatus.Rejected, Reason: reason, Raw: raw);
+        var m = _match;
+        var inMatch = _screen == ScreenIds.InMatch && m is not null;
+        if (_popup is not null && p is not Primitive.PressButton && p is not Primitive.Capture)
+            return No(RejectionReasons.Other, "a popup blocks input");
+
+        switch (p)
+        {
+            case Primitive.Place pl:
+            {
+                if (!inMatch) return No(RejectionReasons.Other, "not in a match");
+                var type = TypeOf(pl.TowerType);
+                if (type is null) return No(RejectionReasons.Other, "unknown tower type");
+                if (type.Locked) return No(RejectionReasons.Locked);
+                if (type.Kind == TowerTypeKinds.Hero && _hero?.TowerId is not null) return No(RejectionReasons.TowerLimit);
+                if (!CanStand(pl.At)) return No(RejectionReasons.InvalidPlacement);
+                if (m!.Cash < type.Cost) return No(RejectionReasons.CannotAfford);
+                m.Cash -= type.Cost;
+                var t = AddTower(type.Id, new int[3], pl.At, type.Cost);
+                if (type.Kind == TowerTypeKinds.Hero)
+                {
+                    _hero ??= new HeroSpec { Type = type.Id };
+                    _hero.TowerId = t.Id;
+                }
+                return Ok(t.Id);
+            }
+            case Primitive.Upgrade up:
+            {
+                if (!inMatch || !_towers.TryGetValue(up.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                if (Blocked(t, up.Path) is { } b) return No(b);
+                if (NextPrice(t, up.Path) is not { } price) return No(RejectionReasons.TierBlocked);
+                if (m!.Cash < price) return No(RejectionReasons.CannotAfford);
+                m.Cash -= price;
+                t.Invested += price;
+                t.Tiers[up.Path]++;
+                _journal.Append(GameEvents.TowerUpgraded, m.Round0 + 1, new JsonObject { ["tower"] = t.Id, ["tiers"] = Tiers(t) });
+                return Ok(t.Id);
+            }
+            case Primitive.UpgradeParagon pg:
+            {
+                if (!inMatch || !_towers.TryGetValue(pg.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                var price = TypeOf(t.Type)?.ParagonPrice;
+                if (price is null || !t.Tiers.Contains(5) || t.ParagonDegree is not null) return No(RejectionReasons.TierBlocked);
+                if (m!.Cash < price) return No(RejectionReasons.CannotAfford);
+                m.Cash -= price.Value;
+                t.Invested += price.Value;
+                t.ParagonDegree = 1;
+                _journal.Append(GameEvents.TowerUpgraded, m.Round0 + 1, new JsonObject { ["tower"] = t.Id, ["paragon"] = true });
+                return Ok(t.Id);
+            }
+            case Primitive.Sell s:
+            {
+                if (!inMatch || !_towers.TryGetValue(s.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                m!.Cash += SellValue(t);
+                _towers.Remove(t.Id);
+                if (_hero?.TowerId == t.Id) _hero.TowerId = null;
+                _journal.Append(GameEvents.TowerSold, m.Round0 + 1, new JsonObject { ["tower"] = t.Id });
+                return Ok(t.Id);
+            }
+            case Primitive.SetTargeting st:
+            {
+                if (!inMatch || !_towers.TryGetValue(st.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                if (!(TypeOf(t.Type)?.Targeting.Contains(st.Targeting) ?? false)) return No(RejectionReasons.Other, "no such targeting");
+                t.Targeting = st.Targeting;
+                return Ok(t.Id);
+            }
+            case Primitive.SetTargetPoint sp:
+            {
+                if (!inMatch || !_towers.TryGetValue(sp.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                if (!(TypeOf(t.Type)?.CanTargetPoint ?? false)) return No(RejectionReasons.Other, "no target point");
+                t.TargetPoint = sp.At;
+                return Ok(t.Id);
+            }
+            case Primitive.ActivateAbility aa:
+            {
+                if (!inMatch || !_towers.TryGetValue(aa.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                var a = AbilitiesOf(t).FirstOrDefault(x => x.Id == aa.Ability);
+                if (a is null) return No(RejectionReasons.Other, "no such ability");
+                if (t.Cooldown.TryGetValue(a.Id, out var cd) && cd > 0) return No(RejectionReasons.NotReady);
+                t.Cooldown[a.Id] = a.CooldownSec;
+                _journal.Append(GameEvents.AbilityCast, m!.Round0 + 1, new JsonObject { ["tower"] = t.Id, ["ability"] = a.Id });
+                return Ok(t.Id);
+            }
+            case Primitive.PanelControl pc:
+            {
+                if (!inMatch || _hero?.TowerId != pc.TowerId) return No(RejectionReasons.Other, "no hero");
+                var control = _hero.Panel.FirstOrDefault(x => x.Id == pc.Control);
+                if (control is null) return No(RejectionReasons.UiChanged);
+                if (!control.Available) return No(control.Reason ?? RejectionReasons.NotReady);
+                if (control.Price is { } price)
+                {
+                    if (m!.Cash < price) return No(RejectionReasons.CannotAfford);
+                    m.Cash -= price;
+                }
+                return Ok(pc.TowerId);
+            }
+            case Primitive.Prime pr:
+            {
+                if (!inMatch) return No(RejectionReasons.Other, "not in a match");
+                switch (pr.Kind)
+                {
+                    case PrimeKinds.Power when _powers.TryGetValue(pr.Item, out var n) && n > 0:
+                    case PrimeKinds.Insta when _instas.TryGetValue(pr.Item, out var k) && k > 0:
+                    case PrimeKinds.ShopItem when _hero?.Panel.Any(x => x.Id == pr.Item && x.Available) == true:
+                        _prime = (pr.Kind, pr.Item);
+                        return Ok();
+                    default:
+                        return No(RejectionReasons.NoneOwned);
+                }
+            }
+            case Primitive.Commit cm:
+            {
+                if (!inMatch || _prime is not { } prime) return No(RejectionReasons.Other, "nothing primed");
+                switch (prime.Kind)
+                {
+                    case PrimeKinds.Power:
+                        _powers[prime.Item]--;
+                        _prime = null;
+                        return Ok();
+                    case PrimeKinds.Insta:
+                    {
+                        if (!CanStand(cm.At)) return No(RejectionReasons.InvalidPlacement);
+                        var parts = prime.Item.Split(':');
+                        UpgradePlanner.TryParse(parts[1], out var tiers);
+                        _instas[prime.Item]--;
+                        _prime = null;
+                        var t = AddTower(parts[0], tiers, cm.At, 0);
+                        return Ok(t.Id);
+                    }
+                    default:
+                    {
+                        var control = _hero!.Panel.First(x => x.Id == prime.Item);
+                        if (!CanStand(cm.At)) return No(RejectionReasons.InvalidPlacement);
+                        if (control.Price is { } price)
+                        {
+                            if (m!.Cash < price) return No(RejectionReasons.CannotAfford);
+                            m.Cash -= price;
+                        }
+                        _prime = null;
+                        return Ok();
+                    }
+                }
+            }
+            case Primitive.CancelPrime:
+                _prime = null;
+                return Ok();
+            case Primitive.StartRound:
+            {
+                if (!inMatch) return No(RejectionReasons.Other, "not in a match");
+                if (m!.Running) return No(RejectionReasons.NotReady);
+                StartRound(m);
+                return Ok();
+            }
+            case Primitive.SetFastForward ff:
+                if (!inMatch) return No(RejectionReasons.Other, "not in a match");
+                m!.Fast = ff.On;
+                return Ok();
+            case Primitive.SetAutoStart au:
+                if (!inMatch) return No(RejectionReasons.Other, "not in a match");
+                m!.AutoStart = au.On;
+                return Ok();
+            case Primitive.OpenMenu om:
+            {
+                if (!ScreenRoutes.MenuScreens.Contains(_screen)) return No(RejectionReasons.Other, "menus are not open");
+                var target = UiPaths.MenuForScreen.FirstOrDefault(kv => kv.Value == om.Name).Key;
+                if (target is null) return No(RejectionReasons.UiChanged, "no such menu");
+                TransitionTo(target);
+                return Ok();
+            }
+            case Primitive.PressButton pb:
+                return Press(id, pb.UiPath);
+            case Primitive.LoadMatch lm:
+            {
+                if (!ScreenRoutes.MenuScreens.Contains(_screen)) return No(RejectionReasons.Other, "not on a menu");
+                if (_spec.Maps.All(x => x.Id != lm.Map)) return No(RejectionReasons.Locked, "no such map");
+                _saves.Remove(lm.Map);
+                Load(() => BeginMatch(new ModeFacts(lm.Map, lm.Difficulty, lm.Mode, _spec.NewMatch.Flaggable), _spec.NewMatch.GameRound,
+                    GameEvents.MatchStarted));
+                return Ok();
+            }
+            case Primitive.ContinueSave cs:
+            {
+                if (!ScreenRoutes.MenuScreens.Contains(_screen)) return No(RejectionReasons.Other, "not on a menu");
+                if (!_saves.TryGetValue(cs.Map, out var round)) return No(RejectionReasons.Other, "no save");
+                _saves.Remove(cs.Map);
+                Load(() => BeginMatch(new ModeFacts(cs.Map, "Medium", "Standard", false), round - 1, GameEvents.MatchStarted));
+                return Ok();
+            }
+            case Primitive.Restart:
+            {
+                if (m is null || !ScreenRoutes.MatchScreens.Contains(_screen)) return No(RejectionReasons.Other, "not in a match");
+                _journal.Append(GameEvents.MatchRestarted, m.Round0 + 1);
+                var mode = m.Mode;
+                Load(() => BeginMatch(mode, _spec.NewMatch.GameRound, null));
+                return Ok();
+            }
+            case Primitive.QuitToMenu:
+            {
+                if (m is null || !ScreenRoutes.MatchScreens.Contains(_screen)) return No(RejectionReasons.Other, "not in a match");
+                _journal.Append(GameEvents.MatchQuit, m.Round0 + 1);
+                _match = null;
+                _towers.Clear();
+                TransitionTo(ScreenIds.MainMenu);
+                return Ok();
+            }
+            case Primitive.Capture cap:
+                return new Receipt(id, ReceiptStatus.Accepted,
+                    Capture: new CaptureView(FrameJpeg, FrameWidth, FrameHeight, Samples(cap.SamplePoints)));
+            default:
+                return No(RejectionReasons.Other, "unknown primitive");
+        }
+    }
+
+    private Receipt Press(string id, string path)
+    {
+        Pressed.Add(path);
+        Receipt Ok() => new(id, ReceiptStatus.Accepted);
+        Receipt No(string reason) => new(id, ReceiptStatus.Rejected, Reason: reason, Raw: path);
+
+        if (_popup is { } popup)
+        {
+            var label = popup.View.Buttons.FirstOrDefault(b => UiPaths.PopupButton(b) == path);
+            if (label is null) return No(RejectionReasons.Other);
+            _popup = null;
+            popup.OnPress?.Invoke(label);
+            return Ok();
+        }
+        foreach (var (kind, shop) in UiPaths.Shop)
+        {
+            if (shop.Screen != _screen) continue;
+            var item = _spec.Shelf.FirstOrDefault(s => s.Kind == kind && UiPaths.ShopItem(kind, s.Id) == path);
+            if (item is not null) { _selected = (kind, item.Id); return Ok(); }
+            if (path == UiPaths.BuyButton(kind) && _selected is { } sel && sel.Kind == kind && Shelf(sel.Id) is { } it)
+            {
+                if (!CanBuy(it)) return No(RejectionReasons.CannotAfford);
+                var price = _shelfPrice[it.Id];
+                _popup = new Popup
+                {
+                    View = new PopupView("Purchase", $"Buy {it.Name} for {Price(price)}?", new[] { "Yes", "No" }),
+                    OnPress = label => { if (label == "Yes") Buy(it, price); },
+                };
+                return Ok();
+            }
+        }
+        if (_screen == ScreenIds.HeroSelect)
+        {
+            var hero = _spec.TowerTypes.FirstOrDefault(t => t.Kind == TowerTypeKinds.Hero && UiPaths.HeroButton(t.Id) == path);
+            if (hero is not null)
+            {
+                if (hero.Locked) return No(RejectionReasons.Locked);
+                _pendingHero = hero.Id;
+                return Ok();
+            }
+            if (path.StartsWith(UiPaths.HeroSkinButton(""), StringComparison.Ordinal)) return Ok();
+            if (path == UiPaths.HeroConfirm) { SelectedHero = _pendingHero ?? SelectedHero; return Ok(); }
+        }
+        if (_screen == ScreenIds.Victory && path == UiPaths.FreeplayButton && _match is { } vm)
+        {
+            vm.Freeplay = true;
+            TransitionTo(ScreenIds.InMatch);
+            return Ok();
+        }
+        if (_screen == ScreenIds.Defeat && path == UiPaths.DefeatContinueButton && _match is { } dm)
+        {
+            if (_mm < _spec.DefeatContinuePrice) return No(RejectionReasons.CannotAfford);
+            _mm -= _spec.DefeatContinuePrice;
+            dm.Lives = _spec.DefeatContinueLives;
+            TransitionTo(ScreenIds.InMatch);
+            return Ok();
+        }
+        return No(RejectionReasons.UiChanged);
+    }
+
+    private ShelfSpec? Shelf(string id) => _spec.Shelf.FirstOrDefault(s => s.Id == id);
+
+    private bool CanBuy(ShelfSpec item) => !_ownedShelf.Contains(item.Id) && Balance(item.Kind) >= _shelfPrice[item.Id];
+
+    private double Balance(string kind) => UiPaths.Shop[kind].Currency switch
+    {
+        Currencies.MonkeyMoney => _mm,
+        Currencies.KnowledgePoints => _kp,
+        _ => _xp,
+    };
+
+    private void Buy(ShelfSpec item, double price)
+    {
+        switch (UiPaths.Shop[item.Kind].Currency)
+        {
+            case Currencies.MonkeyMoney: _mm -= price; break;
+            case Currencies.KnowledgePoints: _kp -= (int)price; break;
+            default: _xp -= (long)price; break;
+        }
+        _ownedShelf.Add(item.Id);
+        switch (item.Kind)
+        {
+            case "monkey_knowledge": _ownedKnowledge.Add(item.Id); break;
+            case "hero": _unlockedHeroes.Add(item.Id); break;
+            case "tower": _unlockedTowers.Add(item.Id); break;
+            case "power": _powers[item.Id] = (_powers.TryGetValue(item.Id, out var n) ? n : 0) + 1; _ownedShelf.Remove(item.Id); break;
+        }
+    }
+
+    private IReadOnlyList<SamplePair> Samples(int n)
+    {
+        var list = new List<SamplePair>();
+        for (var i = 0; i < n; i++)
+        {
+            var x = -120 + 60 * (i % 5) + 13 * (i / 5);
+            var y = -90 + 45 * ((i * i) % 5);
+            // Unity screen points: bottom-left origin.
+            list.Add(new SamplePair(new WorldPosition(x, y), (x + 160) / 10.0, (y + 120) / 10.0));
+        }
+        return list;
+    }
+
+    // ---------------- Match flow ----------------
+
+    private MatchState NewMatchState(MatchSpec s, ModeFacts mode)
+    {
+        _nextMatch++;
+        return new MatchState
+        {
+            Id = s.Id ?? $"m-{_nextMatch:0000}", Mode = mode, Cash = s.Cash, Lives = s.Lives, Round0 = s.GameRound,
+            End0 = s.GameEndRound, Running = s.RoundRunning, RoundLeft = s.RoundFramesLeft ?? s.RoundFrames,
+            Fast = s.FastForward, AutoStart = s.AutoStart, Spec = s,
+        };
+    }
+
+    private void BeginMatch(ModeFacts mode, int round0, string? journalKind)
+    {
+        var s = _spec.NewMatch;
+        _match = NewMatchState(new MatchSpec
+        {
+            Cash = s.Cash, Lives = s.Lives, GameRound = round0, GameEndRound = s.GameEndRound, RoundFrames = s.RoundFrames,
+            RoundCash = s.RoundCash, LeakPerRound = s.LeakPerRound,
+        }, mode);
+        _towers.Clear();
+        if (_hero is not null) _hero.TowerId = null;
+        _screen = ScreenIds.InMatch;
+        if (journalKind is not null) _journal.Append(journalKind, round0 + 1);
+    }
+
+    private void StartRound(MatchState m)
+    {
+        m.Running = true;
+        m.RoundLeft = m.Spec.RoundFrames;
+        _journal.Append(GameEvents.RoundStarted, m.Round0 + 1);
+        if (m.Spec.RoundFrames <= 0) EndRound(m);
+    }
+
+    private void EndRound(MatchState m)
+    {
+        m.Running = false;
+        var round = m.Round0 + 1;
+        if (m.Spec.LeakPerRound > 0)
+        {
+            m.Lives = Math.Max(0, m.Lives - m.Spec.LeakPerRound);
+            _journal.Append(GameEvents.Leaked, round, new JsonObject { ["layers"] = m.Spec.LeakPerRound });
+        }
+        if (m.Lives <= 0)
+        {
+            _journal.Append(GameEvents.Defeat, round);
+            _screen = ScreenIds.Defeat;
+            return;
+        }
+        m.Cash += m.Spec.RoundCash;
+        _journal.Append(GameEvents.RoundEnded, round);
+        m.Round0++;
+        if (_hero is { TowerId: not null } h && h.Level < 20)
+        {
+            h.Level++;
+            _journal.Append(GameEvents.HeroLevelled, round, new JsonObject { ["level"] = h.Level });
+        }
+        if (m.Round0 > m.End0 && !m.Freeplay)
+        {
+            _journal.Append(GameEvents.Victory, round);
+            _screen = ScreenIds.Victory;
+            return;
+        }
+        if (m.AutoStart) StartRound(m);
+    }
+
+    private void TransitionTo(string screen)
+    {
+        _transitionLeft = Math.Max(1, _spec.TransitionFrames);
+        _afterTransition = screen;
+    }
+
+    private void Load(Action then)
+    {
+        _screen = ScreenIds.Loading;
+        _loadingLeft = Math.Max(1, _spec.LoadFrames);
+        _afterLoad = then;
+    }
+
+    // ---------------- towers ----------------
+
+    private Tower AddTower(string type, int[] tiers, WorldPosition at, double invested)
+    {
+        var t = new Tower { Id = _nextTower++, Type = type, Tiers = tiers, At = at, Invested = invested };
+        _towers[t.Id] = t;
+        _journal.Append(GameEvents.TowerPlaced, (_match?.Round0 ?? 0) + 1, new JsonObject { ["tower"] = t.Id, ["type"] = type });
+        return t;
+    }
+
+    private TowerTypeSpec? TypeOf(string id) => _spec.TowerTypes.FirstOrDefault(t => t.Id == id);
+
+    private IEnumerable<AbilitySpec> AbilitiesOf(Tower t) => TypeOf(t.Type)?.Abilities ?? Enumerable.Empty<AbilitySpec>();
+
+    private static string Tiers(Tower t) => UpgradePlanner.Format(t.Tiers);
+
+    private double? NextPrice(Tower t, int path)
+    {
+        var up = TypeOf(t.Type)?.Upgrades;
+        if (up is null || path >= up.Length || t.Tiers[path] >= 5 || t.Tiers[path] >= up[path].Length) return null;
+        return up[path][t.Tiers[path]];
+    }
+
+    /// <summary>The game's crosspath rule, mimicked: at most two paths upgraded, at most one past Tier 2.</summary>
+    private static string? Blocked(Tower t, int path)
+    {
+        if (t.ParagonDegree is not null || t.Tiers[path] >= 5) return RejectionReasons.TierBlocked;
+        var next = (int[])t.Tiers.Clone();
+        next[path]++;
+        if (next.Count(x => x > 0) > 2 || next.Count(x => x > 2) > 1) return RejectionReasons.TierBlocked;
+        return null;
+    }
+
+    private double SellValue(Tower t) => Math.Floor(t.Invested * _spec.SellRate);
+
+    // ---------------- Probe ----------------
+
+    public Capabilities Probe() => new(_spec.Degraded.ToDictionary(kv => kv.Key, kv => CapabilityStatus.Degraded(kv.Value)));
+
+    // ---------------- scenario world operations ----------------
+
+    /// <summary>
+    /// Changes the world between calls, as the game or the player would: <c>{"op": "setCash", "value": 110}</c>,
+    /// setLives, setShelfPrice {id, price}, setDefeatContinuePrice, setFlaggable, setPopup {popup}, clearPopup,
+    /// appendEvent {kind, round}.
+    /// </summary>
+    public void Apply(JsonObject op)
+    {
+        switch ((string?)op["op"])
+        {
+            case "setCash": _match!.Cash = (double)op["value"]!; break;
+            case "setLives": _match!.Lives = (int)op["value"]!; break;
+            case "setShelfPrice": _shelfPrice[(string)op["id"]!] = (double)op["price"]!; break;
+            case "setDefeatContinuePrice": _spec.DefeatContinuePrice = (double)op["value"]!; break;
+            case "setFlaggable": if (_match is not null) _match.Mode = _match.Mode with { Flaggable = (bool)op["value"]! }; break;
+            case "setPopup":
+                _popup = new Popup { View = System.Text.Json.JsonSerializer.Deserialize<PopupView>(op["popup"]!.ToJsonString(), WorldSpec.Json)! };
+                break;
+            case "clearPopup": _popup = null; break;
+            case "appendEvent": _journal.Append((string)op["kind"]!, (int?)op["round"]); break;
+            default: throw new ArgumentException($"Unknown world op {op["op"]}");
+        }
+    }
+}
