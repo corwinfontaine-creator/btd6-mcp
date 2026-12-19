@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { PROTOCOL_VERSION } from '../../src/protocol/types.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = resolve(here, '..', '..', '..');
@@ -91,7 +92,7 @@ export async function startFakeHost(options: { scenario?: string } = {}): Promis
     async admin(what, body) {
       const response = await fetch(`http://127.0.0.1:${port}/v1/_fake/${what}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${connection().token}`, 'X-Btd6Mcp-Protocol': '1.0' },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${connection().token}`, 'X-Btd6Mcp-Protocol': PROTOCOL_VERSION },
         body: JSON.stringify(body),
       });
       const text = await response.text();

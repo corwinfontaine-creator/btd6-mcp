@@ -94,7 +94,7 @@ internal static class PurchasePlans
 
     // ---------------- purchase ----------------
 
-    private static PlanSpec Purchase() => new("purchase", PlanKind.Purchase, ScreenRoutes.MenuScreens,
+    private static PlanSpec Purchase() => new("purchase", PlanKind.Purchase, ScreenRoutes.MenuPlanScreens,
         new[] { "lens.ui", "lens.profile", "lens.names", "prim.OpenMenu", "prim.PressButton" }, 60,
         Ex(("item", new JsonObject { ["kind"] = "monkey_knowledge", ["id"] = "More Cash" })),
         r =>

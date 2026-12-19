@@ -321,7 +321,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'start_match',
     title: 'Start a Match',
     description:
-      'Use when starting a new Match. Screen: any menu (not in a Match; call quit_to_menu first). Chooses the Hero, then the Map, Difficulty and Mode, starts it, and returns the opening Turn Report.',
+      'Use when starting a new Match. Screen: the title screen or any menu (not in a Match; call quit_to_menu first); from the title screen it presses START first. Chooses the Hero, then the Map, Difficulty and Mode, starts it, and returns the opening Turn Report.',
     input: z.object({
       map: z.string().min(1).describe('Map by id or display name ("Monkey Meadow").'),
       difficulty: z.enum(['Easy', 'Medium', 'Hard', 'Impoppable']).describe('The Difficulty.'),
@@ -339,7 +339,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
   {
     name: 'continue_save',
     title: 'Continue a saved Match',
-    description: 'Use when resuming the saved Match on a Map. Screen: any menu. Returns the Turn Report of the resumed Match.',
+    description: 'Use when resuming the saved Match on a Map. Screen: the title screen or any menu. Returns the Turn Report of the resumed Match.',
     input: z.object({ map: z.string().min(1).describe('Map by id or display name.') }),
     annotation: '-',
     route: { kind: 'run', plan: 'continue_save' },
@@ -348,7 +348,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
   {
     name: 'choose_hero',
     title: 'Choose the Hero',
-    description: 'Use when setting the Hero for new Matches. Screen: any menu. Returns the Hero now selected.',
+    description: 'Use when setting the Hero for new Matches. Screen: the title screen or any menu. Returns the Hero now selected.',
     input: z.object({
       hero: z.string().min(1).describe('Hero by id or display name ("Quincy").'),
       skin: z.string().optional().describe('An owned skin for that Hero; the current one when omitted.'),
@@ -402,7 +402,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'purchase',
     title: 'Purchase',
     description:
-      "Use when the user wants to buy Monkey Knowledge, a Hero, an upgrade or Tower Type unlock with XP, or a Power or Insta Monkey pack with earned currency, never real money. Screen: any menu (not in a Match). Two phases: the first call returns the price and a quoteId and buys nothing; tell the user the price, and only after they agree call again with confirm true and the quoteId.",
+      "Use when the user wants to buy Monkey Knowledge, a Hero, an upgrade or Tower Type unlock with XP, or a Power or Insta Monkey pack with earned currency, never real money. Screen: the title screen or any menu (not in a Match). Two phases: the first call returns the price and a quoteId and buys nothing; tell the user the price, and only after they agree call again with confirm true and the quoteId.",
     input: z.object({
       item: z
         .object({

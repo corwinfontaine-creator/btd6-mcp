@@ -629,6 +629,12 @@ public sealed class FakeWorld : IGameWorld
             if (path.StartsWith(UiPaths.HeroSkinButton(""), StringComparison.Ordinal)) return Ok();
             if (path == UiPaths.HeroConfirm) { SelectedHero = _pendingHero ?? SelectedHero; return Ok(); }
         }
+        if (_screen == ScreenIds.Title && path == UiPaths.TitleStart)
+        {
+            // START: the game loads the Profile and the menus, then shows the main menu.
+            Load(() => _screen = ScreenIds.MainMenu);
+            return Ok();
+        }
         if (_screen == ScreenIds.Victory && path == UiPaths.FreeplayButton && _match is { } vm)
         {
             vm.Freeplay = true;

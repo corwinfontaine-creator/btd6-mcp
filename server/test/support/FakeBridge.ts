@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { BridgeUnavailable, type Bridge, type ObserveArgs, type RunOptions } from '../../src/bridge/Bridge.js';
-import { Envelope, Hello, type Lens } from '../../src/protocol/types.js';
+import { Envelope, Hello, PROTOCOL_VERSION, type Lens } from '../../src/protocol/types.js';
 
 export type Endpoint = 'observe' | 'run' | 'await' | 'cancel';
 
@@ -58,7 +58,7 @@ export const DEFAULT_PLANS: ReadonlyArray<{ name: string; kind: string }> = [
 ];
 
 export const DEFAULT_HELLO = {
-  protocol: '1.0',
+  protocol: PROTOCOL_VERSION,
   mod: '0.1.0',
   game: '58.2',
   modHelper: '3.6.15',

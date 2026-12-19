@@ -3,8 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using BTD_Mod_Helper.Extensions;
 using Btd6Mcp.Core.Contract;
+using Btd6Mcp.Core.Helpers;
 using Il2CppAssets.Scripts.Models.Profile;
 using Il2CppAssets.Scripts.Unity.Menu;
+using Il2CppAssets.Scripts.Unity.Scenes;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
@@ -30,6 +32,9 @@ namespace Btd6Mcp.Game.World;
 /// A popup is pressed only by an explicit PressButton naming it ("popup:&lt;label&gt;" or its path):
 /// the Plan behind <c>dismiss_popup</c>. LoadMatch and ContinueSave refuse while one is open
 /// rather than hide it.
+/// <para>The reserved path <see cref="UiPaths.TitleStart"/> ("title:start") is the title screen's
+/// START: it calls <c>TitleScreen.OnPlayButtonClicked()</c>, the handler START runs (research 07).
+/// It is refused while a popup is open, so the Modded Client popup is never answered by it.</para>
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -46,6 +51,8 @@ public sealed partial class GameWorld
             Need.Of<MenuManager>(nameof(MenuManager.GetCurrentMenuName), 0));
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.PressButton)),
             Need.Of<Button>(nameof(Button.onClick)),
+            Need.Of<TitleScreen>(nameof(TitleScreen.OnPlayButtonClicked), 0),
+            Need.OfStatic(typeof(UnityEngine.Object), nameof(UnityEngine.Object.FindObjectOfType)),
             Need.Of<GameObject>(nameof(GameObject.Find), 1));
         var start = new[]
         {
@@ -94,6 +101,7 @@ public sealed partial class GameWorld
     private Receipt PressButton(Primitive.PressButton p)
     {
         var path = p.UiPath ?? "";
+        if (path == UiPaths.TitleStart) return PressTitleStart();
         Button? button = null;
         if (path.StartsWith(PopupButtonPrefix, StringComparison.Ordinal))
         {
@@ -118,6 +126,18 @@ public sealed partial class GameWorld
 
         if (!button.IsInteractable()) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the button is not interactable");
         button.onClick.Invoke();
+        return _receipts.Accepted(Frame);
+    }
+
+    /// <summary>START on the title screen: the game's own handler, as a player's click runs it.</summary>
+    private Receipt PressTitleStart()
+    {
+        var title = TitleScreenObject();
+        if (title == null) return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the title screen is not open");
+        var popups = PopupScreen.instance;
+        if (TopPopupObject() != null || (popups != null && popups.IsPopupActive()))
+            return _receipts.Rejected(Frame, RejectionReasons.Other, "a popup is open; it is never dismissed implicitly");
+        title.OnPlayButtonClicked();
         return _receipts.Accepted(Frame);
     }
 

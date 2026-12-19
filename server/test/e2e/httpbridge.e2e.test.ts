@@ -16,6 +16,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BridgeUnavailable } from '../../src/bridge/Bridge.js';
 import { HttpBridge } from '../../src/bridge/HttpBridge.js';
+import { PROTOCOL_VERSION } from '../../src/protocol/types.js';
 import { createServer } from '../../src/server.js';
 import { isEndpoint, readCassette, statusError, type CassetteLine } from '../support/FakeBridge.js';
 import { textOf } from '../support/harness.js';
@@ -53,7 +54,7 @@ const scenario = (name: string) => JSON.parse(readFileSync(join(scenariosDir, `$
 describe('HttpBridge against FakeHost: connection', () => {
   it('finds connection.json in <game>/UserData/btd6-mcp and says hello', async () => {
     const hello = await bridgeFor(host.gameDir).hello();
-    expect(hello.protocol).toBe('1.0');
+    expect(hello.protocol).toBe(PROTOCOL_VERSION);
     expect(hello.session).toBe('s-test');
     expect(hello.plans.map((p) => p.name)).toContain('play_round');
     expect(hello.lenses).toContain('screen');
@@ -90,7 +91,7 @@ describe('HttpBridge against FakeHost: connection', () => {
     };
     const hello = await bridgeFor(dir, fetchFn).hello();
     expect(rewrote).toBe(true);
-    expect(hello.protocol).toBe('1.0');
+    expect(hello.protocol).toBe(PROTOCOL_VERSION);
   });
 
   it('is protocol_mismatch when the header names another major version', async () => {
@@ -102,7 +103,7 @@ describe('HttpBridge against FakeHost: connection', () => {
   it('is mod_not_running once the host has stopped', async () => {
     const other = await startFakeHost();
     const bridge = bridgeFor(other.gameDir);
-    expect((await bridge.hello()).protocol).toBe('1.0');
+    expect((await bridge.hello()).protocol).toBe(PROTOCOL_VERSION);
     await other.stop();
     expect((await unavailable(bridge.observe(['screen']))).code).toBe('mod_not_running');
   }, 60_000);
@@ -162,7 +163,7 @@ describe('every scenario through HttpBridge matches its recorded cassette', () =
       }
       const line = lines[next++]!;
       // Lines HttpBridge cannot produce (another auth, header or path) are the C# suite's to cover.
-      if (line.auth !== 'valid' || line.protocolHeader !== '1.0' || line.path) continue;
+      if (line.auth !== 'valid' || line.protocolHeader !== PROTOCOL_VERSION || line.path) continue;
       if (!isEndpoint(line.endpoint) && line.endpoint !== 'hello') continue;
       const where = `${name} step ${line.step}`;
       if (line.status === 200) {

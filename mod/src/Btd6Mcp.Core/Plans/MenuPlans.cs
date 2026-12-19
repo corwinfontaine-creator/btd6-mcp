@@ -35,7 +35,7 @@ internal static class MenuPlans
         }
     }
 
-    /// <summary>Routes between menu Screens with ScreenRoutes; never out of a Match.</summary>
+    /// <summary>Routes between menu Screens with ScreenRoutes, out of the title screen too; never out of a Match.</summary>
     internal static IEnumerable<Step> RouteTo(PlanContext ctx, string target)
     {
         var from = ctx.Observe(Lenses.Screen).Screen.Id;
@@ -44,14 +44,24 @@ internal static class MenuPlans
             throw Errors.WrongScreen(new[] { target }, from, u.Hint);
         foreach (var hop in ((Route.Steps)route).Hops)
         {
+            var obs = new Ref<Observation>();
+            if (hop.Press is { } path)
+            {
+                foreach (var s in Press(ctx, path)) yield return s;
+                foreach (var s in WaitSettledOn(ctx, hop.Expect, obs)) yield return s;
+                continue;
+            }
             var receipt = new Ref<Receipt>();
-            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.OpenMenu(hop.Menu)), receipt)) yield return s;
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.OpenMenu(hop.Menu!)), receipt)) yield return s;
             if (receipt.Value!.Status == ReceiptStatus.Rejected)
                 throw Errors.Rejected(RejectionReasons.UiChanged, $"The game did not open {hop.Menu}.");
-            var obs = new Ref<Observation>();
             foreach (var s in WaitSettledOn(ctx, hop.Expect, obs)) yield return s;
         }
     }
+
+    /// <summary>Leaves the title screen for the main menu when the game is on it; otherwise nothing.</summary>
+    internal static IEnumerable<Step> LeaveTitle(PlanContext ctx) =>
+        ctx.Observe(Lenses.Screen).Screen.Id == ScreenIds.Title ? RouteTo(ctx, ScreenIds.MainMenu) : Enumerable.Empty<Step>();
 
     internal static IEnumerable<Step> Press(PlanContext ctx, string path)
     {
@@ -64,7 +74,7 @@ internal static class MenuPlans
 
     // ---------------- start_match ----------------
 
-    private static PlanSpec StartMatch() => new("start_match", PlanKind.Action, ScreenRoutes.MenuScreens,
+    private static PlanSpec StartMatch() => new("start_match", PlanKind.Action, ScreenRoutes.MenuPlanScreens,
         new[] { "lens.names", "prim.LoadMatch" }, 60,
         Ex(("map", "Monkey Meadow"), ("difficulty", "Hard"), ("mode", "CHIMPS")),
         r =>
@@ -79,6 +89,7 @@ internal static class MenuPlans
 
     private static IEnumerable<Step> StartMatchRun(PlanContext ctx, string mapIn, string diffIn, string modeIn, string? hero, string onSave)
     {
+        foreach (var s in LeaveTitle(ctx)) yield return s;
         var map = ctx.ResolveName("map", mapIn);
         var difficulty = ctx.ResolveName("difficulty", diffIn);
         var mode = ctx.ResolveName("mode", modeIn);
@@ -117,7 +128,7 @@ internal static class MenuPlans
 
     // ---------------- continue_save ----------------
 
-    private static PlanSpec ContinueSave() => new("continue_save", PlanKind.Action, ScreenRoutes.MenuScreens,
+    private static PlanSpec ContinueSave() => new("continue_save", PlanKind.Action, ScreenRoutes.MenuPlanScreens,
         new[] { "lens.names", "prim.ContinueSave" }, 60,
         Ex(("map", "Monkey Meadow")),
         r =>
@@ -128,6 +139,7 @@ internal static class MenuPlans
 
     private static IEnumerable<Step> ContinueSaveRun(PlanContext ctx, string mapIn)
     {
+        foreach (var s in LeaveTitle(ctx)) yield return s;
         var map = ctx.ResolveName("map", mapIn);
         if (SaveOn(ctx, map) is null)
             throw Errors.Rejected(RejectionReasons.Other, $"There is no saved Match on {map}; start one with start_match.");
@@ -146,7 +158,7 @@ internal static class MenuPlans
 
     // ---------------- choose_hero ----------------
 
-    private static PlanSpec ChooseHero() => new("choose_hero", PlanKind.Action, ScreenRoutes.MenuScreens,
+    private static PlanSpec ChooseHero() => new("choose_hero", PlanKind.Action, ScreenRoutes.MenuPlanScreens,
         new[] { "lens.names", "lens.tower_types", "prim.OpenMenu", "prim.PressButton" }, 30,
         Ex(("hero", "Quincy")),
         r =>
@@ -158,6 +170,7 @@ internal static class MenuPlans
 
     private static IEnumerable<Step> ChooseHeroRun(PlanContext ctx, string input, string? skin, bool done)
     {
+        foreach (var s in LeaveTitle(ctx)) yield return s;
         var hero = ctx.ResolveName("hero", input);
         var type = ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == hero);
         if (type is { Locked: true })

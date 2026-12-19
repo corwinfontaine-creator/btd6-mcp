@@ -14,7 +14,7 @@ Each file is `{name, description, tags?, world, steps}`. `name` equals the file 
 
 - `world` is a FakeWorld (`mod/src/Btd6Mcp.Testing/WorldSpec.cs`): `screen`, `popup`, `mode`, `match` (`cash`, `lives`, `gameRound` and `gameEndRound` **0-based as the game reports them**, `roundFrames`, `roundCash`, `leakPerRound`, ...), `newMatch`, `towerTypes`, `towers`, `track` rectangles, `callbackFrames` (default 3), `scripts` (refuse, delay, never answer or throw on the n-th call of one primitive), `saves`, `maps`, `profile`, `powers`, `instas`, `shelf`, `hero`, `degraded`, `lobbyModes`, `lobbyOnOpen`.
 - A step is one of:
-  - `{"call": "<endpoint>", "body": {...}, "expect": {"status": 200, "body": {...}}, "actuated": ["Place"], "save": {"ticket": "/pending/ticket"}}`. `expect.body` is a subset: listed keys must match, `null` means absent or null, arrays match element by element with the same length, and `"<any>"` matches any present value. `actuated` is the exact list of primitives that reached the game during the call. A saved value replaces the string `"$ticket"` in later bodies. Optional `protocolHeader` (default `"1.0"`; `null` sends none), and, over HTTP only (`"httpOnly": true`), `auth` (`"none"` or `"bad"`) and `path`.
+  - `{"call": "<endpoint>", "body": {...}, "expect": {"status": 200, "body": {...}}, "actuated": ["Place"], "save": {"ticket": "/pending/ticket"}}`. `expect.body` is a subset: listed keys must match, `null` means absent or null, arrays match element by element with the same length, and `"<any>"` matches any present value. `actuated` is the exact list of primitives that reached the game during the call. A saved value replaces the string `"$ticket"` in later bodies. Optional `protocolHeader` (default the current protocol version, `ProtocolInfo.Version`; `null` sends none), and, over HTTP only (`"httpOnly": true`), `auth` (`"none"` or `"bad"`) and `path`.
   - `{"world": {"op": "setShelfPrice", "id": "MoreCash", "price": 2}}`: the game changes between calls (`setCash`, `setLives`, `setShelfPrice`, `setDefeatContinuePrice`, `setFlaggable`, `setPopup`, `clearPopup`, `setScreen`, `appendEvent`).
   - `{"frames": 7260}`: time passes with no request (60 frames a second).
 - Tags: `design-example` (design §4 a-c); `live`, `live-read` and `live-quote` mark what the manual live conformance run replays against the real game (seam 6).
@@ -24,7 +24,7 @@ Each file is `{name, description, tags?, world, steps}`. `name` equals the file 
 `cassettes/<scenario>.jsonl` holds one line per `call` step, recorded by `EndpointTests` over a real loopback socket:
 
 ```json
-{"protocol":"1.0","scenario":"...","step":3,"endpoint":"run","protocolHeader":"1.0","auth":"valid","request":{...},"status":200,"response":{...}}
+{"protocol":"1.1","scenario":"...","step":3,"endpoint":"run","protocolHeader":"1.1","auth":"valid","request":{...},"status":200,"response":{...}}
 ```
 
 `auth` is `valid`, `none` or `bad`; `path` appears only when the step overrode it. The host runs with session `s-test`, mod `0.1.0-test`, game `58.2`. Frames advance only while a request waits on the main thread, so every recording is identical; the tests fail when a recording differs from the committed file. To change the wire: bump `ProtocolInfo.Minor` (and the TS mirror), then re-record with `BTD6_RECORD_CASSETTES=1 dotnet test mod/tests/Btd6Mcp.Core.Tests`.

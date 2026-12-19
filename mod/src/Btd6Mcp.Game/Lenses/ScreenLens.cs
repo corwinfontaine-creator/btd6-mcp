@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Btd6Mcp.Core.Contract;
 using Il2CppAssets.Scripts.Unity.Menu;
+using Il2CppAssets.Scripts.Unity.Scenes;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
@@ -24,6 +25,8 @@ public sealed partial class GameWorld
     private static IEnumerable<CapabilitySpec> ScreenNeeds()
     {
         yield return Spec(ProbeRunner.Lens(Lenses.Screen),
+            Need.OfStatic(typeof(UnityEngine.Object), nameof(UnityEngine.Object.FindObjectOfType)),
+            Need.Of<TitleScreen>(nameof(TitleScreen.OnPlayButtonClicked), 0),
             Need.Of<MenuManager>(nameof(MenuManager.instance)),
             Need.Of<MenuManager>(nameof(MenuManager.IsTransitioning)),
             Need.Of<MenuManager>(nameof(MenuManager.GetCurrentMenuName), 0),
@@ -86,11 +89,25 @@ public sealed partial class GameWorld
             return new ScreenView(ScreenIds.InMatch, phase, transitioning, loadingGame, popup, mode);
         }
 
+        if (TitleScreenObject() != null)
+            // The title screen (START): MenuManager already exists but has no current menu name
+            // (live, 58.2), so the name mapping would say loading. The Modded Client popup on it is
+            // reported through the popup field. Checked outside a Match only, to keep FindObjectOfType
+            // off the in-Match frames.
+            return new ScreenView(ScreenIds.Title, Transitioning: transitioning, Popup: popup, Mode: MenuModeFacts());
+
         if (loadingGame)
             return new ScreenView(ScreenIds.Loading, Transitioning: transitioning, Loading: true, Popup: popup, Mode: MenuModeFacts());
 
         var menuName = menus.GetCurrentMenuName();
         return new ScreenView(ScreenOfMenu(menuName), Transitioning: transitioning, Popup: popup, Mode: MenuModeFacts());
+    }
+
+    /// <summary>The live title screen, or null once START has left it.</summary>
+    internal static TitleScreen? TitleScreenObject()
+    {
+        var title = UnityEngine.Object.FindObjectOfType<TitleScreen>();
+        return title != null && title.gameObject.activeInHierarchy ? title : null;
     }
 
     /// <summary>

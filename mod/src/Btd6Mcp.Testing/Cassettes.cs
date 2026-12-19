@@ -9,7 +9,7 @@ namespace Btd6Mcp.Testing;
 /// <summary>
 /// Request and response pairs on the bridge protocol, one JSON object per line, recorded from a
 /// scenario run over real HTTP (design §5). The TS FakeBridge replays them. Each line:
-/// <code>{"protocol":"1.0","scenario":..,"step":..,"endpoint":..,"protocolHeader":..,"auth":"valid|none|bad","path"?:..,
+/// <code>{"protocol":"1.1","scenario":..,"step":..,"endpoint":..,"protocolHeader":..,"auth":"valid|none|bad","path"?:..,
 ///  "request":{..},"status":200,"response":{..}}</code>
 /// </summary>
 public static class Cassettes

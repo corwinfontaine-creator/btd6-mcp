@@ -163,7 +163,7 @@ One mechanism for both. Every Plan has a default deadline (`place_tower` 5 s, `s
 
 Each `PlanSpec` declares `RequiredScreens`. The Dispatcher checks them inside the job, so the check reflects the frame the Plan would run in. Then:
 1. `transitioning` or loading: the Plan waits up to 10 s to settle, then fails `not_settled`.
-2. Menu Plans (`start_match`, `continue_save`, `choose_hero`, `purchase`) route themselves between menu **Screens** with ScreenRoutes. From `in_match` they fail `wrong_screen` with `suggest: "quit_to_menu"`, because leaving a **Match** is an **Action** Claude must choose.
+2. Menu Plans (`start_match`, `continue_save`, `choose_hero`, `purchase`) route themselves between menu **Screens** with ScreenRoutes. They also start on the title screen: the first hop presses START (the reserved path `title:start`, which GameWorld answers with the game's own `TitleScreen.OnPlayButtonClicked()`) and expects the main menu. A popup on the title screen (the Modded Client one) blocks START like any input. From `in_match` they fail `wrong_screen` with `suggest: "quit_to_menu"`, because leaving a **Match** is an **Action** Claude must choose.
 3. In-**Match** Plans fail `wrong_screen` with `expected` and `actual`. A Plan that sees the **Screen** move mid-run (a defeat during `place_tower`) fails the same way.
 
 TS NextStep turns this into a sentence: "You are on the main menu. Call start_match or continue_save first."
@@ -215,7 +215,7 @@ TS NextStep turns this into a sentence: "You are on the main menu. Call start_ma
 
 | Tool | Purpose | Key params | Ann. | Route |
 |---|---|---|---|---|
-| `start_match` | From any menu **Screen**: choose the **Hero**, then **Map**, **Difficulty**, **Mode**, and start | `map`, `difficulty`, `mode = "Standard"`, `hero?`, `onSave: "refuse" \| "overwrite" = "refuse"` | — | P |
+| `start_match` | From the title screen or any menu **Screen**: choose the **Hero**, then **Map**, **Difficulty**, **Mode**, and start | `map`, `difficulty`, `mode = "Standard"`, `hero?`, `onSave: "refuse" \| "overwrite" = "refuse"` | — | P |
 | `continue_save` | Continue the saved **Match** on a **Map** | `map` | — | P |
 | `choose_hero` | Set the **Hero** for new **Matches** on the hero screen | `hero`, `skin?` | — | P |
 | `restart_match` | Restart (a new **Match**) | — | D | P `restart` |

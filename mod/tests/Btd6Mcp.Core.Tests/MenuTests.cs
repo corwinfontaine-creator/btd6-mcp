@@ -124,7 +124,8 @@ public class MenuTests
         ["defeat_continue"] = new[] { "defeat" },
     };
 
-    private static string[] Menus => new[] { "main_menu", "map_select", "difficulty_select", "mode_select", "hero_select", "monkey_knowledge", "store", "other_menu" };
+    /// <summary>Menu Plans start on any menu Screen, or on the title screen they route out of.</summary>
+    private static string[] Menus => new[] { "title", "main_menu", "map_select", "difficulty_select", "mode_select", "hero_select", "monkey_knowledge", "store", "other_menu" };
 
     private static readonly string[] AllScreens =
         { "title", "main_menu", "map_select", "difficulty_select", "mode_select", "hero_select", "monkey_knowledge", "store", "other_menu", "in_match", "victory", "defeat" };
@@ -196,6 +197,40 @@ public class MenuTests
         Assert.Equal("locked", (string?)locked.Body["error"]!["details"]!["reason"]);
     }
 
+    [Fact]
+    public void Start_match_from_the_title_screen_presses_start_reaches_the_main_menu_then_loads_the_match()
+    {
+        var rig = new CoreRig(Menu.Replace("\"main_menu\"", "\"title\""));
+
+        var r = rig.Run("start_match", """{"map":"Monkey Meadow","difficulty":"Hard","mode":"CHIMPS"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(new[] { "title:start" }, rig.World.Pressed);
+        Assert.Equal("in_match", (string?)r.Body["screen"]!["id"]);
+        Assert.Equal("Tutorial", (string?)r.Result!["map"]);
+    }
+
+    [Fact]
+    public void Choose_hero_from_the_title_screen_routes_through_the_main_menu()
+    {
+        var rig = new CoreRig(Menu.Replace("\"main_menu\"", "\"title\""));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("title:start", rig.World.Pressed[0]);
+        Assert.Equal("Quincy", rig.World.SelectedHero);
+        Assert.Equal("hero_select", rig.World.ScreenId);
+    }
+
+    [Fact]
+    public void The_title_screen_is_reported_as_title()
+    {
+        var rig = new CoreRig(Menu.Replace("\"main_menu\"", "\"title\""));
+
+        Assert.Equal("title", (string?)rig.Observe("screen").Body["screen"]!["id"]);
+    }
+
     private const string ModdedClient = """
         { "screen": "title",
           "popup": { "title": "Modded Client", "body": "You are using a modified game client.", "buttons": ["Continue", "Logout", "Close Game"] } }
@@ -212,6 +247,7 @@ public class MenuTests
         Assert.Equal("Modded Client", (string?)r.Body["error"]!["details"]!["title"]);
         Assert.Equal("""["Continue","Logout","Close Game"]""", r.Body["error"]!["details"]!["buttons"]!.ToJsonString());
         Assert.Equal("Modded Client", (string?)r.Body["screen"]!["popup"]!["title"]);
+        Assert.Empty(rig.World.Pressed); // START is not pressed under the popup either
     }
 
     [Fact]

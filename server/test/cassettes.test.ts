@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BridgeUnavailable } from '../src/bridge/Bridge.js';
-import { Hello } from '../src/protocol/types.js';
+import { Hello, PROTOCOL_VERSION } from '../src/protocol/types.js';
 import { FakeBridge, isEndpoint, readCassette, statusError, type CassetteLine } from './support/FakeBridge.js';
 import { connect, textOf, type Harness } from './support/harness.js';
 
@@ -60,7 +60,7 @@ describe('recorded cassettes', () => {
     const lines = readCassette(join(recorded, file));
     const bridge = FakeBridge.fromCassette(join(recorded, file));
     for (const line of lines) {
-      expect(line.protocol, `${file} step ${line.step}`).toBe('1.0');
+      expect(line.protocol, `${file} step ${line.step}`).toBe(PROTOCOL_VERSION);
       if (line.endpoint === 'hello') {
         if (line.status === 200) expect(() => Hello.parse(line.response), `${file} step ${line.step}`).not.toThrow();
         continue;

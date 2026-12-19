@@ -29,7 +29,7 @@ async function connect() {
 }
 
 async function call(client: Client, tool: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
-  const r = (await client.callTool({ name: tool, arguments: args }, undefined, { timeout: 15 * 60_000 })) as ToolResult;
+  const r = (await client.callTool({ name: tool, arguments: args }, { timeout: 15 * 60_000 })) as ToolResult;
   for (const c of r.content) {
     if (c.type === 'image' && c.data) {
       const file = join(tmpdir(), `btd6-mcp-${tool}-${Date.now()}.${c.mimeType?.includes('png') ? 'png' : 'jpg'}`);
@@ -75,6 +75,7 @@ async function main() {
   const client = await connect();
   try {
     if (mode === 'call') {
+      if (!tool) throw new Error('usage: conformance:live call <tool> [json]');
       const r = await call(client, tool, json ? JSON.parse(json) : {});
       console.log(text(r));
       if (r.structuredContent) console.log(JSON.stringify(r.structuredContent, null, 1).slice(0, 4000));

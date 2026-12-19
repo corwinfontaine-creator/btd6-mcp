@@ -114,11 +114,33 @@ public sealed class ModEntry : BloonsTD6Mod
         }
     }
 
+    /// <summary>
+    /// The Mod Helper release, as its own melon declares it (MelonInfo). The assembly version is
+    /// "1.0.0" whatever the release, so it is only the last resort, after the informational version.
+    /// </summary>
     private static string ModHelperVersion()
     {
         try
         {
-            return typeof(BTD_Mod_Helper.ModHelper).Assembly.GetName().Version?.ToString(3) ?? "";
+            foreach (var melon in MelonBase.RegisteredMelons)
+            {
+                var name = melon?.Info?.Name ?? "";
+                if (name.IndexOf("Mod Helper", StringComparison.OrdinalIgnoreCase) >= 0 && !string.IsNullOrEmpty(melon!.Info.Version))
+                    return melon.Info.Version;
+            }
+        }
+        catch (Exception)
+        {
+            // Fall through to the assembly.
+        }
+        try
+        {
+            var assembly = typeof(BTD_Mod_Helper.ModHelper).Assembly;
+            var informational = (System.Reflection.AssemblyInformationalVersionAttribute?)Attribute.GetCustomAttribute(
+                assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute));
+            var version = informational?.InformationalVersion;
+            if (!string.IsNullOrEmpty(version)) return version.Split('+')[0];
+            return assembly.GetName().Version?.ToString(3) ?? "";
         }
         catch (Exception)
         {

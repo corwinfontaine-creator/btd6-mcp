@@ -19,6 +19,12 @@ public static class UiPaths
 {
     public const string MainMenu = "MainMenuUi";
 
+    /// <summary>
+    /// The title screen's START button. A reserved path, not a GameObject path: GameWorld answers it
+    /// with <c>TitleScreen.OnPlayButtonClicked()</c>, the handler START itself runs (research 07).
+    /// </summary>
+    public const string TitleStart = "title:start";
+
     /// <summary>MenuManager menu name to open for a menu Screen.</summary>
     public static readonly IReadOnlyDictionary<string, string> MenuForScreen = new Dictionary<string, string>
     {

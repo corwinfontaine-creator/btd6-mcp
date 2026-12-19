@@ -92,7 +92,18 @@ public class HelperTableTests
             Assert.IsType<Route.Steps>(ScreenRoutes.Plan("main_menu", "monkey_knowledge")).Hops);
         Assert.Empty(Assert.IsType<Route.Steps>(ScreenRoutes.Plan("store", "store")).Hops);
         Assert.IsType<Route.Unreachable>(ScreenRoutes.Plan("main_menu", "in_match"));
-        Assert.IsType<Route.Unreachable>(ScreenRoutes.Plan("title", "main_menu"));
+    }
+
+    [Fact]
+    public void The_title_screen_is_left_by_pressing_start_then_routed_like_the_main_menu()
+    {
+        Assert.Equal(new[] { new MenuStep(null, "main_menu", "title:start") },
+            Assert.IsType<Route.Steps>(ScreenRoutes.Plan("title", "main_menu")).Hops);
+        Assert.Equal(new[] { new MenuStep(null, "main_menu", "title:start"), new MenuStep("HeroScreen", "hero_select") },
+            Assert.IsType<Route.Steps>(ScreenRoutes.Plan("title", "hero_select")).Hops);
+        Assert.Empty(Assert.IsType<Route.Steps>(ScreenRoutes.Plan("title", "title")).Hops);
+        Assert.IsType<Route.Unreachable>(ScreenRoutes.Plan("title", "in_match"));
+        Assert.IsType<Route.Unreachable>(ScreenRoutes.Plan("loading", "main_menu"));
     }
 
     /// <summary>World to top-left pixel for a 1920×1080 frame: scale 6, y flipped, centred.</summary>
