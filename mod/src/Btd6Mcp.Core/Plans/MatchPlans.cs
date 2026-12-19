@@ -470,7 +470,8 @@ internal static class MatchPlans
         yield return new Step.Progress(new JsonObject { ["round"] = round, ["livesLost"] = 0 });
         for (var frame = 1; ; frame++)
         {
-            foreach (var e in ctx.Journal.Since(since))
+            // The game ends the last Round and then declares victory in the same frame: the Match end wins.
+            foreach (var e in MatchEndFirst(ctx.Journal.Since(since)))
             {
                 var ended = e.Kind switch
                 {
@@ -498,6 +499,10 @@ internal static class MatchPlans
             yield return Step.NextFrame;
         }
     }
+
+    private static IEnumerable<GameEvent> MatchEndFirst(IReadOnlyList<GameEvent> events) =>
+        events.Where(e => e.Kind is GameEvents.Victory or GameEvents.Defeat)
+              .Concat(events.Where(e => e.Kind is not (GameEvents.Victory or GameEvents.Defeat)));
 
     private static PlanSpec StartRound() => new("start_round", PlanKind.Action, InMatch,
         new[] { "prim.StartRound" }, 5, Ex(), _ => StartRoundRun, stayOnRequiredScreen: true);
@@ -539,7 +544,7 @@ internal static class MatchPlans
         }
         for (var frame = 0; ; frame++)
         {
-            foreach (var e in ctx.Journal.Since(since))
+            foreach (var e in MatchEndFirst(ctx.Journal.Since(since)))
             {
                 string? ended = e.Kind switch
                 {

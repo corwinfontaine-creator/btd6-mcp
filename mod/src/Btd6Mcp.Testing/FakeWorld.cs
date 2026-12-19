@@ -807,7 +807,7 @@ public sealed class FakeWorld : IGameWorld
 
     /// <summary>
     /// Changes the world between calls, as the game or the player would: <c>{"op": "setCash", "value": 110}</c>,
-    /// setLives, setShelfPrice {id, price}, setDefeatContinuePrice, setFlaggable, setPopup {popup}, clearPopup,
+    /// setLives, setShelfPrice {id, price}, setDefeatContinuePrice, setFlaggable, setPopup {popup}, clearPopup, setScreen,
     /// appendEvent {kind, round}.
     /// </summary>
     public void Apply(JsonObject op)
@@ -823,6 +823,7 @@ public sealed class FakeWorld : IGameWorld
                 _popup = new Popup { View = System.Text.Json.JsonSerializer.Deserialize<PopupView>(op["popup"]!.ToJsonString(), WorldSpec.Json)! };
                 break;
             case "clearPopup": _popup = null; break;
+            case "setScreen": _screen = (string)op["value"]!; break;
             case "appendEvent": _journal.Append((string)op["kind"]!, (int?)op["round"]); break;
             default: throw new ArgumentException($"Unknown world op {op["op"]}");
         }
