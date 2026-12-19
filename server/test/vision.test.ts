@@ -97,7 +97,7 @@ describe('the screenshot tool', () => {
     fake.expect({
       endpoint: 'run',
       body: { plan: 'capture', args: { gridStep: 16 } },
-      reply: inMatch({ result: { image: jpeg.toString('base64'), mimeType: 'image/jpeg', width: 64, height: 64, fit: centred(64, 64) } }),
+      reply: inMatch({ result: { mime: 'image/jpeg', jpeg: jpeg.toString('base64'), width: 64, height: 64, ...centred(64, 64), samplesUsed: 9 } }),
     });
     const result = await h.client.callTool({ name: 'screenshot', arguments: { gridStep: 16 } });
     const [image] = result.content as Array<{ type: string; data: string; mimeType: string }>;

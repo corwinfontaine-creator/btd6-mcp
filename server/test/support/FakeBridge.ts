@@ -81,17 +81,25 @@ export class FakeBridge implements Bridge {
     this.helloThrows = options.helloThrows;
   }
 
-  /** Loads a protocol cassette: one `{endpoint, request, status, response}` object per line. */
+  /**
+   * Loads a protocol cassette: one `{endpoint, request, status, response}` object per line, as
+   * recorded by the C# Endpoint suite. A 200 `hello` line becomes the hello reply. Lines the Bridge
+   * port cannot express (a `hello` refused at the transport, an endpoint outside the five, a path
+   * override) are left out: HttpBridge's end-to-end tests cover those against FakeHost.
+   *
+   * `waitMs` is not matched: it bounds how long the mod blocks, not what is asked, and the C#
+   * scenarios use `waitMs: 0` to record a `pending` reply where the TS Runner sends 25000.
+   */
   static fromCassette(path: string, hello?: Record<string, unknown>): FakeBridge {
     const fake = new FakeBridge(hello ? { hello } : {});
-    for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
-      if (!line.trim()) continue;
-      const entry = JSON.parse(line) as { endpoint: string; request: Record<string, unknown>; status: number; response: unknown };
+    for (const entry of readCassette(path)) {
       if (entry.endpoint === 'hello') {
-        fake.helloWire = entry.response;
+        if (entry.status === 200 && !entry.path) fake.helloWire = entry.response;
         continue;
       }
-      const exchange: Exchange = { endpoint: entry.endpoint as Endpoint, body: entry.request };
+      if (!isEndpoint(entry.endpoint) || entry.path) continue;
+      const { waitMs: _waitMs, ...body } = entry.request;
+      const exchange: Exchange = { endpoint: entry.endpoint, body };
       if (entry.status === 200) exchange.reply = entry.response;
       else exchange.throws = statusError(entry.status, entry.response);
       fake.expect(exchange);
@@ -152,7 +160,32 @@ export class FakeBridge implements Bridge {
   }
 }
 
-function statusError(status: number, body: unknown): BridgeUnavailable {
+export interface CassetteLine {
+  protocol: string;
+  scenario: string;
+  step: number;
+  endpoint: string;
+  protocolHeader: string | null;
+  auth: 'valid' | 'none' | 'bad';
+  path?: string;
+  request: Record<string, unknown>;
+  status: number;
+  response: unknown;
+}
+
+/** The lines of a recorded cassette, whatever the checkout's line endings. */
+export function readCassette(path: string): CassetteLine[] {
+  return readFileSync(path, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line) as CassetteLine);
+}
+
+export function isEndpoint(name: string): name is Endpoint {
+  return name === 'observe' || name === 'run' || name === 'await' || name === 'cancel';
+}
+
+export function statusError(status: number, body: unknown): BridgeUnavailable {
   const code = status === 401 ? 'token_mismatch' : status === 400 ? 'bad_request' : status === 404 ? 'unknown_plan' : status === 426 ? 'protocol_mismatch' : 'internal';
   return new BridgeUnavailable(code, JSON.stringify(body));
 }

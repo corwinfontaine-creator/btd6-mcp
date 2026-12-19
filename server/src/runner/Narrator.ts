@@ -65,7 +65,7 @@ function affordable(b: BoardView): string {
 function modeLine(env: Envelope): string {
   const mode = env.screen.mode;
   if (!mode) return '';
-  const map = s((mode as Record<string, unknown>).mapName) ?? spaced(mode.map);
+  const map = s(mode.mapName) ?? spaced(mode.map);
   return `${map}, ${mode.difficulty}, ${mode.mode}`;
 }
 
@@ -373,7 +373,7 @@ export class Narrator {
     const parts: string[] = [];
     const mode = env.screen.mode;
     if (env.screen.id === 'in_match' && mode) {
-      const eventName = s((mode as Record<string, unknown>).eventName);
+      const eventName = s(mode.eventName);
       parts.push(`In a Match: ${eventName ? `${mode.mode.toLowerCase()} '${eventName}'` : modeLine(env)}.`);
       parts.push(mode.flaggable ? 'Actions are NOT allowed (Flaggable Mode). Reads work.' : 'Actions are allowed.');
     } else {

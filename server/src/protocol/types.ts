@@ -110,6 +110,10 @@ export const ModeFacts = z.looseObject({
   mode: z.string(),
   flaggable: z.boolean(),
   accountFlagged: opt(z.boolean()),
+  /** The Map's display name; absent when the mod cannot read it (then the id is spaced). */
+  mapName: opt(z.string()),
+  /** A race, boss, CT, Odyssey or challenge event's own name, e.g. "Bloon Sprint". */
+  eventName: opt(z.string()),
 });
 export type ModeFacts = z.infer<typeof ModeFacts>;
 

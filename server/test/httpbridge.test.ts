@@ -6,11 +6,9 @@
  * port in the message says which source won). Ports 1-5 on loopback are
  * assumed closed.
  *
- * The second block runs only when FAKEHOST_URL is set (the CI job starts
- * Btd6Mcp.FakeHost). FAKEHOST_GAME_DIR must be the game dir the host wrote
- * UserData/btd6-mcp/connection.json into.
+ * The tests against Btd6Mcp.FakeHost live in test/e2e (pnpm test:e2e).
  */
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -91,52 +89,5 @@ describe('HttpBridge connection discovery (no host)', () => {
   });
 });
 
-const FAKEHOST_URL = process.env.FAKEHOST_URL;
-const FAKEHOST_GAME_DIR = process.env.FAKEHOST_GAME_DIR;
-
-describe.skipIf(!FAKEHOST_URL || !FAKEHOST_GAME_DIR)('HttpBridge against Btd6Mcp.FakeHost', () => {
-  const env = () => ({ BTD6_GAME_DIR: FAKEHOST_GAME_DIR! });
-  const real = () => JSON.parse(readFileSync(join(FAKEHOST_GAME_DIR!, 'UserData', 'btd6-mcp', 'connection.json'), 'utf8')) as { port: number; token: string };
-
-  it('says hello with protocol 1.x, plans, lenses and a session', async () => {
-    const hello = await new HttpBridge({ env: env(), steamRoots: [] }).hello();
-    expect(hello.protocol).toMatch(/^1\./);
-    expect(hello.session).toBeTruthy();
-    expect(hello.plans.length).toBeGreaterThan(0);
-    expect(hello.lenses).toContain('screen');
-  });
-
-  it('observes the screen in an envelope', async () => {
-    const envelope = await new HttpBridge({ env: env(), steamRoots: [] }).observe(['screen']);
-    expect(envelope.screen.id).toBeTruthy();
-    expect(typeof envelope.seq).toBe('number');
-  });
-
-  it('is token_mismatch when the token stays wrong after re-reading', async () => {
-    const error = await unavailable(new HttpBridge({ env: { BTD6_MCP_TOKEN: 'wrong', BTD6_MCP_PORT: String(real().port) }, steamRoots: [] }));
-    expect(error.code).toBe('token_mismatch');
-  });
-
-  it('re-reads connection.json once after a 401 and succeeds with the new token', async () => {
-    const { port, token } = real();
-    const dir = gameDir({ port, token: 'stale' });
-    let rewrote = false;
-    const fetchFn: typeof fetch = async (input, init) => {
-      const response = await fetch(input, init);
-      if (response.status === 401 && !rewrote) {
-        rewrote = true;
-        writeFileSync(join(dir, 'UserData', 'btd6-mcp', 'connection.json'), JSON.stringify({ port, token }));
-      }
-      return response;
-    };
-    const hello = await new HttpBridge({ env: { BTD6_GAME_DIR: dir }, steamRoots: [], fetch: fetchFn }).hello();
-    expect(rewrote).toBe(true);
-    expect(hello.protocol).toMatch(/^1\./);
-  });
-
-  it('is protocol_mismatch when the header names another major version', async () => {
-    const fetchFn: typeof fetch = (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), 'X-Btd6Mcp-Protocol': '9.0' } });
-    const error = await unavailable(new HttpBridge({ env: env(), steamRoots: [], fetch: fetchFn }));
-    expect(error.code).toBe('protocol_mismatch');
-  });
-});
+// The tests against a running host (token, 401 re-read, protocol_mismatch, every scenario,
+// examples (a)-(c)) are in test/e2e/httpbridge.e2e.test.ts: `pnpm test:e2e`.

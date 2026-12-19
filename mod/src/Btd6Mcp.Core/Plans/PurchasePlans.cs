@@ -158,7 +158,7 @@ internal static class PurchasePlans
         };
         yield return new Step.Done(new JsonObject
         {
-            ["item"] = id, ["kind"] = shop.Kind, ["spent"] = balance - balanceAfter,
+            ["item"] = id, ["kind"] = shop.Kind, ["spent"] = balance - balanceAfter, ["currency"] = shop.Currency,
             ["balanceBefore"] = balance, ["balanceAfter"] = balanceAfter, ["owned"] = owned,
         });
     }

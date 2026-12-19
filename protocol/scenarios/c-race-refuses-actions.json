@@ -4,13 +4,13 @@
   "tags": ["live-read", "design-example"],
   "world": {
     "screen": "in_match",
-    "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Race", "flaggable": true },
+    "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Race", "flaggable": true, "mapName": "Monkey Meadow", "eventName": "Bloon Sprint" },
     "match": { "cash": 2310, "lives": 87, "gameRound": 13 },
     "towerTypes": [ { "id": "NinjaMonkey", "name": "Ninja Monkey", "cost": 400 } ]
   },
   "steps": [
-    { "call": "observe", "body": { "lenses": ["screen", "match"] },
-      "expect": { "status": 200, "body": { "ok": true, "data": { "screen": { "id": "in_match", "mode": { "mode": "Race", "flaggable": true } }, "match": { "actionsAllowed": false } } } } },
+    { "call": "observe", "body": { "lenses": ["screen"] },
+      "expect": { "status": 200, "body": { "ok": true, "data": { "screen": { "id": "in_match", "mode": { "mode": "Race", "flaggable": true, "eventName": "Bloon Sprint" } } }, "match": { "actionsAllowed": false } } } },
     { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "Ninja Monkey", "at": { "x": 10, "y": -30 } }, "waitMs": 25000 },
       "expect": { "status": 200, "body": { "ok": false,
         "error": { "code": "refused_flaggable_mode", "retryable": false, "details": { "mode": "Race", "readsAllowed": true } },

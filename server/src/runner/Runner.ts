@@ -148,9 +148,14 @@ async function runTicket(spec: ToolSpec & { route: { kind: 'run'; plan: string }
 }
 
 async function screenshot(env: Envelope, input: Record<string, unknown>, call: Call, narrator: Narrator): Promise<ToolResult> {
-  const result = (env.result ?? {}) as { image?: string; fit?: AffineFit };
-  if (!env.ok || typeof result.image !== 'string') return toResult(narrator.report(call, env));
-  const composed = await compose(Buffer.from(result.image, 'base64'), result.fit, {
+  // The capture Plan's result (Core's MatchPlans.CaptureRun): {mime, jpeg, width, height} and, when
+  // the frame had World Position samples, the fit's {worldToPixel, residualPx, samplesUsed}.
+  const result = (env.result ?? {}) as { jpeg?: string; worldToPixel?: AffineFit['worldToPixel']; residualPx?: number };
+  if (!env.ok || typeof result.jpeg !== 'string') return toResult(narrator.report(call, env));
+  const fit: AffineFit | undefined = Array.isArray(result.worldToPixel) && result.worldToPixel.length === 6
+    ? { worldToPixel: result.worldToPixel, residualPx: result.residualPx ?? 0 }
+    : undefined;
+  const composed = await compose(Buffer.from(result.jpeg, 'base64'), fit, {
     gridStep: typeof input.gridStep === 'number' ? input.gridStep : 20,
     ...(typeof input.longEdge === 'number' ? { longEdge: input.longEdge } : {}),
   });

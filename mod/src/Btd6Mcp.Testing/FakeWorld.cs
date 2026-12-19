@@ -302,6 +302,9 @@ public sealed class FakeWorld : IGameWorld
         _ => ShelfNames(kind),
     };
 
+    /// <summary>The Map's display name, as GameWorld localises it; null when the world lists none.</summary>
+    private string? MapName(string map) => _spec.Maps.FirstOrDefault(m => m.Id == map)?.Display;
+
     private List<NameEntry> ShelfNames(string kind) =>
         _spec.Shelf.Where(s => s.Kind == kind).Select(s => new NameEntry(s.Id, s.Name)).ToList();
 
@@ -546,7 +549,7 @@ public sealed class FakeWorld : IGameWorld
                 if (!ScreenRoutes.MenuScreens.Contains(_screen)) return No(RejectionReasons.Other, "not on a menu");
                 if (_spec.Maps.All(x => x.Id != lm.Map)) return No(RejectionReasons.Locked, "no such map");
                 _saves.Remove(lm.Map);
-                Load(() => BeginMatch(new ModeFacts(lm.Map, lm.Difficulty, lm.Mode, _spec.NewMatch.Flaggable), _spec.NewMatch.GameRound,
+                Load(() => BeginMatch(new ModeFacts(lm.Map, lm.Difficulty, lm.Mode, _spec.NewMatch.Flaggable, MapName: MapName(lm.Map)), _spec.NewMatch.GameRound,
                     GameEvents.MatchStarted));
                 return Ok();
             }
@@ -555,7 +558,7 @@ public sealed class FakeWorld : IGameWorld
                 if (!ScreenRoutes.MenuScreens.Contains(_screen)) return No(RejectionReasons.Other, "not on a menu");
                 if (!_saves.TryGetValue(cs.Map, out var round)) return No(RejectionReasons.Other, "no save");
                 _saves.Remove(cs.Map);
-                Load(() => BeginMatch(new ModeFacts(cs.Map, "Medium", "Standard", false), round - 1, GameEvents.MatchStarted));
+                Load(() => BeginMatch(new ModeFacts(cs.Map, "Medium", "Standard", false, MapName: MapName(cs.Map)), round - 1, GameEvents.MatchStarted));
                 return Ok();
             }
             case Primitive.Restart:

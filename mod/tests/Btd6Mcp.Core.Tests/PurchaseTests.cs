@@ -45,7 +45,7 @@ public class PurchaseTests
         var r = rig.Run("purchase", Item, confirm: true, quoteId: "q1");
 
         Assert.True(r.Ok, r.Raw);
-        Assert.Equal("""{"item":"MoreCash","kind":"monkey_knowledge","spent":1,"balanceBefore":4,"balanceAfter":3,"owned":true}""",
+        Assert.Equal("""{"item":"MoreCash","kind":"monkey_knowledge","spent":1,"currency":"KnowledgePoints","balanceBefore":4,"balanceAfter":3,"owned":true}""",
             r.Result!.ToJsonString());
         Assert.Contains("Popup/Buttons/Yes", rig.World.Pressed);
     }

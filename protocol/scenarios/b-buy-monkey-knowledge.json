@@ -18,7 +18,7 @@
         "result": { "item": "MoreCash", "kind": "monkey_knowledge", "spent": 1, "balanceBefore": 4, "balanceAfter": 3, "owned": true },
         "screen": { "id": "monkey_knowledge", "popup": null } } },
       "actuated": ["PressButton", "PressButton", "PressButton"] },
-    { "call": "observe", "body": { "lenses": ["profile"] },
+    { "call": "observe", "body": { "lenses": ["profile", "inventory"] },
       "expect": { "status": 200, "body": { "ok": true, "data": { "profile": { "knowledgePoints": 3, "ownedKnowledge": ["MoreCash"] } } } } }
   ]
 }
