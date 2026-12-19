@@ -1,5 +1,14 @@
+using System;
+using System.IO;
 using BTD_Mod_Helper;
+using Btd6Mcp.Game.World;
+using Il2CppAssets.Scripts.Models;
+using Il2CppAssets.Scripts.Models.Towers;
+using Il2CppAssets.Scripts.Simulation.Bloons;
+using Il2CppAssets.Scripts.Simulation.Towers;
+using Il2CppAssets.Scripts.Simulation.Towers.Behaviors.Abilities;
 using MelonLoader;
+using MelonLoader.Utils;
 
 [assembly: MelonInfo(typeof(Btd6Mcp.Game.ModEntry), "btd6-mcp", "0.1.0", "btd6-mcp contributors")]
 [assembly: MelonGame("Ninja Kiwi", "BloonsTD6")]
@@ -7,9 +16,183 @@ using MelonLoader;
 namespace Btd6Mcp.Game;
 
 /// <summary>
-/// The composition root (design §1.1). Skeleton only: it will build Core with
-/// GatedWorld(new GameWorld()), start the Endpoint, and call runner.Tick(4 ms) from OnUpdate.
+/// The composition root (design §1.1). <see cref="OnApplicationStart"/> builds the world and the
+/// frame host and hands them to Core (which wraps the world in GatedWorld and starts the
+/// Endpoint); <see cref="OnUpdate"/> ticks Core with a 4 ms budget; Mod Helper's hooks append
+/// events to Core's Journal; quitting stops the Endpoint.
 /// </summary>
 public sealed class ModEntry : BloonsTD6Mod
 {
+    private static readonly TimeSpan TickBudget = TimeSpan.FromMilliseconds(4);
+
+    private GameWorld? _world;
+    private MelonFrameHost? _frames;
+    private ICoreRuntime? _core;
+
+    /// <summary>The last Round started, 1-based, so RoundEnded names the Round that ended.</summary>
+    private int? _roundRunning;
+
+    private static void Log(string message) => MelonLogger.Msg("[btd6-mcp] " + message);
+
+    public override void OnApplicationStart()
+    {
+        try
+        {
+            _frames = new MelonFrameHost(Log);
+            var frames = _frames;
+            _world = new GameWorld(() => frames.Frame, Log);
+            var connectionDir = Path.Combine(MelonEnvironment.UserDataDirectory, "btd6-mcp");
+            Directory.CreateDirectory(connectionDir);
+            _core = CoreWiring.Build(_world, _frames, connectionDir, Log);
+            Log("started; connection directory " + connectionDir);
+        }
+        catch (Exception e)
+        {
+            MelonLogger.Error("[btd6-mcp] failed to start: " + e);
+        }
+    }
+
+    public override void OnUpdate()
+    {
+        _frames?.OnUpdate();
+        try
+        {
+            _core?.Tick(TickBudget);
+        }
+        catch (Exception e)
+        {
+            MelonLogger.Error("[btd6-mcp] tick: " + e);
+        }
+    }
+
+    public override void OnApplicationQuit() => Stop();
+
+    private void Stop()
+    {
+        try
+        {
+            _core?.Stop();
+        }
+        catch (Exception e)
+        {
+            MelonLogger.Error("[btd6-mcp] stop: " + e);
+        }
+        _core = null;
+    }
+
+    // ---------------------------------------------------------------- Mod Helper hooks → Journal
+
+    private void Report(Action<IJournalSink> append)
+    {
+        if (_core == null) return;
+        try
+        {
+            append(_core);
+        }
+        catch (Exception e)
+        {
+            MelonLogger.Error("[btd6-mcp] journal: " + e);
+        }
+    }
+
+    private static int CurrentRound()
+    {
+        var bridge = GameAccess.Bridge;
+        return bridge == null ? 0 : bridge.GetCurrentRound() + 1;
+    }
+
+    public override void OnMatchStart()
+    {
+        _roundRunning = null;
+        _world?.OnMatchStarted();
+        Report(j => j.MatchStarted());
+    }
+
+    public override void OnRestart()
+    {
+        _roundRunning = null;
+        _world?.OnMatchStarted();
+        Report(j => j.MatchRestarted());
+    }
+
+    public override void OnMatchEnd()
+    {
+        _roundRunning = null;
+        _world?.OnMatchEnded();
+        Report(j => j.MatchQuit());
+    }
+
+    public override void OnRoundStart()
+    {
+        var round = CurrentRound();
+        _roundRunning = round;
+        Report(j => j.RoundStarted(round));
+    }
+
+    public override void OnRoundEnd()
+    {
+        var round = _roundRunning ?? CurrentRound();
+        _roundRunning = null;
+        Report(j => j.RoundEnded(round));
+    }
+
+    public override void OnVictory() => Report(j => j.Victory());
+
+    public override void OnDefeat() => Report(j => j.Defeat());
+
+    public override void PostBloonLeaked(Bloon bloon)
+    {
+        var layers = 1;
+        try
+        {
+            layers = Math.Max(1, bloon.bloonModel.layerNumber);
+        }
+        catch (Exception)
+        {
+            // Keep 1.
+        }
+        Report(j => j.Leaked(layers));
+    }
+
+    public override void OnTowerPlaced(Tower tower)
+    {
+        var id = tower.Id.Id;
+        var type = tower.towerModel?.baseId ?? "";
+        Report(j => j.TowerPlaced(id, type));
+    }
+
+    public override void OnTowerUpgraded(Tower tower, string upgradeName, TowerModel newBaseTowerModel)
+    {
+        var id = tower.Id.Id;
+        var model = newBaseTowerModel ?? tower.towerModel;
+        if (model != null && model.IsHero())
+        {
+            var level = model.tier;
+            Report(j => j.HeroLevelled(id, level));
+            return;
+        }
+        var tiers = model == null ? "" : ProfileTiers(model);
+        Report(j => j.TowerUpgraded(id, tiers));
+    }
+
+    public override void OnTowerSold(Tower tower, float amount)
+    {
+        var id = tower.Id.Id;
+        var refund = Math.Floor(amount);
+        Report(j => j.TowerSold(id, refund));
+    }
+
+    public override void OnAbilityCast(Ability ability)
+    {
+        var towerId = ability.tower?.Id.Id ?? 0;
+        var name = ability.abilityModel?.name ?? "";
+        Report(j => j.AbilityCast(towerId, name));
+    }
+
+    private static string ProfileTiers(TowerModel model)
+    {
+        var t = model.tiers;
+        int T(int i) => t != null && t.Length > i ? t[i] : 0;
+        return $"{T(0)}-{T(1)}-{T(2)}";
+    }
 }
