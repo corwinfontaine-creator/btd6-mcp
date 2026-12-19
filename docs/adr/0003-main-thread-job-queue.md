@@ -1,0 +1,3 @@
+# The HTTP thread never touches game objects; all game work is a job drained on the Unity main thread
+
+The listener thread only parses requests, checks the token and enqueues a job; `OnUpdate` drains jobs within a per-frame budget and turns results into plain .NET objects before handing them back. IL2CPP objects are unsafe off the main thread, and MelonLoader issue #1159 shows BTD6 crashing under heavy per-frame IL2CPP work, so jobs look objects up again by id every time instead of caching references between frames. Multi-frame work (waiting for a placement callback, a menu transition, the end of a round, an end-of-frame screenshot) runs as a coroutine started from inside a job, never from the HTTP thread.

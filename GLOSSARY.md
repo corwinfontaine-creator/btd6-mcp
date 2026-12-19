@@ -1,0 +1,134 @@
+# btd6-mcp
+
+Lets an AI agent see and play Bloons TD 6 the way a player does: read what is on the board and in the player's account, and take the actions a player could take, nothing more.
+
+## The match
+
+**Match**:
+One playthrough of a **Map** at a **Difficulty** and **Mode**, from the first **Round** until it is won, lost or abandoned. A restart begins a new **Match**.
+_Avoid_: Game (ambiguous with the application), session, run
+
+**Map**:
+The board a **Match** is played on: its **Track**, its terrain and its **Placement Areas**.
+_Avoid_: Level, stage
+
+**Difficulty**:
+Easy, Medium, Hard or Impoppable: the tier that sets prices and the number of **Rounds**.
+
+**Mode**:
+The rule set chosen within a **Difficulty** (for example Standard, CHIMPS, Deflation, Sandbox), together with the event a **Match** belongs to, if any (a race, a boss event, an Odyssey, a co-op lobby).
+_Avoid_: Game type, challenge (a Challenge is one kind of **Mode**)
+
+**Round**:
+One wave of bloons, numbered from 1 as the player sees it. A **Match** is won by surviving its last **Round**; past that is **Freeplay**.
+_Avoid_: Wave, level
+
+**Freeplay**:
+The **Rounds** after a won **Match**, played on for no further reward.
+
+**Cash**:
+Money earned and spent inside one **Match**. Gone when the **Match** ends.
+_Avoid_: Money, gold, coins (confusable with **Monkey Money**)
+
+**Lives**:
+How many bloon layers may leak before the **Match** is lost.
+_Avoid_: Health, HP
+
+**Track**:
+The path or paths bloons follow across a **Map**.
+_Avoid_: Lane, road, route
+
+**Placement Area**:
+A region of a **Map** with one terrain kind (land, water, track, blocked) that decides which **Towers** may stand there.
+
+**World Position**:
+A point on a **Map** in the game's own board coordinates, origin at the centre, independent of window size. Every position this project talks about is a **World Position**.
+_Avoid_: Screen position, pixel, coordinates (unqualified)
+
+## Towers
+
+**Tower**:
+A monkey or hero standing on the **Map** in the current **Match**, identified by a **Tower Id**.
+_Avoid_: Unit, monkey (when the placed thing is meant)
+
+**Tower Type**:
+A kind of **Tower** that can be placed, such as Dart Monkey or a specific **Hero**, with its base cost and **Upgrade Paths**.
+_Avoid_: Tower model, tower class
+
+**Tower Id**:
+The number that names one **Tower** for the life of its **Match**. Never reused within a **Match**; meaningless in any other.
+
+**Upgrade Path**:
+One of a **Tower Type**'s three upgrade lines (top, middle, bottom), each with five **Tiers**.
+_Avoid_: Branch, lane, crosspath (a crosspath is a combination of paths)
+
+**Tier**:
+How far a **Tower** has been upgraded along one **Upgrade Path**, from 0 to 5. A **Tower**'s tiers are written top-middle-bottom, as in 2-0-4.
+_Avoid_: Level (reserved for **Heroes**)
+
+**Paragon**:
+The single sixth-tier form a **Tower Type** can reach by merging the player's **Towers** of that type, with a **Paragon Degree** from 1 to 100.
+
+**Paragon Degree**:
+The strength rating of a **Paragon**, set by what was sacrificed to make it.
+
+**Hero**:
+A special **Tower Type**, at most one per **Match**, that gains **Hero Levels** on its own instead of being upgraded through **Upgrade Paths**.
+
+**Hero Level**:
+A **Hero**'s progress from 1 to 20 within one **Match**.
+_Avoid_: Tier, rank
+
+**Targeting**:
+The rule a **Tower** uses to pick which bloon to attack (First, Last, Close, Strong, or a type-specific rule).
+_Avoid_: Target priority, AI mode
+
+**Ability**:
+An activated effect a **Tower** gains from an upgrade or **Hero Level**, usable again after a cooldown.
+_Avoid_: Skill, active
+
+**Hero Panel**:
+A **Hero**'s own in-match controls beyond **Abilities**, such as Geraldo's shop, Corvus's spellbook or Rosalia's modes.
+
+## Account
+
+**Profile**:
+The player's persistent account data across **Matches**: currencies, unlocks, owned items and history. This project reads it and never writes to it directly.
+_Avoid_: Account, save, player data
+
+**Monkey Money**:
+The **Profile** currency earned from **Matches** and spent in menus.
+_Avoid_: MM in prose, money, cash
+
+**Monkey Knowledge**:
+Permanent **Profile** bonuses bought with Knowledge Points.
+_Avoid_: MK in prose, skill tree, perks
+
+**Unlock**:
+A **Tower Type**, **Upgrade**, **Hero** or **Map** the **Profile** has made available. Anything not yet unlocked is still described, marked as locked.
+
+**Power**:
+A consumable item owned in the **Profile** and used once in a **Match** for an immediate effect.
+_Avoid_: Consumable, item, boost
+
+**Insta Monkey**:
+A pre-upgraded **Tower** owned in the **Profile**, placed once in a **Match** at no **Cash** cost and then gone from the **Profile**.
+_Avoid_: Insta, instant tower
+
+**Purchase**:
+Spending earned **Monkey Money**, Knowledge Points or tower experience through the game's own buy flow, at the price the game shows. Never real money.
+_Avoid_: Buy (as a noun), transaction, spend
+
+## Safety
+
+**Flaggable Mode**:
+A **Mode** in which Ninja Kiwi marks an account that uses a modded client (races, public co-op, Odyssey). Reading is allowed there; acting is not.
+_Avoid_: Online mode, competitive mode, leaderboard mode
+
+**Action**:
+Anything that changes the **Match** or the **Profile** (placing, upgrading, selling, starting a **Round**, a **Purchase**, a menu choice). The opposite of a read.
+_Avoid_: Command, move, input
+
+**Player Path**:
+The route an **Action** takes through the game when a person does it, with the game's own costs and checks applied. Every **Action** takes the **Player Path**.
+_Avoid_: Legit path, normal API

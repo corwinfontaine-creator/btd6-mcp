@@ -1,0 +1,3 @@
+# Actions are refused only in flaggable modes: races, public co-op and Odyssey
+
+Reads work everywhere. Actions are refused, with a reason, only where Mod Helper's `CanGetFlagged()` says a modded client gets the account flagged. The research recommended also refusing bosses, contested territory and every leaderboard event, but the user decided that those modes' leaderboard concern is about scores manipulated by mods, which this project never does (ADR 0004). So the block covers only the modes where merely running the mod gets the account flagged. The README still warns that Ninja Kiwi's terms forbid "autoplay, bot" without written consent, and that the user plays at their own risk.
