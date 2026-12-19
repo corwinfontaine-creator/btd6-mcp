@@ -10,7 +10,7 @@
     { "call": "hello", "httpOnly": true, "path": "/v2/hello", "body": {},
       "expect": { "status": 426, "body": { "code": "protocol_mismatch" } } },
     { "call": "hello", "protocolHeader": "2.0", "body": {},
-      "expect": { "status": 426, "body": { "code": "protocol_mismatch", "details": { "supported": "1.1", "got": "2.0" } } } },
+      "expect": { "status": 426, "body": { "code": "protocol_mismatch", "details": { "supported": "1.2", "got": "2.0" } } } },
     { "call": "run", "body": { "plan": "add_cash", "args": { "amount": 99999 } },
       "expect": { "status": 404, "body": { "code": "unknown_plan", "details": { "plan": "add_cash" } } } },
     { "call": "teleport", "body": {},

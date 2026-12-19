@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Btd6Mcp.Core.Contract;
+using Btd6Mcp.Core.Helpers;
 
 namespace Btd6Mcp.Core.Plans;
 
@@ -87,8 +88,20 @@ public static class Errors
     {
         var buttons = new JsonArray();
         foreach (var b in popup.Buttons) buttons.Add(b);
+        var details = new JsonObject { ["title"] = popup.Title, ["body"] = popup.Body, ["buttons"] = buttons };
+        if (UiPaths.IsAccountDecision(popup)) details["accountDecision"] = true;
         return new PlanFailedException(ErrorCodes.UnexpectedPopup,
             $"A popup is open that this did not open: \"{popup.Title}\". It is never dismissed automatically.",
-            new JsonObject { ["title"] = popup.Title, ["body"] = popup.Body, ["buttons"] = buttons });
+            details);
+    }
+
+    /// <summary>press_popup on an account-decision popup without <c>userDecision: true</c>.</summary>
+    public static PlanFailedException AccountDecisionRequired(PopupView popup)
+    {
+        var buttons = new JsonArray();
+        foreach (var b in popup.Buttons) buttons.Add(b);
+        return new PlanFailedException(ErrorCodes.ConfirmationRequired,
+            $"\"{popup.Title}\" is a decision about the player's account. Ask the user which button to press ({string.Join(", ", popup.Buttons)}), then call again with that button and userDecision: true. Nothing was pressed.",
+            new JsonObject { ["title"] = popup.Title, ["buttons"] = buttons, ["reason"] = "account_decision" });
     }
 }

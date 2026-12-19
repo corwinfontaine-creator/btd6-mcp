@@ -902,6 +902,10 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
           "minLength": 1,
           "type": "string",
         },
+        "userDecision": {
+          "description": "Set true only after the user chose this button themselves; required for popups about the player's account such as Ninja Kiwi's Modded Client",
+          "type": "boolean",
+        },
       },
       "required": [
         "button",

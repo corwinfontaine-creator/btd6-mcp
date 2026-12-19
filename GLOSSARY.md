@@ -133,6 +133,10 @@ _Avoid_: Buy (as a noun), transaction, spend
 A **Mode** in which Ninja Kiwi marks an account that uses a modded client (races, public co-op, Odyssey). Reading is allowed there; acting is not.
 _Avoid_: Online mode, competitive mode, leaderboard mode
 
+**Account Decision**:
+A popup that decides something about the player's Ninja Kiwi account rather than the **Match** or the **Profile**, such as the "Modded Client" popup (Continue / Logout / Close Game). Only the user makes it: btd6-mcp presses one only when told the user chose that button (`dismiss_popup` with `userDecision: true`), and no other **Action** ever presses one.
+_Avoid_: Account popup, login prompt
+
 **Action**:
 Anything that changes the **Match** or the **Profile** (placing, upgrading, selling, starting a **Round**, a **Purchase**, a menu choice). The opposite of a read.
 _Avoid_: Command, move, input

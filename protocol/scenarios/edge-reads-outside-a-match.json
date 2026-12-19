@@ -1,0 +1,20 @@
+{
+  "name": "edge-reads-outside-a-match",
+  "description": "On the title screen the in-Match reads (map, match, board, hero, tower, check_placement) answer wrong_screen expecting in_match and suggesting start_match; menu reads such as profile still work.",
+  "tags": ["live-read"],
+  "world": { "screen": "title" },
+  "steps": [
+    { "call": "observe", "body": { "lenses": ["map"] },
+      "expect": { "status": 200, "body": { "ok": false, "screen": { "id": "title" }, "data": null,
+        "error": { "code": "wrong_screen", "details": { "expected": ["in_match"], "actual": "title", "suggest": "start_match" } } } } },
+    { "call": "observe", "body": { "lenses": ["match", "board", "hero"] },
+      "expect": { "status": 200, "body": { "ok": false, "board": null, "error": { "code": "wrong_screen", "details": { "actual": "title" } } } } },
+    { "call": "observe", "body": { "lenses": ["tower", "hero"], "args": { "tower": 7 } },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "wrong_screen" } } } },
+    { "call": "run", "body": { "plan": "check_placement", "args": { "towerType": "DartMonkey", "at": { "x": 0, "y": 0 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "wrong_screen", "details": { "expected": ["in_match"], "actual": "title", "suggest": "start_match" } } } },
+      "actuated": [] },
+    { "call": "observe", "body": { "lenses": ["profile"] },
+      "expect": { "status": 200, "body": { "ok": true, "screen": { "id": "title" } } } }
+  ]
+}

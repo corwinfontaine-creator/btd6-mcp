@@ -1,0 +1,16 @@
+{
+  "name": "edge-account-decision-by-user",
+  "description": "After the user chose a button of Ninja Kiwi's Modded Client popup, press_popup with userDecision: true presses exactly that button and the popup closes. Not tagged live: only the user answers this popup in the real game.",
+  "world": {
+    "screen": "title",
+    "popup": { "title": "Modded Client", "body": "You are using a modified game client.", "buttons": ["Continue", "Logout", "Close Game"] }
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "press_popup", "args": { "button": "Continue" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "confirmation_required", "details": { "reason": "account_decision" } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "press_popup", "args": { "button": "Continue", "userDecision": true }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "screen": { "id": "title", "popup": null }, "result": { "pressed": "Continue", "title": "Modded Client" } } },
+      "actuated": ["PressButton"] }
+  ]
+}

@@ -65,7 +65,7 @@ const KEY_PARAMS: Record<string, string[]> = {
   choose_hero: ['hero', 'skin'],
   continue_after_defeat: ['confirm', 'quoteId'],
   purchase: ['item', 'confirm', 'quoteId'],
-  dismiss_popup: ['button'],
+  dismiss_popup: ['button', 'userDecision'],
   ui_inspect: ['path'],
 };
 
@@ -138,6 +138,20 @@ describe('tool list', () => {
     expect(required('upgrade_tower').sort()).toEqual(['to', 'tower']);
     expect(required('place_tower').sort()).toEqual(['at', 'towerType']);
     expect(required('start_match').sort()).toEqual(['difficulty', 'map']);
+  });
+
+  it('lets dismiss_popup press an account-decision popup only with the user\'s own choice', async () => {
+    h = await connect();
+    const { tools } = await h.client.listTools();
+    const tool = tools.find((t) => t.name === 'dismiss_popup');
+    const userDecision = (tool?.inputSchema as JsonSchema).properties?.userDecision;
+    expect(userDecision?.type).toBe('boolean');
+    expect(userDecision?.description).toBe(
+      "Set true only after the user chose this button themselves; required for popups about the player's account such as Ninja Kiwi's Modded Client",
+    );
+    expect((tool?.inputSchema as JsonSchema).required).toEqual(['button']);
+    expect(tool?.description).toContain('userDecision: true');
+    expect(tool?.description).toContain('only after the user chose');
   });
 
   it('marks no tool as needing user interaction by default', async () => {

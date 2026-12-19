@@ -38,6 +38,7 @@ function wrongScreen(details: Record<string, unknown>, screen: ScreenView | unde
   const actual = typeof details.actual === 'string' ? details.actual : (screen?.id ?? 'unknown');
   const expected = list(details.expected).map(String);
   const where = `You are ${place(actual)}.`;
+  if (details.suggest === 'start_match') return `${where} Call start_match or continue_save first.`;
   if (typeof details.suggest === 'string') return `${where} Call ${toolFor(details.suggest)} first.`;
   if (expected.includes('in_match')) return `${where} Call start_match or continue_save first.`;
   if (expected.includes('victory')) return `${where} That needs the victory Screen: win the Match first.`;
@@ -74,6 +75,11 @@ function rejected(details: Record<string, unknown>, tool: string): string {
   }
 }
 
+/** An account-decision popup: the user picks the button, then dismiss_popup says so. */
+function askUser(buttons: string[]): string {
+  return `ask the user which button to press (${buttons.join(', ')}), then call dismiss_popup with that button and userDecision: true.`;
+}
+
 export function hint(error: HintError, screen: ScreenView | undefined, tool: string): string {
   const d = error.details ?? {};
   switch (error.code) {
@@ -83,7 +89,8 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
       return 'The game is loading or changing Screen; call the tool again in a moment.';
     case 'unexpected_popup': {
       const buttons = list(d.buttons ?? screen?.popup?.buttons).map(String);
-      return `Read it, then call dismiss_popup with one of: ${buttons.join(', ')}. Leave account decisions to the user.`;
+      if (d.accountDecision === true) return `It is a decision about the player's account: ${askUser(buttons)}`;
+      return `Read it, then call dismiss_popup with one of: ${buttons.join(', ')}.`;
     }
     case 'busy':
       return 'Another Action is still running; wait for it (wait_for) and retry.';
@@ -98,6 +105,11 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
     case 'rejected_by_game':
       return rejected(d, tool);
     case 'confirmation_required': {
+      if (d.reason === 'account_decision') {
+        const buttons = list(d.buttons ?? screen?.popup?.buttons).map(String);
+        const ask = askUser(buttons);
+        return ask.charAt(0).toUpperCase() + ask.slice(1);
+      }
       const quote = d.quote as { quoteId?: string; expiresInSec?: number } | undefined;
       return `Call ${tool} again with confirm: true, quoteId: ${quote?.quoteId ?? '?'} within ${num(quote?.expiresInSec ?? 120)} s.`;
     }

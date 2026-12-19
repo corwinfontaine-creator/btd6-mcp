@@ -132,7 +132,7 @@ internal static class PurchasePlans
         foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not null, withPopup, 60, "the game's confirmation"))
             yield return s;
         var popup = withPopup.Value!.Screen.Popup!;
-        if (UiPaths.AccountDecisionPopups.Contains(popup.Title)) throw Errors.UnexpectedPopup(popup);
+        if (UiPaths.IsAccountDecision(popup)) throw Errors.UnexpectedPopup(popup);
         var text = NameResolver.Fold(popup.Title + " " + popup.Body);
         if (!text.Contains(NameResolver.Fold(display)) && !text.Contains(NameResolver.Fold(id)))
             throw Errors.Rejected(RejectionReasons.UiChanged,

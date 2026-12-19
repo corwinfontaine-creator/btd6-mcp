@@ -6,7 +6,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeBridge } from './support/FakeBridge.js';
-import { dart7, inMatch } from './support/envelopes.js';
+import { CATALOG } from '../src/tools/catalog.js';
+import { dart7, error, inMatch, onScreen } from './support/envelopes.js';
 import { connect, textOf, type Harness } from './support/harness.js';
 
 let h: Harness;
@@ -173,4 +174,47 @@ describe('Narrator diff table', () => {
     const sold = await h.client.callTool({ name: 'sell_tower', arguments: { tower: 7 } });
     expect(textOf(sold)).toBe('Sold Dart Monkey #7 for 178. Cash 828.');
   });
+});
+
+describe('Narrator outside a Match', () => {
+  // Minimal valid arguments for every tool that reaches the mod.
+  const ARGS: Record<string, Record<string, unknown>> = {
+    get_tower: { tower: 7 },
+    check_placement: { towerType: 'DartMonkey', at: { x: 0, y: 0 } },
+    place_tower: { towerType: 'DartMonkey', at: { x: 0, y: 0 } },
+    upgrade_tower: { tower: 7, to: '0-0-2' },
+    sell_tower: { tower: 7 },
+    set_targeting: { tower: 7 },
+    use_ability: { tower: 7 },
+    use_hero_panel: { control: 'shop' },
+    use_power: { power: 'CashDrop' },
+    place_insta_monkey: { towerType: 'DartMonkey', tiers: '2-0-0', at: { x: 0, y: 0 } },
+    wait_for: { until: 'round_end' },
+    start_match: { map: 'Monkey Meadow', difficulty: 'Easy' },
+    continue_save: { map: 'Monkey Meadow' },
+    choose_hero: { hero: 'Quincy' },
+    continue_after_defeat: { confirm: false },
+    purchase: { item: { kind: 'power', id: 'Cash Drop' }, confirm: false },
+    dismiss_popup: { button: 'OK' },
+  };
+  const tools = CATALOG.filter((t) => t.route.kind !== 'node' || t.route.handler === 'status');
+  const endpointOf = (t: (typeof CATALOG)[number]) => (t.route.kind === 'run' ? 'run' : 'observe');
+  const menuEnvelopes: Array<[string, Record<string, unknown>]> = [
+    ['an ok envelope with no data or result', onScreen('title')],
+    ['a wrong_screen error', onScreen('title', { error: error('wrong_screen', 'This needs the in_match Screen; the game is on title.', { expected: ['in_match'], actual: 'title', suggest: 'start_match' }) })],
+  ];
+
+  for (const [kind, reply] of menuEnvelopes) {
+    it(`never prints "undefined" for ${kind} on the title screen, in any tool`, async () => {
+      for (const tool of tools) {
+        fake = new FakeBridge();
+        h = await connect({ bridge: fake, settings: { debug: true } });
+        fake.expect({ endpoint: endpointOf(tool), reply });
+        const result = await h.client.callTool({ name: tool.name, arguments: ARGS[tool.name] ?? {} });
+        expect.soft(textOf(result), tool.name).not.toMatch(/undefined|NaN/);
+        await h.close();
+        fake.assertDone();
+      }
+    });
+  }
 });

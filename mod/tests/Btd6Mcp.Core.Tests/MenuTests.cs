@@ -251,14 +251,65 @@ public class MenuTests
     }
 
     [Fact]
-    public void The_modded_client_popup_is_never_pressed_even_when_asked()
+    public void The_modded_client_popup_says_it_is_an_account_decision()
+    {
+        var rig = new CoreRig(ModdedClient);
+
+        var r = rig.Run("start_match", """{"map":"Monkey Meadow","difficulty":"Easy"}""");
+
+        Assert.True((bool)r.Body["error"]!["details"]!["accountDecision"]!);
+    }
+
+    [Fact]
+    public void Press_popup_on_the_modded_client_popup_without_the_users_decision_asks_for_it_and_presses_nothing()
     {
         var rig = new CoreRig(ModdedClient);
 
         var r = rig.Run("press_popup", """{"button":"Continue"}""");
 
-        Assert.Equal("unexpected_popup", r.ErrorCode);
+        Assert.Equal("confirmation_required", r.ErrorCode);
+        var details = r.Body["error"]!["details"]!;
+        Assert.Equal("account_decision", (string?)details["reason"]);
+        Assert.Equal("Modded Client", (string?)details["title"]);
+        Assert.Equal("""["Continue","Logout","Close Game"]""", details["buttons"]!.ToJsonString());
+        Assert.Contains("userDecision", r.Body["error"]!["message"]!.GetValue<string>());
         Assert.Empty(rig.World.Pressed);
+        Assert.Empty(rig.World.Actuated);
+        Assert.Equal("Modded Client", (string?)r.Body["screen"]!["popup"]!["title"]);
+    }
+
+    [Fact]
+    public void Press_popup_on_the_modded_client_popup_with_the_users_decision_presses_exactly_that_button()
+    {
+        var rig = new CoreRig(ModdedClient);
+
+        var r = rig.Run("press_popup", """{"button":"continue","userDecision":true}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(new[] { "popup:Continue" }, rig.World.Pressed);
+        Assert.Equal("Continue", (string?)r.Result!["pressed"]);
+        Assert.Null(r.Body["screen"]!["popup"]);
+    }
+
+    [Fact]
+    public void Press_popup_with_user_decision_false_is_still_refused_on_an_account_decision()
+    {
+        var rig = new CoreRig(ModdedClient);
+
+        var r = rig.Run("press_popup", """{"button":"Continue","userDecision":false}""");
+
+        Assert.Equal("confirmation_required", r.ErrorCode);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void No_other_plan_presses_the_modded_client_popup_even_with_user_decision()
+    {
+        var rig = new CoreRig(ModdedClient);
+
+        var r = rig.Run("start_match", """{"map":"Monkey Meadow","difficulty":"Easy","userDecision":true}""");
+
+        Assert.Equal("unexpected_popup", r.ErrorCode);
         Assert.Empty(rig.World.Actuated);
     }
 
@@ -273,6 +324,7 @@ public class MenuTests
 
         Assert.True(r.Ok, r.Raw);
         Assert.Equal("Collect", (string?)r.Result!["pressed"]);
+        Assert.Equal(new[] { "popup:Collect" }, rig.World.Pressed); // no userDecision needed for an ordinary popup
         Assert.Null(r.Body["screen"]!["popup"]);
     }
 

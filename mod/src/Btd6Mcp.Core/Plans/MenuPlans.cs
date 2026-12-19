@@ -232,15 +232,22 @@ internal static class MenuPlans
         r =>
         {
             var button = r.String("button", required: true);
-            return ctx => PressPopupRun(ctx, button!);
+            var userDecision = r.Bool("userDecision") ?? false;
+            return ctx => PressPopupRun(ctx, button!, userDecision);
         }, allowsPopup: true);
 
-    private static IEnumerable<Step> PressPopupRun(PlanContext ctx, string input)
+    /// <summary>
+    /// Presses one button of the open popup. A popup that decides something about the player's
+    /// account (<see cref="UiPaths.AccountDecisionPopups"/>) is pressed only with
+    /// <c>userDecision: true</c>, the caller's word that the user chose that button; without it the
+    /// answer is confirmation_required and nothing is pressed. No other Plan presses one.
+    /// </summary>
+    private static IEnumerable<Step> PressPopupRun(PlanContext ctx, string input, bool userDecision)
     {
         var popup = ctx.Observe(Lenses.Screen).Screen.Popup
                     ?? throw Errors.Rejected(RejectionReasons.Other, "No popup is open.");
-        if (UiPaths.AccountDecisionPopups.Contains(popup.Title))
-            throw Errors.UnexpectedPopup(popup); // a decision about the player's account: never pressed, left to the user
+        if (UiPaths.IsAccountDecision(popup) && !userDecision)
+            throw Errors.AccountDecisionRequired(popup);
         var label = PlanContext.ResolveIn("popup_button", input, popup.Buttons.Select(b => new NameEntry(b, b)).ToList());
         foreach (var s in Press(ctx, UiPaths.PopupButton(label))) yield return s;
         var obs = new Ref<Observation>();

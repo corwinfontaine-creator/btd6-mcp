@@ -22,6 +22,12 @@ public static class Lenses
     {
         Screen, Match, Board, Tower, TowerTypes, Placement, Map, Hero, Inventory, Profile, Names, Ui,
     };
+
+    /// <summary>
+    /// Lenses that describe a Match and mean nothing elsewhere: <c>observe</c> answers wrong_screen
+    /// for them unless the Screen is in_match, victory or defeat.
+    /// </summary>
+    public static readonly IReadOnlyList<string> InMatchOnly = new[] { Match, Board, Tower, Placement, Map, Hero };
 }
 
 /// <summary>Which lenses to read in one frame, with the arguments the parametrised ones need.</summary>

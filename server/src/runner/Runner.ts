@@ -172,9 +172,11 @@ async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: Serve
       if (!deps.openData) return toResult(failure('internal', 'No event source is configured.', spec.name));
       const kinds = Array.isArray(input.kinds) ? (input.kinds as never[]) : undefined;
       const report = await deps.openData.current(kinds);
-      const lines = report.events.map((e) => `${e.kind}: ${e.name}${e.start ? ` from ${e.start}` : ''}${e.end ? ` until ${e.end}` : ''}`);
+      const line = (e: { kind: string; name: string; start?: string; end?: string }) =>
+        `${e.kind}: ${e.name}${e.start ? ` from ${e.start}` : ''}${e.end ? ` until ${e.end}` : ''}`;
       const text = [
-        lines.length > 0 ? `Current events: ${lines.join('; ')}.` : 'No current events.',
+        report.now.length > 0 ? `Running now: ${report.now.map(line).join('; ')}.` : 'Nothing running now.',
+        report.upcoming.length > 0 ? `Coming up: ${report.upcoming.map(line).join('; ')}.` : '',
         report.stale ? `Some data may be stale: ${report.failed.join(', ')} could not be fetched.` : '',
       ].filter(Boolean);
       return toResult({ text: text.join(' '), structured: { ok: true, ...report }, isError: false });

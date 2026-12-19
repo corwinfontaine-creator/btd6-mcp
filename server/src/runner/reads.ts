@@ -75,13 +75,14 @@ export function mapData(data: Rec, args: Rec): Rec {
 }
 
 function mapText(data: Rec, args: Rec): string[] {
+  if (!data.map || typeof data.map !== 'object') return ['No Map data: get_map works in a Match.'];
   const map = mapData(data, args);
   const areas = arr(map.areas);
   const counts = new Map<string, number>();
   for (const a of areas) counts.set(String(a.kind), (counts.get(String(a.kind)) ?? 0) + 1);
   const summary = [...counts].map(([k, c]) => `${c} ${k}`).join(', ');
   return [
-    `Map ${map.name ?? map.id}: ${areas.length} Placement Areas (${summary || 'none'}), ${arr(map.tracks).length} Track(s). World Positions:`,
+    `Map ${String(map.name ?? map.id ?? '?')}: ${areas.length} Placement Areas (${summary || 'none'}), ${arr(map.tracks).length} Track(s). World Positions:`,
     JSON.stringify({ areas: map.areas, tracks: map.tracks }),
   ];
 }

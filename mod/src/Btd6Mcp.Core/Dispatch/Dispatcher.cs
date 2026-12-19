@@ -161,6 +161,15 @@ public sealed class Dispatcher
             foreach (var l in lenses)
                 if (!caps.IsOk("lens." + l))
                     return Snapshot(null, null, Unsupported("lens." + l, caps));
+            if (lenses.Any(Lenses.InMatchOnly.Contains))
+            {
+                var screen = _raw.Observe(new LensSet(new[] { Lenses.Screen })).Screen.Id;
+                if (!ScreenRoutes.MatchScreens.Contains(screen))
+                {
+                    var expected = new[] { ScreenIds.InMatch };
+                    return Snapshot(null, null, Errors.WrongScreen(expected, screen, ScreenRoutes.SuggestFor(expected, screen)).Error);
+                }
+            }
             var obs = _raw.Observe(set);
             var data = new JsonObject();
             foreach (var l in lenses)

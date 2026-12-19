@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Btd6Mcp.Core.Contract;
 
 namespace Btd6Mcp.Core.Helpers;
@@ -61,16 +62,23 @@ public static class UiPaths
     /// <summary>The defeat Screen's Monkey Money continue; its text is the price shown.</summary>
     public const string DefeatContinueButton = "DefeatScreen/ContinueButton";
 
-    public static string PopupButton(string label) => $"Popup/Buttons/{label}";
+    /// <summary>
+    /// A button of the top popup, by its label. A reserved path, not a GameObject path: GameWorld
+    /// answers <c>popup:&lt;label&gt;</c> by pressing the top popup's button with that label.
+    /// </summary>
+    public static string PopupButton(string label) => $"popup:{label}";
 
     /// <summary>Labels of a Purchase confirmation popup's "yes" button, in order of preference.</summary>
     public static readonly IReadOnlyList<string> ConfirmLabels = new[] { "Yes", "OK", "Buy", "Confirm" };
 
     /// <summary>
-    /// Popups that are decisions about the player's account. Never pressed by any Plan, even on
-    /// request: they surface as unexpected_popup and are left to the user (research 07).
+    /// Popups that are decisions about the player's account. No Plan presses one on its own:
+    /// they surface as unexpected_popup (with <c>accountDecision: true</c>), and press_popup presses
+    /// one only with <c>userDecision: true</c>, after the user chose the button (research 07).
     /// </summary>
     public static readonly IReadOnlyList<string> AccountDecisionPopups = new[] { "Modded Client" };
+
+    public static bool IsAccountDecision(PopupView popup) => AccountDecisionPopups.Contains(popup.Title);
 
     /// <summary>The digits of a price label ("1,500" or "Buy 3") as a number; null if none.</summary>
     public static double? ParsePrice(string? text)

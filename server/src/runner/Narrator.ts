@@ -44,6 +44,12 @@ function towerName(t: Pick<TowerView, 'type' | 'id'>): string {
   return `${spaced(t.type)} #${t.id}`;
 }
 
+/** A Tower the board does not show (yet): its Type, and its Id when the result gave one. */
+function unseenTower(type: string | undefined, id: number | undefined): string {
+  const name = spaced(type ?? 'Tower');
+  return id === undefined ? name : `${name} #${id}`;
+}
+
 function nextPrices(t: TowerView): string {
   const parts = t.next.flatMap((price, i) => (price === null || price === undefined ? [] : [`${PATH_NAMES[i] ?? i} ${num(price)}`]));
   return parts.length > 0 ? `Next: ${parts.join(', ')}.` : 'No further upgrades.';
@@ -181,6 +187,10 @@ function errorText(call: Call, error: ErrorBody, env: Envelope, prev: BoardView 
       return [`Refused: this is ${article(mode)}, a Flaggable Mode. Ninja Kiwi flags accounts that use a modded client here, so btd6-mcp only reads.`];
     }
     case 'confirmation_required':
+      if (d.reason === 'account_decision') {
+        const title = s(d.title) ?? env.screen.popup?.title ?? 'This popup';
+        return [`'${title}' is a decision about the player's account. Nothing was pressed.`];
+      }
       return [quoteLine(call, asResult(d.quote)), 'Nothing bought.'];
     case 'price_changed':
       return ['The price changed.', quoteLine(call, asResult(d.quote)), 'Nothing bought.'];
@@ -223,12 +233,12 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
     case 'place_tower': {
       const t = byId(n(result.towerId));
       const at = t?.at ?? (args.at as { x: number; y: number });
-      const name = t ? towerName(t) : `${spaced(s(args.towerType) ?? 'Tower')} #${n(result.towerId)}`;
+      const name = t ? towerName(t) : unseenTower(s(args.towerType), n(result.towerId));
       return [`Placed ${name} at ${pos(at)} for ${num(n(result.cost) ?? 0)}.`];
     }
     case 'place_insta_monkey': {
       const t = byId(n(result.towerId));
-      const name = t ? towerName(t) : `${spaced(s(args.towerType) ?? 'Tower')} #${n(result.towerId)}`;
+      const name = t ? towerName(t) : unseenTower(s(args.towerType), n(result.towerId));
       return [`Placed Insta Monkey ${name} ${s(args.tiers) ?? ''} at ${pos(t?.at ?? (args.at as { x: number; y: number }))}.`.replace('  ', ' ')];
     }
     case 'upgrade_tower': {
@@ -347,7 +357,8 @@ export class Narrator {
 
     if (!env.ok && env.error) parts.push(hint(env.error, env.screen, call.tool));
 
-    const isError = !env.ok && !SOFT_ERRORS.has(env.error?.code ?? '');
+    // A quote is a normal answer; an account decision left to the user is a refusal.
+    const isError = !env.ok && (!SOFT_ERRORS.has(env.error?.code ?? '') || asResult(env.error?.details).reason === 'account_decision');
     const structured: Record<string, unknown> = { ok: env.ok, screen: env.screen.id };
     if (env.result !== undefined && env.result !== null) structured.result = env.result;
     if (env.error) structured.error = env.error;

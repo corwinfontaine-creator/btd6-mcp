@@ -25,7 +25,7 @@ public class DispatcherBasicsTests
         var reply = rig.Send("hello", "{}");
 
         Assert.Equal(200, reply.Status);
-        Assert.Equal("1.1", (string?)reply.Body["protocol"]);
+        Assert.Equal("1.2", (string?)reply.Body["protocol"]);
         Assert.Equal("s-test", (string?)reply.Body["session"]);
         var plans = reply.Body["plans"]!.AsArray();
         Assert.Contains(plans, p => (string?)p!["name"] == "place_tower" && (string?)p["kind"] == "action");
@@ -90,6 +90,68 @@ public class DispatcherBasicsTests
         Assert.Equal("main_menu", (string?)reply.Body["screen"]!["id"]);
         Assert.Null(reply.Body["board"]);
         Assert.Equal("main_menu", (string?)reply.Body["data"]!["screen"]!["id"]);
+    }
+
+    [Theory]
+    [InlineData("map", "title")]
+    [InlineData("match", "main_menu")]
+    [InlineData("board", "store")]
+    [InlineData("hero", "title")]
+    public void Observe_an_in_match_lens_outside_a_match_is_wrong_screen(string lens, string screen)
+    {
+        var rig = new CoreRig($$"""{ "screen": "{{screen}}" }""");
+
+        var reply = rig.Send("observe", $$"""{"lenses":["{{lens}}"]}""");
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal("wrong_screen", reply.ErrorCode);
+        var details = reply.Body["error"]!["details"]!;
+        Assert.Equal("""["in_match"]""", details["expected"]!.ToJsonString());
+        Assert.Equal(screen, (string?)details["actual"]);
+        Assert.Equal("start_match", (string?)details["suggest"]);
+        Assert.Null(reply.Body["data"]);
+        Assert.Equal(screen, (string?)reply.Body["screen"]!["id"]);
+    }
+
+    [Fact]
+    public void Observe_tower_and_placement_outside_a_match_are_wrong_screen()
+    {
+        var rig = new CoreRig("""{ "screen": "main_menu" }""");
+
+        Assert.Equal("wrong_screen", rig.Send("observe", """{"lenses":["tower","hero"],"args":{"tower":7}}""").ErrorCode);
+        Assert.Equal("wrong_screen",
+            rig.Send("observe", """{"lenses":["placement"],"args":{"placement":{"type":"DartMonkey","x":0,"y":0}}}""").ErrorCode);
+    }
+
+    [Fact]
+    public void Observe_menu_lenses_still_work_outside_a_match()
+    {
+        var rig = new CoreRig("""{ "screen": "title" }""");
+
+        var reply = rig.Send("observe", """{"lenses":["screen","profile","inventory","tower_types"]}""");
+
+        Assert.True(reply.Ok, reply.Raw);
+    }
+
+    [Fact]
+    public void Observe_match_lenses_work_on_the_victory_screen()
+    {
+        var rig = new CoreRig(InMatch.Replace("\"in_match\"", "\"victory\""));
+
+        var reply = rig.Send("observe", """{"lenses":["match","board","map"]}""");
+
+        Assert.True(reply.Ok, reply.Raw);
+    }
+
+    [Fact]
+    public void Check_placement_outside_a_match_suggests_start_match_even_on_the_title_screen()
+    {
+        var rig = new CoreRig("""{ "screen": "title" }""");
+
+        var reply = rig.Run("check_placement", """{"towerType":"DartMonkey","at":{"x":0,"y":0}}""");
+
+        Assert.Equal("wrong_screen", reply.ErrorCode);
+        Assert.Equal("start_match", (string?)reply.Body["error"]!["details"]!["suggest"]);
     }
 
     [Fact]

@@ -67,7 +67,7 @@ Hero Panel control ids: `level_up`, `spell:<CorvusSpellType>`, `shop:<Geraldo it
 | `QuitToMenu` | `MenuPrimitives.cs` | `InGame.instance.ReturnToMainMenu().StartCoroutine()` | at once |
 | `Capture` | `CapturePrimitive.cs` | at `WaitForEndOfFrame`: `ScreenCapture.CaptureScreenshotAsTexture()`, `ImageConversion.EncodeToJPG(tex, 85)`, `InGame.GetWorldFromPointer` on a grid between 10 % and 90 % of the screen | the receipt carries `CaptureView`; sample pixels are Unity screen points (origin bottom-left) scaled to the image, and Core's AffineFit flips them to the image's top-left origin |
 
-Popups are never pressed implicitly: `LoadMatch` and `ContinueSave` refuse while a popup is open, and only `PressButton("popup:<label>")` or a popup button's path presses one. That includes the "Modded Client" popup.
+Popups are never pressed implicitly: `LoadMatch` and `ContinueSave` refuse while a popup is open, and only `PressButton("popup:<label>")` or a popup button's path presses one. That includes the "Modded Client" popup, which Core's `press_popup` sends only with `userDecision: true` (an Account Decision the user made).
 
 Purchases (Monkey Knowledge, Heroes, upgrades, Power and Insta Monkey packs, the defeat-screen continue, Freeplay) have no primitive of their own: Core's Plans press the game's own buttons with `PressButton` at UiPaths. Nothing here calls a method that takes a price or writes the Profile.
 

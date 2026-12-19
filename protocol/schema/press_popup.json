@@ -7,6 +7,10 @@
       "type": "string",
       "minLength": 1,
       "description": "The button label, exactly as the error listed it."
+    },
+    "userDecision": {
+      "description": "Set true only after the user chose this button themselves; required for popups about the player's account such as Ninja Kiwi's Modded Client",
+      "type": "boolean"
     }
   },
   "required": [

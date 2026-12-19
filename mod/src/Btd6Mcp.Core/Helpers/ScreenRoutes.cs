@@ -67,12 +67,15 @@ public static class ScreenRoutes
     /// The Plan to suggest in a wrong_screen error. Plan names, not tool names: only the TS side
     /// knows tool names (design §1.2, NextStep).
     /// </summary>
-    public static string? SuggestFor(PlanSpec spec, string actual)
+    public static string? SuggestFor(PlanSpec spec, string actual) => SuggestFor(spec.RequiredScreens, actual);
+
+    /// <summary>The Plan to suggest when something that needs <paramref name="required"/> was asked on <paramref name="actual"/>.</summary>
+    public static string? SuggestFor(IReadOnlyList<string>? required, string actual)
     {
-        var wantsMatch = spec.RequiredScreens is { } req && req.Contains(ScreenIds.InMatch);
-        var wantsMenu = spec.RequiredScreens is { } r2 && r2.Contains(ScreenIds.MainMenu);
+        var wantsMatch = required is { } req && req.Contains(ScreenIds.InMatch);
+        var wantsMenu = required is { } r2 && r2.Contains(ScreenIds.MainMenu);
         if (wantsMenu && MatchScreens.Contains(actual)) return "quit";
-        if (wantsMatch && MenuScreens.Contains(actual)) return "start_match";
+        if (wantsMatch && MenuPlanScreens.Contains(actual)) return "start_match";
         if (wantsMatch && actual == ScreenIds.Victory) return "freeplay";
         if (wantsMatch && actual == ScreenIds.Defeat) return "defeat_continue";
         return null;

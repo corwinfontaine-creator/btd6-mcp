@@ -22,8 +22,11 @@ interface Row {
   args: Record<string, unknown>;
   reply: Record<string, unknown>;
   text: string;
+  /** The bridge endpoint the tool uses; run unless it is an observe read. */
+  endpoint?: 'run' | 'observe';
 }
 
+const DAILY_REWARD = { title: 'Daily Reward', body: 'Collect your reward', buttons: ['Collect'] };
 const MODDED_CLIENT = { title: 'Modded Client', body: 'A modded client was detected.', buttons: ['Continue', 'Logout', 'Close Game'] };
 
 const ROWS: Row[] = [
@@ -59,8 +62,41 @@ const ROWS: Row[] = [
     name: 'a popup the Plan did not open is never dismissed for Claude',
     tool: 'start_match',
     args: { map: 'Monkey Meadow', difficulty: 'Easy' },
-    reply: onScreen('title', { popup: MODDED_CLIENT, error: error('unexpected_popup', 'A popup is open.', MODDED_CLIENT) }),
-    text: "A popup is open: 'Modded Client': A modded client was detected. Nothing was done. Read it, then call dismiss_popup with one of: Continue, Logout, Close Game. Leave account decisions to the user.",
+    reply: onScreen('main_menu', { popup: DAILY_REWARD, error: error('unexpected_popup', 'A popup is open.', DAILY_REWARD) }),
+    text: "A popup is open: 'Daily Reward': Collect your reward. Nothing was done. Read it, then call dismiss_popup with one of: Collect.",
+  },
+  {
+    name: 'an account-decision popup is left to the user, who picks the button',
+    tool: 'start_match',
+    args: { map: 'Monkey Meadow', difficulty: 'Easy' },
+    reply: onScreen('title', { popup: MODDED_CLIENT, error: error('unexpected_popup', 'A popup is open.', { ...MODDED_CLIENT, accountDecision: true }) }),
+    text:
+      "A popup is open: 'Modded Client': A modded client was detected. Nothing was done. " +
+      "It is a decision about the player's account: ask the user which button to press (Continue, Logout, Close Game), then call dismiss_popup with that button and userDecision: true.",
+  },
+  {
+    name: 'dismiss_popup on an account-decision popup without the user\'s choice asks for it',
+    tool: 'dismiss_popup',
+    args: { button: 'Continue' },
+    reply: onScreen('title', {
+      popup: MODDED_CLIENT,
+      error: error('confirmation_required', '"Modded Client" is a decision about the player\'s account. Nothing was pressed.', {
+        title: 'Modded Client',
+        buttons: ['Continue', 'Logout', 'Close Game'],
+        reason: 'account_decision',
+      }),
+    }),
+    text:
+      "'Modded Client' is a decision about the player's account. Nothing was pressed. " +
+      "Ask the user which button to press (Continue, Logout, Close Game), then call dismiss_popup with that button and userDecision: true.",
+  },
+  {
+    name: 'an in-Match read on the title screen names both ways into a Match',
+    tool: 'get_map',
+    endpoint: 'observe',
+    args: {},
+    reply: onScreen('title', { error: error('wrong_screen', 'This needs the in_match Screen; the game is on title.', { expected: ['in_match'], actual: 'title', suggest: 'start_match' }) }),
+    text: 'You are on the title Screen. Call start_match or continue_save first.',
   },
   {
     name: 'an unknown Tower Type with suggestions',
@@ -133,7 +169,7 @@ describe('NextStep hint table', () => {
     it(row.name, async () => {
       fake = new FakeBridge();
       h = await connect({ bridge: fake });
-      fake.expect({ endpoint: 'run', reply: row.reply });
+      fake.expect({ endpoint: row.endpoint ?? 'run', reply: row.reply });
       const result = await h.client.callTool({ name: row.tool, arguments: row.args });
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(row.text);

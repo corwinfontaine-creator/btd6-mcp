@@ -146,7 +146,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'get_current_events',
     title: 'Current events',
     description:
-      "Use when the user asks what races, bosses, Contested Territory, Odyssey or daily challenges are on. Screen: any (the game need not run). Returns current and upcoming events from Ninja Kiwi's public data.",
+      "Use when the user asks what races, bosses, Contested Territory, Odyssey or daily challenges are on. Screen: any (the game need not run). Returns the events running now and those coming up, soonest first, from Ninja Kiwi's public data.",
     input: z.object({
       kinds: z.array(z.enum(EVENT_KINDS).describe('One event kind.')).optional().describe('Only these kinds; all when omitted.'),
     }),
@@ -423,8 +423,14 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'dismiss_popup',
     title: 'Dismiss a popup',
     description:
-      'Use when an error reported an unexpected popup and you know which button is safe to press. Screen: any. Presses that button. Leave account decisions (such as the Modded Client popup) to the user.',
-    input: z.object({ button: z.string().min(1).describe('The button label, exactly as the error listed it.') }),
+      "Use when an error reported an unexpected popup and you know which button is safe to press. Screen: any. Presses that button. A popup about the player's account, such as Ninja Kiwi's Modded Client, is pressed only with userDecision: true, set only after the user chose this button themselves: ask them which one first.",
+    input: z.object({
+      button: z.string().min(1).describe('The button label, exactly as the error listed it.'),
+      userDecision: z
+        .boolean()
+        .optional()
+        .describe("Set true only after the user chose this button themselves; required for popups about the player's account such as Ninja Kiwi's Modded Client"),
+    }),
     annotation: '-',
     route: { kind: 'run', plan: 'press_popup' },
     timeoutSec: 30,

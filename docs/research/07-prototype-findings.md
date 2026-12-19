@@ -24,7 +24,10 @@ A throwaway mod (`PROTOTYPE-HttpSpike`, kept on the `prototype/http-spike` branc
 
 ## Traps found
 
+- Reads outside a Match used to answer with empty lenses (`get_map` on the title screen said "Map undefined: 0 Placement Areas"). The in-Match lenses now answer `wrong_screen` outside in_match, victory and defeat.
+- Ninja Kiwi's open data lists races weeks ahead: `get_current_events` must split "running now" (start <= now < end) from "coming up".
+
 - `GameExt.IsAccountFlagged(Game)` throws `NullReferenceException` on the title screen, before the profile loads. Guard every profile read on screen state.
 - The Unity `position` of a tower's simulation object is 3D. The board's y is not `position.y`, which read 0 for a tower placed at y = -40. Read the simulation's own 2D position. The live conformance run must check that a placed tower reports the coordinates it was placed at.
-- On the first launch with mods, the title screen leads to Ninja Kiwi's **"Modded Client"** popup (Continue / Logout / Close Game). It is a decision about the player's account. The mod must never press it: report it as `unexpected_popup`, and leave it to the user.
+- On the first launch with mods, the title screen leads to Ninja Kiwi's **"Modded Client"** popup (Continue / Logout / Close Game). It is a decision about the player's account (an **Account Decision**). The mod never presses it on its own: it is reported as `unexpected_popup` with `accountDecision: true`, and it blocks every Action. Live conformance on 58.2 showed that refusing it outright dead-ends every session after a launch, so `press_popup` (`dismiss_popup`) presses it only with `userDecision: true`, after the user chose the button; without it the answer is `confirmation_required` (`reason: "account_decision"`). The button is pressed through `popup:<label>`, not a GameObject path.
 - Clicking the title screen's START needs real input, because a background click into the Unity window is refused. The mod needs a title-screen-to-main-menu primitive that goes through the game's own handler, or the user presses START.

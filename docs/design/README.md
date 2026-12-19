@@ -140,12 +140,12 @@ HTTP status covers transport and protocol only: `401 unauthorized`, `400 bad_req
 |---|---|---|---|
 | `wrong_screen` | The Plan needs another **Screen** and may not route there itself | `expected[]`, `actual`, `suggest` (a Plan name) | no |
 | `not_settled` | Loading, a menu transition, singletons null | `retryAfterMs` | yes |
-| `unexpected_popup` | A popup the Plan did not open. Never auto-dismissed | `title`, `body`, `buttons[]` | no |
+| `unexpected_popup` | A popup the Plan did not open. Never auto-dismissed | `title`, `body`, `buttons[]`, `accountDecision?` (true for an **Account Decision**) | no |
 | `busy` | An exclusive Action or Purchase Plan is running | `ticket`, `plan` | yes |
 | `refused_flaggable_mode` | ActionGate (ADR 0005) | `mode`, `readsAllowed: true` | no |
 | `unknown_name` | NameResolver found none or several | `kind`, `suggestions[]` | no |
 | `rejected_by_game` | The game's own check said no on the **Player Path** | `reason ∈ cannot_afford \| invalid_placement \| locked \| not_ready \| none_owned \| tower_limit \| tier_blocked \| ui_changed \| other`, plus `price`/`have`, `nearest[]` (placement), `reachedTiers` (upgrade), `raw` | no |
-| `confirmation_required` | Purchase phase 1: the normal first answer | `quote: {quoteId, item, price, currency, balance, balanceAfter, expiresInSec}` | no |
+| `confirmation_required` | Purchase phase 1: the normal first answer. Also `press_popup` on an **Account Decision** without `userDecision: true`: ask the user which button, then call again | `quote: {quoteId, item, price, currency, balance, balanceAfter, expiresInSec}`; or `{title, buttons[], reason: "account_decision"}` | no |
 | `quote_expired` / `price_changed` | Phase 2 found an old quote or a different price; nothing bought | `quote` (a fresh one) | no |
 | `save_exists` | `start_match` on a **Map** with a saved **Match** and `onSave: "refuse"` | `map`, `round` | no |
 | `unsupported` | A capability the Plan needs is `degraded` | `capability`, `reason` | no |
@@ -164,7 +164,7 @@ One mechanism for both. Every Plan has a default deadline (`place_tower` 5 s, `s
 Each `PlanSpec` declares `RequiredScreens`. The Dispatcher checks them inside the job, so the check reflects the frame the Plan would run in. Then:
 1. `transitioning` or loading: the Plan waits up to 10 s to settle, then fails `not_settled`.
 2. Menu Plans (`start_match`, `continue_save`, `choose_hero`, `purchase`) route themselves between menu **Screens** with ScreenRoutes. They also start on the title screen: the first hop presses START (the reserved path `title:start`, which GameWorld answers with the game's own `TitleScreen.OnPlayButtonClicked()`) and expects the main menu. A popup on the title screen (the Modded Client one) blocks START like any input. From `in_match` they fail `wrong_screen` with `suggest: "quit_to_menu"`, because leaving a **Match** is an **Action** Claude must choose.
-3. In-**Match** Plans fail `wrong_screen` with `expected` and `actual`. A Plan that sees the **Screen** move mid-run (a defeat during `place_tower`) fails the same way.
+3. In-**Match** Plans fail `wrong_screen` with `expected` and `actual`, and so does `observe` for the in-**Match** lenses (`match`, `board`, `tower`, `placement`, `map`, `hero`) outside `in_match`, victory and defeat, with `suggest: "start_match"`. A Plan that sees the **Screen** move mid-run (a defeat during `place_tower`) fails the same way.
 
 TS NextStep turns this into a sentence: "You are on the main menu. Call start_match or continue_save first."
 
@@ -223,7 +223,7 @@ TS NextStep turns this into a sentence: "You are on the main menu. Call start_ma
 | `enter_freeplay` | Continue into **Freeplay** from the victory **Screen** | — | — | P `freeplay` |
 | `continue_after_defeat` | The defeat **Screen**'s **Monkey Money** continue: a **Purchase**, two phases | `confirm`, `quoteId?` | D | P `defeat_continue` (Purchase) |
 | `purchase` | Monkey Knowledge, a **Hero**, an upgrade or **Tower Type** unlock with XP, a **Power** or **Insta Monkey** pack, through the game's own buy flow. First call quotes, second commits | `item: {kind, id, quantity?}`, `confirm` (required), `quoteId?` | D; `requiresUserInteraction` when the setting is on | P `purchase` (Purchase) |
-| `dismiss_popup` | Press a named button on a popup an error reported | `button` | — | P `press_popup` |
+| `dismiss_popup` | Press a named button on a popup an error reported. An **Account Decision** (the Modded Client popup) needs `userDecision: true`, set only after the user chose the button | `button`, `userDecision?` | — | P `press_popup` |
 | `ui_inspect` *(only with `BTD6_MCP_DEBUG=1`)* | List the buttons on the current **Screen**, to pin research §4 Q18-21 | `path?` | ro | R `ui` |
 
 That is 30 tools (29 without the debug one). Names group by verb (`get_*`, `place_*`, `use_*`) so the list scans quickly. "Loadout" in the v1 scope is treated as the **Hero** choice (plus skin) until research 04 §3.4 defines it.
