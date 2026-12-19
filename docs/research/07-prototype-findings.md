@@ -54,3 +54,38 @@ What the mod does with this (`UiPaths.MenuForScreen`, `UiPaths.OpenableScreens`,
 - `prim.OpenMenu.<screen>` is ok only for `monkey_knowledge` and `hero_select`, and GameWorld also refuses a name that differs from the live `SceneNames` value. Every other Screen is degraded, so no Plan opens it.
 - **No shop or buy-button path is pinned.** Neither Mod Helper nor MegaKnowledge (doombubbles/MegaKnowledge@aa178af, `KnowledgeMenu.cs`: selection through `KnowledgeSkillTree.BtnClicked`, no buy button) nor knowledge-dumper presses a purchase button, so `prim.PressButton.shop_<kind>` is degraded for all six kinds (`monkey_knowledge`, `hero`, `tower`, `upgrade`, `power`, `insta`), as are `prim.PressButton.hero_select` (`choose_hero`, `start_match` with `hero`) and `prim.PressButton.defeat_continue`. Those Plans answer `unsupported` before touching the game. Pin each with the debug `ui_inspect` lens on a live run, then drop its degraded entry.
 - Recovery from a menu that never settles: `CloseMenus` force-closes the stuck menu (`MenuManager.ForceCloseMenu(name, true)`, present in the 58.2 interop) and calls `CloseAllMenus()`, the knowledge-dumper's way back to the main menu (`ToMainMenu`). Mod Helper's `ModTest.EnsureOnMainMenuWithNoPopUps` waits for the transition and then calls `GoToMainMenu()`. The stuck case has not been replayed live.
+
+
+## Live conformance, 2026-12-19 (mod 0.1.0, protocol 1.2, BTD6 58.2.12456)
+
+`pnpm conformance:live` passed **24 of 24** steps through the real MCP server, from the main menu:
+- start a Match on Monkey Meadow (Easy) and read it;
+- list Tower Types with Difficulty prices;
+- `check_placement` on the Track: refused, with nearest valid spots;
+- `place_tower` on the Track: refused, with the same spots;
+- place at a nearest valid spot. The reported position equals the requested one, so the Unity `position.y` trap is fixed;
+- upgrade to 0-0-2 (245 Cash);
+- `get_tower`: real upgrade names and prices, and `cannot_afford` reasons;
+- set Targeting to Strong;
+- a screenshot whose World Position grid lands on the towers within about 15 px;
+- `play_round` twice, once on fast forward (Cash 235 → 356 → 493, no Lives lost);
+- sell (refund 291), `get_map` (11 Placement Areas, 1 Track), `restart_match` (a new Match id), `quit_to_menu`;
+- read the Profile, and the current events (running now and coming up, from Ninja Kiwi's Open Data API);
+- `purchase` (quote only): answered `unsupported` honestly and touched nothing.
+
+Also confirmed in earlier runs the same day:
+- **The title screen:** it is reported as `title`. `start_match` presses START through `TitleScreen.OnPlayButtonClicked()`.
+- **The Modded Client popup:**
+  - It appears on top of the post-START loading Screen and **pauses the load until it is answered**.
+  - It ends `start_match` as `unexpected_popup` with `accountDecision: true`.
+  - `dismiss_popup {button, userDecision: true}` presses it mid-load, and the game reaches the main menu.
+- **Saves:** `continue_save` resumed a saved Match. `start_match` refused to overwrite a save without `onSave: "overwrite"`.
+- **Long loads:** they take several seconds. Menu Plans now wait for the Screen, not the receipt.
+- **An unknown menu name:** opening one (the old placeholder `StoreMenu`) left the game "transitioning" for good, until a restart. Menus are now opened only by sourced names, with a recovery step.
+
+Not yet verified live, and degraded until it is:
+- every Purchase kind, `choose_hero`, `continue_after_defeat`;
+- Abilities that need a position;
+- Powers and Insta Monkeys (prime, then commit);
+- Hero Panels;
+- recovery from a stuck menu.
