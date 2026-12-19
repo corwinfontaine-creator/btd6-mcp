@@ -107,6 +107,28 @@ public sealed class EndpointTests : IDisposable
         Assert.Equal(403, Endpoint.RefuseUnlessLoopback(null)!.Status);
 
     [Theory]
+    [InlineData("GARBAGE\r\n\r\n")]
+    [InlineData("POST /v1/hello HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")]
+    public async Task The_tcp_listener_answers_a_malformed_request_with_the_usual_error_body(string raw)
+    {
+        using var host = Host(ListenerKind.Tcp);
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, host.Connection.Port);
+        var stream = client.GetStream();
+        var bytes = Encoding.ASCII.GetBytes(raw);
+        await stream.WriteAsync(bytes);
+
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var response = await reader.ReadToEndAsync();
+        var body = JsonNode.Parse(response.Substring(response.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4))!;
+
+        Assert.StartsWith("HTTP/1.1 400 ", response);
+        Assert.Equal("bad_request", (string?)body["code"]);
+        Assert.NotNull((string?)body["message"]);
+        Assert.False((bool)body["retryable"]!);
+    }
+
+    [Theory]
     [MemberData(nameof(Kinds))]
     public void A_body_over_one_mebibyte_is_400(ListenerKind kind)
     {
