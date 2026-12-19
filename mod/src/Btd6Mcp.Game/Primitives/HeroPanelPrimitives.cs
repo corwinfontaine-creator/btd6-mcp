@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Btd6Mcp.Core.Contract;
-using Il2CppAssets.Scripts.Models.GeraldoItems;
 using Il2CppAssets.Scripts.Simulation.Corvus.TowerManager;
 using Il2CppAssets.Scripts.Unity.Bridge;
 
@@ -13,10 +12,10 @@ namespace Btd6Mcp.Game.World;
 /// <item><c>level_up</c>: buy the next Hero Level with Cash, <c>PurchaseHeroLevelUp</c> (the
 /// cash-charging Player Path; <c>UpgradeHeroToLevel</c> is not used, research 07).</item>
 /// <item><c>spell:X</c>: cast a Corvus spell, <c>ActivateCorvusSpell</c>.</item>
-/// <item><c>shop:X</c>: buy a Geraldo item at a World Position, <c>CheckGeraldoPurchaseLocation</c>
-/// then <c>PurchaseGeraldoItem</c>; the game charges its own price.</item>
 /// <item><c>ui:X</c>: a selection-menu theme button, <c>PerformTsmThemeAction</c>.</item>
 /// </list>
+/// Geraldo shop items (<c>shop:X</c>) are not a Panel Control: they go through the game's own
+/// input mode, <c>Prime(shop_item, X)</c> then <c>Commit</c> (ADR 0004).
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -25,8 +24,6 @@ public sealed partial class GameWorld
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.PanelControl)),
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.PurchaseHeroLevelUp), 3),
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.ActivateCorvusSpell), 2),
-            Need.Of<UnityToSimulation>(nameof(UnityToSimulation.CheckGeraldoPurchaseLocation), 3),
-            Need.Of<UnityToSimulation>(nameof(UnityToSimulation.PurchaseGeraldoItem), 3),
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.PerformTsmThemeAction), 4),
             Need.Of<CorvusManager>(nameof(CorvusManager.LookupSpellByType), 1));
     }
@@ -39,13 +36,11 @@ public sealed partial class GameWorld
         var input = GameAccess.InputId(bridge);
         var control = p.Control ?? "";
 
-        if (control == LevelUpControl) return HeroLevelUp(bridge, tts, input);
-        if (control.StartsWith(SpellPrefix, StringComparison.Ordinal))
-            return CorvusSpell(bridge, input, control.Substring(SpellPrefix.Length));
-        if (control.StartsWith(ShopPrefix, StringComparison.Ordinal))
-            return GeraldoItem(bridge, input, control.Substring(ShopPrefix.Length), p.At);
-        if (control.StartsWith(UiPrefix, StringComparison.Ordinal))
-            return ThemeButton(bridge, tts, input, control.Substring(UiPrefix.Length));
+        if (control == HeroPanelIds.LevelUp) return HeroLevelUp(bridge, tts, input);
+        if (control.StartsWith(HeroPanelIds.SpellPrefix, StringComparison.Ordinal))
+            return CorvusSpell(bridge, input, control.Substring(HeroPanelIds.SpellPrefix.Length));
+        if (control.StartsWith(HeroPanelIds.UiPrefix, StringComparison.Ordinal))
+            return ThemeButton(bridge, tts, input, control.Substring(HeroPanelIds.UiPrefix.Length));
         return _receipts.Rejected(Frame, RejectionReasons.Other, "unknown Hero Panel control " + control);
     }
 
@@ -78,37 +73,6 @@ public sealed partial class GameWorld
 
         var receipt = _receipts.Open(Frame, AfterDrain());
         bridge.ActivateCorvusSpell(input, spell.corvusSpellModel);
-        return receipt;
-    }
-
-    private Receipt GeraldoItem(UnityToSimulation bridge, int input, string itemName, WorldPosition? at)
-    {
-        if (at == null) return _receipts.Rejected(Frame, RejectionReasons.Other, "a Geraldo item needs a World Position");
-        var inventory = bridge.GetGeraldoShopInventory(input);
-        if (inventory == null) return _receipts.Rejected(Frame, RejectionReasons.Other, "no Geraldo in this Match");
-        GeraldoItemModel? model = null;
-        if (inventory.geraldoItemModelsByName != null && inventory.geraldoItemModelsByName.ContainsKey(itemName))
-            model = inventory.geraldoItemModelsByName[itemName];
-        model ??= bridge.Model.GetGeraldoItemWithName(itemName);
-        if (model == null) return _receipts.Rejected(Frame, RejectionReasons.Other, "unknown Geraldo item " + itemName);
-
-        var stock = inventory.GetStockItem(itemName);
-        var remainingBefore = stock?.remaining ?? 0;
-        if (stock != null && remainingBefore <= 0) return _receipts.Rejected(Frame, RejectionReasons.NoneOwned);
-        var price = inventory.GetModifiedCost(itemName, true);
-        if (price > bridge.GetCash(input)) return _receipts.Rejected(Frame, RejectionReasons.CannotAfford);
-
-        var pos = GameAccess.ToVector(at);
-        if (!bridge.CheckGeraldoPurchaseLocation(pos, input, model))
-            return _receipts.Rejected(Frame, RejectionReasons.InvalidPlacement);
-
-        var receipt = _receipts.Open(Frame, AfterDrain(() =>
-        {
-            var b = GameAccess.Bridge;
-            var s = b?.GetGeraldoShopInventory(input)?.GetStockItem(itemName);
-            return s == null || s.remaining < remainingBefore;
-        }));
-        bridge.PurchaseGeraldoItem(input, pos, model);
         return receipt;
     }
 

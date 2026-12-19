@@ -7,12 +7,15 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Btd6Mcp.Core.Contract;
+using Btd6Mcp.Core.Dispatch;
 
 namespace Btd6Mcp.Core.Transport;
 
 /// <summary>
 /// <see cref="HttpListener"/> on <c>http://127.0.0.1:port/</c> (or localhost). One background
 /// accept thread; each request is answered asynchronously so long-polls do not block others.
+/// The prefix alone does not keep LAN peers out, so every request first passes
+/// <see cref="Endpoint.RefuseUnlessLoopback"/>.
 /// </summary>
 public sealed class HttpListenerAdapter : IListener
 {
@@ -49,6 +52,11 @@ public sealed class HttpListenerAdapter : IListener
     {
         try
         {
+            if (Endpoint.RefuseUnlessLoopback(ctx.Request.RemoteEndPoint?.Address) is { } refusal)
+            {
+                await Respond(ctx, refusal).ConfigureAwait(false);
+                return;
+            }
             var headers = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string? k in ctx.Request.Headers.AllKeys)
                 if (k is not null) headers[k.ToLowerInvariant()] = ctx.Request.Headers[k] ?? "";
@@ -66,17 +74,22 @@ public sealed class HttpListenerAdapter : IListener
                 body = ms.Length > Endpoint.MaxBodyBytes ? null : ms.ToArray();
             }
             var res = await onRequest(new IncomingRequest(ctx.Request.HttpMethod, ctx.Request.RawUrl ?? "/", headers, body)).ConfigureAwait(false);
-            var bytes = Encoding.UTF8.GetBytes(res.Body);
-            ctx.Response.StatusCode = res.Status;
-            ctx.Response.ContentType = "application/json; charset=utf-8";
-            ctx.Response.ContentLength64 = bytes.Length;
-            await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
-            ctx.Response.Close();
+            await Respond(ctx, res).ConfigureAwait(false);
         }
         catch
         {
             try { ctx.Response.Abort(); } catch { /* client went away */ }
         }
+    }
+
+    private static async Task Respond(HttpListenerContext ctx, WireResponse res)
+    {
+        var bytes = Encoding.UTF8.GetBytes(res.Body);
+        ctx.Response.StatusCode = res.Status;
+        ctx.Response.ContentType = "application/json; charset=utf-8";
+        ctx.Response.ContentLength64 = bytes.Length;
+        await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+        ctx.Response.Close();
     }
 
     public void Stop()
@@ -126,6 +139,11 @@ public sealed class TcpLoopbackAdapter : IListener
             {
                 client.NoDelay = true;
                 var stream = client.GetStream();
+                if (Endpoint.RefuseUnlessLoopback((client.Client.RemoteEndPoint as IPEndPoint)?.Address) is { } refusal)
+                {
+                    await Write(stream, refusal, close: true).ConfigureAwait(false);
+                    return;
+                }
                 var reader = new BufferedReader(stream);
                 while (true)
                 {
@@ -133,7 +151,7 @@ public sealed class TcpLoopbackAdapter : IListener
                     if (head is null) return; // closed
                     var lines = head.Split("\r\n");
                     var first = lines[0].Split(' ');
-                    if (first.Length < 3) { await Write(stream, 400, "{\"code\":\"bad_request\",\"message\":\"bad request line\"}", close: true); return; }
+                    if (first.Length < 3) { await Write(stream, BadRequest("bad request line"), close: true); return; }
                     var headers = new Dictionary<string, string>(StringComparer.Ordinal);
                     for (var i = 1; i < lines.Length; i++)
                     {
@@ -142,7 +160,7 @@ public sealed class TcpLoopbackAdapter : IListener
                     }
                     if (headers.TryGetValue("transfer-encoding", out var te) && te.Contains("chunked", StringComparison.OrdinalIgnoreCase))
                     {
-                        await Write(stream, 400, "{\"code\":\"bad_request\",\"message\":\"chunked bodies are not supported; send Content-Length\"}", close: true);
+                        await Write(stream, BadRequest("chunked bodies are not supported; send Content-Length"), close: true);
                         return;
                     }
                     var length = headers.TryGetValue("content-length", out var cl) && int.TryParse(cl, out var n) ? n : 0;
@@ -153,7 +171,7 @@ public sealed class TcpLoopbackAdapter : IListener
 
                     var res = await onRequest(new IncomingRequest(first[0], first[1], headers, body)).ConfigureAwait(false);
                     var close = headers.TryGetValue("connection", out var conn) && conn.Equals("close", StringComparison.OrdinalIgnoreCase);
-                    await Write(stream, res.Status, res.Body, close).ConfigureAwait(false);
+                    await Write(stream, res, close).ConfigureAwait(false);
                     if (close) return;
                 }
             }
@@ -164,9 +182,13 @@ public sealed class TcpLoopbackAdapter : IListener
         }
     }
 
-    private static async Task Write(Stream s, int status, string body, bool close)
+    private static WireResponse BadRequest(string message) =>
+        Dispatcher.Transport(400, TransportErrors.BadRequest, message, null);
+
+    private static async Task Write(Stream s, WireResponse res, bool close)
     {
-        var bytes = Encoding.UTF8.GetBytes(body);
+        var status = res.Status;
+        var bytes = Encoding.UTF8.GetBytes(res.Body);
         var head = $"HTTP/1.1 {status} {Reason(status)}\r\nContent-Type: application/json; charset=utf-8\r\n" +
                    $"Content-Length: {bytes.Length}\r\nConnection: {(close ? "close" : "keep-alive")}\r\n\r\n";
         var h = Encoding.ASCII.GetBytes(head);
@@ -177,7 +199,7 @@ public sealed class TcpLoopbackAdapter : IListener
 
     private static string Reason(int status) => status switch
     {
-        200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 404 => "Not Found",
+        200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found",
         426 => "Upgrade Required", 500 => "Internal Server Error", _ => "Status",
     };
 

@@ -323,11 +323,9 @@ internal static class MatchPlans
         var receipt = new Ref<Receipt>();
         if (c.Kind == HeroPanelKinds.ShopItem)
         {
-            if (!ctx.World.Probe().IsOk("prim.Prime.shop_item"))
-                throw new PlanFailedException(ErrorCodes.Unsupported, "This game build cannot prime Hero shop items.",
-                    new JsonObject { ["capability"] = "prim.Prime.shop_item" });
+            ctx.Require(CapabilityNames.Prime(PrimeKinds.ShopItem));
             if (at is null) throw Errors.Rejected(RejectionReasons.Other, $"{c.Label} is placed on the board: pass at.");
-            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.ShopItem, c.Id)), receipt)) yield return s;
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.ShopItem, HeroPanelIds.ItemOf(c.Id))), receipt)) yield return s;
             if (receipt.Value!.Status == ReceiptStatus.Rejected)
                 throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {c.Label}.");
             foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at, onTower)), receipt)) yield return s;

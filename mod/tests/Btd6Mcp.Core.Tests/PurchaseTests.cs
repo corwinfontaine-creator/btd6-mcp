@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Btd6Mcp.Core.Contract;
@@ -20,6 +21,54 @@ public class PurchaseTests
     private const string Item = """{"item":{"kind":"monkey_knowledge","id":"More Cash"}}""";
 
     private static bool PressedBuy(CoreRig rig) => rig.World.Pressed.Any(p => p.EndsWith("/BuyButton"));
+
+    /// <summary>The item kinds the MCP tool's schema offers (protocol/schema/purchase.json).</summary>
+    public static TheoryData<string> SchemaItemKinds()
+    {
+        var schema = JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios.ProtocolDir(), "schema", "purchase.json")))!;
+        var d = new TheoryData<string>();
+        foreach (var k in schema["properties"]!["item"]!["properties"]!["kind"]!["enum"]!.AsArray()) d.Add((string)k!);
+        return d;
+    }
+
+    [Theory]
+    [MemberData(nameof(SchemaItemKinds))]
+    public void Every_item_kind_in_the_tool_schema_is_accepted_by_the_purchase_plan(string kind)
+    {
+        var rig = new CoreRig(Shop, degraded: new() { [CapabilityNames.Shop(kind)] = "not pinned live" });
+
+        var reply = rig.Send("run", $$$"""{"plan":"purchase","args":{"item":{"kind":"{{{kind}}}","id":"Anything"}},"confirm":false}""");
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal("unsupported", (string?)reply.Body["error"]!["code"]);
+        Assert.Equal(CapabilityNames.Shop(kind), (string?)reply.Body["error"]!["details"]!["capability"]);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_purchase_quantity_other_than_one_is_a_bad_request_and_presses_nothing(int quantity)
+    {
+        var rig = new CoreRig(Shop);
+
+        var reply = rig.Send("run", $$$"""{"plan":"purchase","args":{"item":{"kind":"monkey_knowledge","id":"More Cash","quantity":{{{quantity}}}}},"confirm":true}""");
+
+        Assert.Equal(400, reply.Status);
+        Assert.Equal("bad_request", (string?)reply.Body["code"]);
+        Assert.Equal("/args/item/quantity", (string?)reply.Body["details"]!["errors"]![0]!["pointer"]);
+        Assert.Empty(rig.World.Pressed);
+    }
+
+    [Fact]
+    public void A_purchase_quantity_of_one_is_the_same_as_none()
+    {
+        var rig = new CoreRig(Shop);
+
+        var r = rig.Run("purchase", """{"item":{"kind":"monkey_knowledge","id":"More Cash","quantity":1}}""", confirm: false);
+
+        Assert.Equal("confirmation_required", r.ErrorCode);
+        Assert.Equal(1, (double)r.Body["error"]!["details"]!["quote"]!["price"]!);
+    }
 
     [Fact]
     public void Design_example_b_the_first_call_quotes_and_buys_nothing()
@@ -258,7 +307,7 @@ public class PurchaseTests
               "towerTypes": [ { "id": "Geraldo", "name": "Geraldo", "kind": "hero", "cost": 600 } ],
               "towers": [ { "id": 3, "type": "Geraldo", "at": { "x": 30, "y": 30 } } ],
               "hero": { "type": "Geraldo", "towerId": 3, "level": 4,
-                        "panel": [ { "id": "ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 },
+                        "panel": [ { "id": "shop:ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 },
                                    { "id": "Stance", "kind": "button", "label": "Stance", "available": true } ] }
             }
             """);
@@ -270,5 +319,51 @@ public class PurchaseTests
         var button = rig.Run("hero_panel", """{"control":"Stance"}""");
         Assert.True(button.Ok, button.Raw);
         Assert.Equal(new[] { "Prime", "Commit", "PanelControl" }, rig.World.Actuated.Select(p => p.GetType().Name));
+    }
+
+    [Fact]
+    public void A_Geraldo_shop_item_on_a_build_that_cannot_prime_it_is_unsupported_with_the_probe_reason()
+    {
+        var rig = new CoreRig(Geraldo, degraded: new() { ["prim.Prime.shop_item"] = "InputManager.PrimeTowerShopItem not found" });
+
+        var r = rig.Run("hero_panel", """{"control":"Shooty Turret","at":{"x":50,"y":50}}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Equal("prim.Prime.shop_item", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Equal("InputManager.PrimeTowerShopItem not found", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    private const string Geraldo = """
+        {
+          "screen": "in_match", "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+          "match": { "cash": 650 },
+          "towerTypes": [ { "id": "Geraldo", "name": "Geraldo", "kind": "hero", "cost": 600 } ],
+          "towers": [ { "id": 3, "type": "Geraldo", "at": { "x": 30, "y": 30 } } ],
+          "hero": { "type": "Geraldo", "towerId": 3, "level": 4,
+                    "panel": [ { "id": "shop:ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 } ] }
+        }
+        """;
+
+    [Fact]
+    public void A_Geraldo_shop_item_is_primed_by_its_bare_item_name_not_its_panel_control_id()
+    {
+        var rig = new CoreRig("""
+            {
+              "screen": "in_match", "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+              "match": { "cash": 650 },
+              "towerTypes": [ { "id": "Geraldo", "name": "Geraldo", "kind": "hero", "cost": 600 } ],
+              "towers": [ { "id": 3, "type": "Geraldo", "at": { "x": 30, "y": 30 } } ],
+              "hero": { "type": "Geraldo", "towerId": 3, "level": 4,
+                        "panel": [ { "id": "shop:ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 } ] }
+            }
+            """);
+
+        var r = rig.Run("hero_panel", """{"control":"shop:ShootyTurret","at":{"x":50,"y":50}}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("shop:ShootyTurret", (string?)r.Result!["control"]);
+        Assert.Equal("ShootyTurret", rig.World.Actuated.OfType<Primitive.Prime>().Single().Item);
+        Assert.Equal(530, (double)r.Body["board"]!["cash"]!);
     }
 }

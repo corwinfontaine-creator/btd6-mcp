@@ -102,29 +102,31 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// The game's own constant for a menu Screen's name (<c>SceneNames</c>), the probe need that
-    /// breaks the build when the game renames it; null for a Screen without one.
+    /// The one Screen to <c>SceneNames</c> table: for each menu Screen, the game's own constant for
+    /// its menu name (the member, a probe need that breaks the build when the game renames it) and
+    /// that constant's value, read live. Its keys are <see cref="UiPaths.MenuForScreen"/>'s; Core
+    /// cannot see <c>SceneNames</c>, so UiPaths keeps the literal names and OpenMenu checks the two agree.
     /// </summary>
-    private static Need? SceneName(string screen) => screen switch
-    {
-        ScreenIds.MainMenu => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.MainMenuUi)),
-        ScreenIds.MapSelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.MapSelectUI)),
-        ScreenIds.DifficultySelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.DifficultySelectUI)),
-        ScreenIds.ModeSelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.ModeSelectUI)),
-        ScreenIds.HeroSelect => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.HeroDetailsUI)),
-        ScreenIds.MonkeyKnowledge => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.KnowledgeMainUI)),
-        ScreenIds.Store => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.StoreUI)),
-        ScreenIds.OtherMenu => Need.OfStatic(typeof(SceneNames), nameof(SceneNames.TowerUpgradesUI)),
-        _ => null,
-    };
+    private static readonly IReadOnlyDictionary<string, (string Member, Func<string> Live)> MenuScenes =
+        new Dictionary<string, (string, Func<string>)>
+        {
+            [ScreenIds.MainMenu] = (nameof(SceneNames.MainMenuUi), () => SceneNames.MainMenuUi),
+            [ScreenIds.MapSelect] = (nameof(SceneNames.MapSelectUI), () => SceneNames.MapSelectUI),
+            [ScreenIds.DifficultySelect] = (nameof(SceneNames.DifficultySelectUI), () => SceneNames.DifficultySelectUI),
+            [ScreenIds.ModeSelect] = (nameof(SceneNames.ModeSelectUI), () => SceneNames.ModeSelectUI),
+            [ScreenIds.HeroSelect] = (nameof(SceneNames.HeroDetailsUI), () => SceneNames.HeroDetailsUI),
+            [ScreenIds.MonkeyKnowledge] = (nameof(SceneNames.KnowledgeMainUI), () => SceneNames.KnowledgeMainUI),
+            [ScreenIds.Store] = (nameof(SceneNames.StoreUI), () => SceneNames.StoreUI),
+            [ScreenIds.OtherMenu] = (nameof(SceneNames.TowerUpgradesUI), () => SceneNames.TowerUpgradesUI),
+        };
 
-    /// <summary>The value of the game's <c>SceneNames</c> constant for an openable Screen, read live.</summary>
-    private static string? SceneNameValue(string screen) => screen switch
-    {
-        ScreenIds.HeroSelect => SceneNames.HeroDetailsUI,
-        ScreenIds.MonkeyKnowledge => SceneNames.KnowledgeMainUI,
-        _ => null,
-    };
+    /// <summary>The probe need on a menu Screen's <c>SceneNames</c> constant; null for a Screen without one.</summary>
+    private static Need? SceneName(string screen) =>
+        MenuScenes.TryGetValue(screen, out var scene) ? Need.OfStatic(typeof(SceneNames), scene.Member) : null;
+
+    /// <summary>The value of the game's <c>SceneNames</c> constant for an openable Screen, read live; null otherwise.</summary>
+    private static string? SceneNameValue(string screen) =>
+        UiPaths.OpenableScreens.Contains(screen) && MenuScenes.TryGetValue(screen, out var scene) ? scene.Live() : null;
 
     // ---------------------------------------------------------------- OpenMenu, PressButton
 

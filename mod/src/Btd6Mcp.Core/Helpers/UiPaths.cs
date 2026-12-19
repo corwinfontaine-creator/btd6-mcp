@@ -10,6 +10,20 @@ namespace Btd6Mcp.Core.Helpers;
 public sealed record ShopKind(string Kind, string Screen, string Currency, string NamesKind);
 
 /// <summary>
+/// The <c>purchase</c> Plan's <c>item.kind</c> values: exactly the MCP tool's enum
+/// (protocol/schema/purchase.json), so every kind the tool offers binds.
+/// </summary>
+public static class PurchaseKinds
+{
+    public const string MonkeyKnowledge = "monkey_knowledge";
+    public const string Hero = "hero";
+    public const string Upgrade = "upgrade";
+    public const string TowerType = "tower_type";
+    public const string Power = "power";
+    public const string InstaMonkey = "insta_monkey";
+}
+
+/// <summary>
 /// DATA, not game content (ADR 0006 is not touched): the GameObject paths and menu names the
 /// Plans press, and the popup texts they expect. A layout change after a game update is a fix
 /// here, found by live conformance. <see cref="MainMenu"/> was verified live (research 07); the
@@ -62,12 +76,12 @@ public static class UiPaths
 
     public static readonly IReadOnlyDictionary<string, ShopKind> Shop = new Dictionary<string, ShopKind>
     {
-        ["monkey_knowledge"] = new("monkey_knowledge", ScreenIds.MonkeyKnowledge, Currencies.KnowledgePoints, NameKinds.MonkeyKnowledge),
-        ["hero"] = new("hero", ScreenIds.HeroSelect, Currencies.MonkeyMoney, NameKinds.Hero),
-        ["tower"] = new("tower", ScreenIds.OtherMenu, Currencies.TowerXp, NameKinds.TowerType),
-        ["upgrade"] = new("upgrade", ScreenIds.OtherMenu, Currencies.TowerXp, NameKinds.Upgrade),
-        ["power"] = new("power", ScreenIds.Store, Currencies.MonkeyMoney, NameKinds.Power),
-        ["insta"] = new("insta", ScreenIds.Store, Currencies.MonkeyMoney, NameKinds.InstaPack),
+        [PurchaseKinds.MonkeyKnowledge] = new(PurchaseKinds.MonkeyKnowledge, ScreenIds.MonkeyKnowledge, Currencies.KnowledgePoints, NameKinds.MonkeyKnowledge),
+        [PurchaseKinds.Hero] = new(PurchaseKinds.Hero, ScreenIds.HeroSelect, Currencies.MonkeyMoney, NameKinds.Hero),
+        [PurchaseKinds.TowerType] = new(PurchaseKinds.TowerType, ScreenIds.OtherMenu, Currencies.TowerXp, NameKinds.TowerType),
+        [PurchaseKinds.Upgrade] = new(PurchaseKinds.Upgrade, ScreenIds.OtherMenu, Currencies.TowerXp, NameKinds.Upgrade),
+        [PurchaseKinds.Power] = new(PurchaseKinds.Power, ScreenIds.Store, Currencies.MonkeyMoney, NameKinds.Power),
+        [PurchaseKinds.InstaMonkey] = new(PurchaseKinds.InstaMonkey, ScreenIds.Store, Currencies.MonkeyMoney, NameKinds.InstaPack),
     };
 
     /// <summary>The button that selects an item in its shop.</summary>

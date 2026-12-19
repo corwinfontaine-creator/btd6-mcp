@@ -33,3 +33,26 @@ public static class HeroPanelKinds
     public const string Spell = "spell";
     public const string Mode = "mode";
 }
+
+/// <summary>
+/// The shape of <see cref="HeroPanelControl.Id"/>, as the <c>hero</c> lens builds it:
+/// <c>level_up</c>, <c>spell:&lt;CorvusSpellType&gt;</c>, <c>shop:&lt;Geraldo item name&gt;</c>,
+/// <c>ui:&lt;selection-menu button id&gt;</c>.
+/// </summary>
+public static class HeroPanelIds
+{
+    public const string LevelUp = "level_up";
+    public const string SpellPrefix = "spell:";
+    public const string ShopPrefix = "shop:";
+    public const string UiPrefix = "ui:";
+
+    /// <summary>The control id of a Geraldo shop item.</summary>
+    public static string ShopItem(string itemName) => ShopPrefix + itemName;
+
+    /// <summary>
+    /// The bare Geraldo item name of a shop control id (what the game's
+    /// <c>GetGeraldoItemWithName</c> takes); the id itself when it has no shop prefix.
+    /// </summary>
+    public static string ItemOf(string controlId) =>
+        controlId.StartsWith(ShopPrefix, System.StringComparison.Ordinal) ? controlId.Substring(ShopPrefix.Length) : controlId;
+}

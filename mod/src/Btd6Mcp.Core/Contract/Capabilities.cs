@@ -27,6 +27,9 @@ public static class CapabilityNames
     /// <summary>Opening the menu of one Screen by its menu name: <c>prim.OpenMenu.&lt;screen&gt;</c>.</summary>
     public static string OpenMenu(string screen) => "prim.OpenMenu." + screen;
 
+    /// <summary>Priming one kind of item in the game's input mode: <c>prim.Prime.&lt;kind&gt;</c> (<see cref="PrimeKinds"/>).</summary>
+    public static string Prime(string kind) => "prim.Prime." + kind;
+
     /// <summary>A shop's item and buy-button paths for one Purchase kind: <c>prim.PressButton.shop_&lt;kind&gt;</c>.</summary>
     public static string Shop(string kind) => "prim.PressButton.shop_" + kind;
 

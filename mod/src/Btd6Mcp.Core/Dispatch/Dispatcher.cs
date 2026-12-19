@@ -28,7 +28,6 @@ public sealed record HostInfo(string Mod, string Game, string ModHelper, string 
 public sealed class Dispatcher
 {
     public const double SettleTimeoutSec = 10;
-    public const int SettleFrames = 5;
     private const int CancelWaitMs = 2000;
 
     private static readonly LensSet EnvelopeLenses = new(new[] { Lenses.Screen, Lenses.Match, Lenses.Board });
@@ -251,8 +250,8 @@ public sealed class Dispatcher
         var popupBlocksSettle = screen.Popup is not null && spec.AllowsPopup;
         if ((screen.Transitioning || screen.Loading) && !popupBlocksSettle)
         {
-            var settled = 0;
-            while (settled < SettleFrames)
+            var settle = new Settle();
+            do
             {
                 if (_host.Now - start > SettleTimeoutSec)
                     throw new PlanFailedException(ErrorCodes.NotSettled,
@@ -260,8 +259,7 @@ public sealed class Dispatcher
                         new JsonObject { ["retryAfterMs"] = 1000 }, retryable: true);
                 yield return Step.NextFrame;
                 screen = _raw.Observe(new LensSet(new[] { Lenses.Screen })).Screen;
-                settled = screen.Transitioning || screen.Loading ? 0 : settled + 1;
-            }
+            } while (!settle.Count(Settle.Still(screen)));
         }
 
         if (ActionGate.Decide(spec.Kind, screen.Mode) == GateDecision.Refuse)

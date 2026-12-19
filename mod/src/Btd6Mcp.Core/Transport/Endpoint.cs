@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -52,6 +53,19 @@ public sealed class Endpoint
     {
         _kind = kind;
         _log = log ?? (_ => { });
+    }
+
+    /// <summary>
+    /// The loopback rule every listener applies before it reads a body (research README §5): null
+    /// for a loopback peer, else a 403. http.sys picks a prefix by the Host header, not the socket
+    /// address, so a LAN peer can reach an HttpListener bound to "127.0.0.1"; this closes that.
+    /// </summary>
+    public static WireResponse? RefuseUnlessLoopback(IPAddress? remote)
+    {
+        if (remote is not null && remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
+        if (remote is not null && IPAddress.IsLoopback(remote)) return null;
+        return Dispatcher.Transport(403, TransportErrors.Unauthorized,
+            "The bridge answers loopback callers only.", new JsonObject { ["remote"] = remote?.ToString() });
     }
 
     /// <summary>The adapter that bound, once started.</summary>

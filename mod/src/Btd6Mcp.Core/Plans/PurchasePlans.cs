@@ -102,7 +102,10 @@ internal static class PurchasePlans
             var item = r.Object("item", required: true);
             var kind = item?.OneOf("kind", UiPaths.Shop.Keys.ToList(), required: true);
             var id = item?.String("id", required: true);
-            item?.Int("quantity", min: 1, max: 100);
+            // quantity is in the schema for Powers and packs, but must be 1 until a Purchase buys more
+            // than one: PurchaseRun selects, quotes and presses buy once.
+            if (item?.Int("quantity", min: 1, max: 100) is { } quantity && quantity != 1)
+                item.Invalid("quantity", "must be 1: a Purchase buys one item until buying more is supported");
             return ctx => PurchaseRun(ctx, UiPaths.Shop[kind!], id!);
         });
 
@@ -152,9 +155,9 @@ internal static class PurchasePlans
         var balanceAfter = Balance(after, shop.Currency);
         bool? owned = shop.Kind switch
         {
-            "monkey_knowledge" => after?.OwnedKnowledge.Contains(id),
-            "hero" => after?.UnlockedHeroes.Contains(id),
-            "tower" => after?.UnlockedTowers.Contains(id),
+            PurchaseKinds.MonkeyKnowledge => after?.OwnedKnowledge.Contains(id),
+            PurchaseKinds.Hero => after?.UnlockedHeroes.Contains(id),
+            PurchaseKinds.TowerType => after?.UnlockedTowers.Contains(id),
             _ => null,
         };
         yield return new Step.Done(new JsonObject

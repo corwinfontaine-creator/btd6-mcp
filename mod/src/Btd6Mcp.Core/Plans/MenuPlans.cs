@@ -22,15 +22,14 @@ internal static class MenuPlans
 
     // ---------------- helpers shared with PurchasePlans ----------------
 
-    /// <summary>Waits until the Screen is <paramref name="target"/> and settled (no transition, no loading) for 5 frames.</summary>
+    /// <summary>Waits until the Screen is <paramref name="target"/> and settled (<see cref="Settle"/>).</summary>
     internal static IEnumerable<Step> WaitSettledOn(PlanContext ctx, string target, Ref<Observation> into)
     {
-        var settled = 0;
+        var settle = new Settle();
         while (true)
         {
             var obs = ctx.Observe(Lenses.Screen, Lenses.Match, Lenses.Board);
-            settled = obs.Screen.Id == target && !obs.Screen.Transitioning && !obs.Screen.Loading ? settled + 1 : 0;
-            if (settled >= 5) { into.Value = obs; yield break; }
+            if (settle.Count(Settle.StillOn(obs.Screen, target))) { into.Value = obs; yield break; }
             yield return Step.NextFrame;
         }
     }
@@ -43,7 +42,7 @@ internal static class MenuPlans
 
     /// <summary>
     /// Waits until <paramref name="first"/>'s primitive has landed: the Screen is <paramref name="target"/>,
-    /// settled for 5 frames, and <paramref name="arrived"/> holds (a new Match, for restart). The
+    /// settled (<see cref="Settle"/>), and <paramref name="arrived"/> holds (a new Match, for restart). The
     /// Screen decides, not the receipt: a load answers after hundreds of frames (live, 58.2) and the
     /// game may be there before its receipt settles. Only a rejected receipt or a popup (an
     /// account-decision one included, as unexpected_popup) ends the wait early; otherwise the Plan's
@@ -54,7 +53,7 @@ internal static class MenuPlans
     {
         yield return new Step.Progress(new JsonObject { ["stage"] = "loading" });
         var receipt = first;
-        var settled = 0;
+        var settle = new Settle();
         while (true)
         {
             if (receipt.Status == ReceiptStatus.Rejected) throw rejected(receipt);
@@ -62,9 +61,7 @@ internal static class MenuPlans
             var obs = ctx.Observe(new LensSet(new[] { Lenses.Screen, Lenses.Match, Lenses.Board }, Receipts: pending));
             if (obs.Receipts is not null && obs.Receipts.TryGetValue(first.Id, out var now)) receipt = now;
             if (receipt.Status == ReceiptStatus.Rejected) throw rejected(receipt);
-            var there = obs.Screen.Id == target && !obs.Screen.Transitioning && !obs.Screen.Loading && (arrived?.Invoke(obs) ?? true);
-            settled = there ? settled + 1 : 0;
-            if (settled >= 5) { into.Value = obs; yield break; }
+            if (settle.Count(Settle.StillOn(obs.Screen, target) && (arrived?.Invoke(obs) ?? true))) { into.Value = obs; yield break; }
             yield return Step.NextFrame;
         }
     }
@@ -108,13 +105,12 @@ internal static class MenuPlans
                 new JsonObject { ["menu"] = menu, ["raw"] = first.Raw });
         var until = ctx.Host.Now + MenuSettleSec;
         var receipt = first;
-        var settled = 0;
+        var settle = new Settle();
         while (true)
         {
             var obs = ctx.Observe(new LensSet(new[] { Lenses.Screen }, Receipts: new[] { first.Id }));
             if (obs.Receipts is not null && obs.Receipts.TryGetValue(first.Id, out var now)) receipt = now;
-            settled = obs.Screen.Id == expect && !obs.Screen.Transitioning && !obs.Screen.Loading ? settled + 1 : 0;
-            if (settled >= 5) yield break;
+            if (settle.Count(Settle.StillOn(obs.Screen, expect))) yield break;
             if (receipt.Status == ReceiptStatus.Rejected || ctx.Host.Now > until) break;
             yield return Step.NextFrame;
         }
@@ -135,14 +131,13 @@ internal static class MenuPlans
         if (first.Status == ReceiptStatus.Rejected) yield break;
         var until = ctx.Host.Now + MenuRecoverSec;
         var receipt = first;
-        var settled = 0;
+        var settle = new Settle();
         while (ctx.Host.Now <= until && receipt.Status != ReceiptStatus.Rejected)
         {
             yield return Step.NextFrame;
             var obs = ctx.Observe(new LensSet(new[] { Lenses.Screen }, Receipts: new[] { first.Id }));
             if (obs.Receipts is not null && obs.Receipts.TryGetValue(first.Id, out var now)) receipt = now;
-            settled = obs.Screen.Id == ScreenIds.MainMenu && !obs.Screen.Transitioning && !obs.Screen.Loading ? settled + 1 : 0;
-            if (settled >= 5) { recovered.Value = true; yield break; }
+            if (settle.Count(Settle.StillOn(obs.Screen, ScreenIds.MainMenu))) { recovered.Value = true; yield break; }
         }
     }
 

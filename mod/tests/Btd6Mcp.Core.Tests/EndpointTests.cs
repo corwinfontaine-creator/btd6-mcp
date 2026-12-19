@@ -60,7 +60,7 @@ public sealed class EndpointTests : IDisposable
         var r = host.Call("hello", "{}", "1.0");
 
         Assert.Equal(200, r.Status);
-        Assert.Equal("1.2", (string?)r.Body["protocol"]);
+        Assert.Equal("1.3", (string?)r.Body["protocol"]);
         Assert.Contains("127.0.0.1", host.ListenerName);
     }
 
@@ -78,6 +78,54 @@ public sealed class EndpointTests : IDisposable
         Assert.Equal(426, host.Call("hello", "{}", null).Status);
         var unauthorized = host.Call("hello", "{}", "1.0", auth: "bad");
         Assert.Equal("unauthorized", (string?)unauthorized.Body["code"]);
+    }
+
+    [Theory]
+    [InlineData("192.168.1.20")]
+    [InlineData("10.0.0.5")]
+    [InlineData("fe80::1")]
+    public void A_peer_that_is_not_loopback_is_refused_with_403(string address)
+    {
+        var refusal = Endpoint.RefuseUnlessLoopback(IPAddress.Parse(address));
+
+        Assert.NotNull(refusal);
+        Assert.Equal(403, refusal!.Status);
+        var body = JsonNode.Parse(refusal.Body)!;
+        Assert.Equal("unauthorized", (string?)body["code"]);
+        Assert.False((bool)body["retryable"]!);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("::1")]
+    [InlineData("::ffff:127.0.0.1")]
+    public void A_loopback_peer_is_let_through(string address) =>
+        Assert.Null(Endpoint.RefuseUnlessLoopback(IPAddress.Parse(address)));
+
+    [Fact]
+    public void A_peer_with_no_known_address_is_refused() =>
+        Assert.Equal(403, Endpoint.RefuseUnlessLoopback(null)!.Status);
+
+    [Theory]
+    [InlineData("GARBAGE\r\n\r\n")]
+    [InlineData("POST /v1/hello HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")]
+    public async Task The_tcp_listener_answers_a_malformed_request_with_the_usual_error_body(string raw)
+    {
+        using var host = Host(ListenerKind.Tcp);
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, host.Connection.Port);
+        var stream = client.GetStream();
+        var bytes = Encoding.ASCII.GetBytes(raw);
+        await stream.WriteAsync(bytes);
+
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var response = await reader.ReadToEndAsync();
+        var body = JsonNode.Parse(response.Substring(response.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4))!;
+
+        Assert.StartsWith("HTTP/1.1 400 ", response);
+        Assert.Equal("bad_request", (string?)body["code"]);
+        Assert.NotNull((string?)body["message"]);
+        Assert.False((bool)body["retryable"]!);
     }
 
     [Theory]
