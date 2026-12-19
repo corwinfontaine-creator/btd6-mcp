@@ -324,4 +324,75 @@ public class PlayingTests
         Assert.Equal("defeat", (string?)r.Body["error"]!["details"]!["actual"]);
         Assert.Equal("defeat_continue", (string?)r.Body["error"]!["details"]!["suggest"]);
     }
+
+    private const string Mortar = """
+        {
+          "screen": "in_match",
+          "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+          "match": { "cash": 650, "roundFrames": 100000 },
+          "towerTypes": [ { "id": "MortarMonkey", "name": "Mortar Monkey", "cost": 600, "canTargetPoint": true,
+                            "targeting": ["First", "Last", "Strong"],
+                            "abilities": [ { "id": "Bombardment", "name": "Artillery Bombardment", "cooldownSec": 2, "needsPosition": false } ] } ],
+          "towers": [ { "id": 4, "type": "MortarMonkey", "at": { "x": 0, "y": 60 } } ]
+        }
+        """;
+
+    [Fact]
+    public void Set_targeting_resolves_the_targeting_name_and_sets_a_target_point()
+    {
+        var rig = new CoreRig(Mortar);
+
+        var r = rig.Run("set_targeting", """{"tower":4,"targeting":"strong","at":{"x":10,"y":-20}}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("Strong", (string?)r.Result!["targeting"]);
+        Assert.Equal("Strong", (string?)r.Body["board"]!["towers"]![0]!["targeting"]);
+        Assert.Equal(new[] { "SetTargeting", "SetTargetPoint" }, rig.World.Actuated.Select(p => p.GetType().Name));
+    }
+
+    [Fact]
+    public void An_ability_on_cooldown_is_not_ready()
+    {
+        var rig = new CoreRig(Mortar);
+
+        Assert.True(rig.Run("use_ability", """{"tower":4}""").Ok);
+        var again = rig.Run("use_ability", """{"tower":4,"ability":"artillery"}""");
+
+        Assert.Equal("not_ready", (string?)again.Body["error"]!["details"]!["reason"]);
+        rig.Step(2 * 60 + 1);
+        Assert.True(rig.Run("use_ability", """{"tower":4,"ability":"Bombardment"}""").Ok);
+    }
+
+    [Fact]
+    public void Set_speed_sets_fast_forward_and_auto_start()
+    {
+        var rig = new CoreRig(Mortar);
+
+        var r = rig.Run("set_speed", """{"fastForward":true,"autoStart":true}""");
+
+        Assert.Equal("""{"speed":"fast","autoStart":true}""", r.Result!.ToJsonString());
+    }
+
+    [Fact]
+    public void Play_round_past_its_timeout_is_wait_timeout_with_the_board_facts()
+    {
+        var rig = new CoreRig(Mortar);
+
+        var r = rig.Run("play_round", """{"timeoutSec":2}""");
+
+        Assert.Equal("wait_timeout", r.ErrorCode);
+        Assert.Equal(650, (double)r.Body["error"]!["details"]!["cash"]!);
+        Assert.Equal(1, (int)r.Body["error"]!["details"]!["round"]!);
+    }
+
+    [Fact]
+    public void A_ticket_is_forgotten_sixty_seconds_after_it_ends()
+    {
+        var rig = new CoreRig(Mortar);
+        Assert.True(rig.Run("sell_tower", """{"tower":4}""").Ok);
+
+        rig.Step(61 * 60);
+
+        Assert.Equal("mod_restarted", (string?)rig.Await("t1").Body["error"]!["details"]!["reason"]);
+    }
 }
