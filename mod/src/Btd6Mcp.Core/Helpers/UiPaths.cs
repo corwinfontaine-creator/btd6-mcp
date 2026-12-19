@@ -32,12 +32,12 @@ public static class UiPaths
 
     public static readonly IReadOnlyDictionary<string, ShopKind> Shop = new Dictionary<string, ShopKind>
     {
-        ["monkey_knowledge"] = new("monkey_knowledge", ScreenIds.MonkeyKnowledge, Currencies.KnowledgePoints, "monkey_knowledge"),
-        ["hero"] = new("hero", ScreenIds.HeroSelect, Currencies.MonkeyMoney, "hero"),
-        ["tower"] = new("tower", ScreenIds.OtherMenu, Currencies.TowerXp, "tower_type"),
-        ["upgrade"] = new("upgrade", ScreenIds.OtherMenu, Currencies.TowerXp, "upgrade"),
-        ["power"] = new("power", ScreenIds.Store, Currencies.MonkeyMoney, "power"),
-        ["insta"] = new("insta", ScreenIds.Store, Currencies.MonkeyMoney, "insta_pack"),
+        ["monkey_knowledge"] = new("monkey_knowledge", ScreenIds.MonkeyKnowledge, Currencies.KnowledgePoints, NameKinds.MonkeyKnowledge),
+        ["hero"] = new("hero", ScreenIds.HeroSelect, Currencies.MonkeyMoney, NameKinds.Hero),
+        ["tower"] = new("tower", ScreenIds.OtherMenu, Currencies.TowerXp, NameKinds.TowerType),
+        ["upgrade"] = new("upgrade", ScreenIds.OtherMenu, Currencies.TowerXp, NameKinds.Upgrade),
+        ["power"] = new("power", ScreenIds.Store, Currencies.MonkeyMoney, NameKinds.Power),
+        ["insta"] = new("insta", ScreenIds.Store, Currencies.MonkeyMoney, NameKinds.InstaPack),
     };
 
     /// <summary>The button that selects an item in its shop.</summary>

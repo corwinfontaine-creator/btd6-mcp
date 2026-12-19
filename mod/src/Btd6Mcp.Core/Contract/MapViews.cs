@@ -28,6 +28,26 @@ public static class AreaKinds
 /// <summary>Live names of one kind, for NameResolver (the <c>names(kind)</c> lens).</summary>
 public sealed record NamesView(string Kind, IReadOnlyList<NameEntry> Entries);
 
+/// <summary>
+/// Values of <see cref="LensSet.NamesKind"/> (and <see cref="NamesView.Kind"/>): the kinds Core's Plans
+/// ask for. <c>save</c> lists saved Matches (id = Map id, display = "round N"); the Purchase kinds
+/// (<c>monkey_knowledge</c>, <c>hero</c>, <c>tower_type</c>, <c>upgrade</c>, <c>power</c>,
+/// <c>insta_pack</c>) are the <see cref="Helpers.UiPaths.Shop"/> NamesKind values.
+/// </summary>
+public static class NameKinds
+{
+    public const string TowerType = "tower_type";
+    public const string Hero = "hero";
+    public const string Map = "map";
+    public const string Difficulty = "difficulty";
+    public const string Mode = "mode";
+    public const string Power = "power";
+    public const string Save = "save";
+    public const string MonkeyKnowledge = "monkey_knowledge";
+    public const string Upgrade = "upgrade";
+    public const string InstaPack = "insta_pack";
+}
+
 /// <summary>A game id and its display name.</summary>
 public sealed record NameEntry(string Id, string Display);
 

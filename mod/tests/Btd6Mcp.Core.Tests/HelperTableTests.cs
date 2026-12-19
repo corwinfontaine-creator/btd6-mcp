@@ -113,6 +113,29 @@ public class HelperTableTests
         Assert.Equal(19, fit.Used);
     }
 
+    /// <summary>
+    /// GameWorld reports Unity screen points (origin bottom-left, y up) and the server draws on the
+    /// JPEG (origin top-left, y down). The fit it receives must point y DOWN in image pixels.
+    /// </summary>
+    [Fact]
+    public void Bottom_left_screen_samples_yield_a_top_left_image_transform()
+    {
+        // World y up = screen y up: a World Position 10 units higher is 50 screen points higher.
+        const int height = 600;
+        var samples = new[] { (0.0, 0.0), (10.0, 0.0), (0.0, 10.0), (-20.0, 30.0), (40.0, -15.0) }
+            .Select(w => new SamplePair(new WorldPosition(w.Item1, w.Item2), 400 + 5 * w.Item1, 300 + 5 * w.Item2))
+            .ToList();
+        // The top screen row (bottom-left y = height) is world y = 60.
+        samples.Add(new SamplePair(new WorldPosition(0, 60), 400, height));
+
+        var m = AffineFit.Fit(samples, height)!.WorldToPixel;
+
+        Assert.Equal(new[] { 5.0, 0, 400, 0, -5.0, 300 }, m);
+        Assert.True(m[4] < 0, "image y must grow downward as world y grows upward");
+        Assert.Equal(0, m[3] * 0 + m[4] * 60 + m[5]); // the top screen row is image row 0
+        Assert.Equal(height, m[3] * 0 + m[4] * -60 + m[5]); // the bottom screen row is image row `height`
+    }
+
     [Fact]
     public void Collinear_samples_cannot_be_fitted()
     {

@@ -107,7 +107,7 @@ internal static class MenuPlans
 
     /// <summary>The saved Match on a Map, from the live <c>names(save)</c> lens: id = Map, display = "round N".</summary>
     private static NameEntry? SaveOn(PlanContext ctx, string map) =>
-        ctx.Observe(new LensSet(new[] { Lenses.Names }, NamesKind: "save")).Names?.Entries.FirstOrDefault(e => e.Id == map);
+        ctx.Observe(new LensSet(new[] { Lenses.Names }, NamesKind: NameKinds.Save)).Names?.Entries.FirstOrDefault(e => e.Id == map);
 
     private static int? RoundOf(NameEntry save)
     {

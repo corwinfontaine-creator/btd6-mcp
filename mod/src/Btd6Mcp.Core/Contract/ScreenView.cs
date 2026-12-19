@@ -25,12 +25,16 @@ public sealed record PopupView(string Title, string Body, IReadOnlyList<string> 
 /// <summary>The Map, Difficulty and Mode of a Match, and whether it is a Flaggable Mode.</summary>
 /// <param name="Flaggable">Mod Helper's <c>CanGetFlagged()</c>. The only input to the ActionGate (ADR 0005).</param>
 /// <param name="AccountFlagged"><c>IsAccountFlagged()</c>; null when the Profile is not loaded (it throws on the title screen).</param>
+/// <param name="MapName">The Map's display name as the game shows it; null when it cannot be read (TS then spaces <see cref="Map"/>).</param>
+/// <param name="EventName">The event's own name in a race, boss, CT, Odyssey or challenge Match (e.g. "Bloon Sprint"); null otherwise or when unknown.</param>
 public sealed record ModeFacts(
     string Map,
     string Difficulty,
     string Mode,
     bool Flaggable,
-    bool? AccountFlagged = null);
+    bool? AccountFlagged = null,
+    string? MapName = null,
+    string? EventName = null);
 
 /// <summary>Values of <see cref="ScreenView.Id"/>.</summary>
 public static class ScreenIds
