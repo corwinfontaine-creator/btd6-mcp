@@ -105,11 +105,12 @@ async function main() {
       let r = await call(client, step.tool, args);
       if (r.isError && choice && /Modded Client/.test(text(r))) {
         console.log(`  (Modded Client popup: answering with the player's choice "${choice}", then retrying)`);
-        await call(client, 'dismiss_popup', { button: choice, userDecision: true });
+        const d = await call(client, 'dismiss_popup', { button: choice, userDecision: true });
+        console.log('  dismiss_popup → ' + text(d).split('\n')[0]);
         // The popup paused a load; wait for the game to finish it before retrying.
         for (let i = 0; i < 60; i++) {
           const st = await call(client, 'get_status');
-          if (!/loading|changing Screen|popup is open/i.test(text(st))) break;
+          if (!/loading|changing Screen|popup is open/i.test(text(st))) { console.log('  get_status → ' + (text(st).split('\n')[0] ?? '').slice(0, 80)); break; }
           await new Promise((res) => setTimeout(res, 1000));
         }
         r = await call(client, step.tool, args);

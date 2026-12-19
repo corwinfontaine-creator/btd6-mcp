@@ -91,6 +91,21 @@ public class LoadTests
         Assert.Equal("popup:Continue", rig.World.Pressed.Last());
     }
 
+    [Fact]
+    public void A_popup_button_that_is_not_interactable_yet_is_pressed_once_the_popup_has_finished_opening()
+    {
+        // Live, 58.2: pressed the instant the Modded Client popup appears, its buttons are still
+        // animating in and refuse (not_ready). The press is retried briefly instead of failing.
+        var rig = new CoreRig(With(Menu.Replace("\"main_menu\"", "\"title\""),
+            $$""" "loadPopup": { "afterFrames": 100, "popup": {{ModdedClient}} }, "scripts": [ { "primitive": "PressButton", "nth": 2, "reject": "not_ready" } ] """));
+        Assert.Equal("unexpected_popup", rig.Run("start_match", """{"map":"Monkey Meadow","difficulty":"Easy"}""").ErrorCode);
+
+        var r = rig.Run("press_popup", """{"button":"Continue","userDecision":true}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("popup:Continue", rig.World.Pressed.Last());
+    }
+
     private const string InMatch = """
         { "screen": "in_match", "loadFrames": 300,
           "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },

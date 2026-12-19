@@ -156,6 +156,26 @@ internal static class MenuPlans
         if (receipt.Value!.Status == ReceiptStatus.Rejected) throw PressRejected(path, receipt.Value);
     }
 
+    /// <summary>
+    /// Presses a popup button, retrying for up to <see cref="PopupOpeningFrames"/> while the game answers
+    /// not_ready: a popup's buttons are not interactable while it animates in (live, 58.2).
+    /// </summary>
+    internal static IEnumerable<Step> PressPopupButton(PlanContext ctx, string path)
+    {
+        for (var frame = 0; ; frame++)
+        {
+            var receipt = new Ref<Receipt>();
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PressButton(path)), receipt)) yield return s;
+            var r = receipt.Value!;
+            if (r.Status != ReceiptStatus.Rejected) yield break;
+            if (r.Reason != RejectionReasons.NotReady || frame >= PopupOpeningFrames) throw PressRejected(path, r);
+            yield return Step.NextFrame;
+        }
+    }
+
+    /// <summary>About 3 s at 60 frames a second: longer than any popup's opening animation.</summary>
+    internal const int PopupOpeningFrames = 180;
+
     // ---------------- start_match ----------------
 
     private static PlanSpec StartMatch() => new("start_match", PlanKind.Action, ScreenRoutes.MenuPlanScreens,
@@ -326,7 +346,7 @@ internal static class MenuPlans
         if (UiPaths.IsAccountDecision(popup) && !userDecision)
             throw Errors.AccountDecisionRequired(popup);
         var label = PlanContext.ResolveIn("popup_button", input, popup.Buttons.Select(b => new NameEntry(b, b)).ToList());
-        foreach (var s in Press(ctx, UiPaths.PopupButton(label))) yield return s;
+        foreach (var s in PressPopupButton(ctx, UiPaths.PopupButton(label))) yield return s;
         var obs = new Ref<Observation>();
         foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not { } now || now.Title != popup.Title || now.Body != popup.Body, obs, 60, "the popup to close"))
             yield return s;

@@ -245,7 +245,17 @@ public sealed partial class GameWorld
     {
         var t = b.GetComponentInChildren<TMP_Text>(false);
         var s = TextOf(t);
-        return s.Length > 0 ? s : b.gameObject.name;
+        return s.Length > 0 ? s : NameLabel(b);
+    }
+
+    /// <summary>
+    /// A button's object name without a trailing "Button" ("ContinueButton" → "Continue"): what a popup
+    /// shows before its text is filled in, the frame it appears (live, 58.2).
+    /// </summary>
+    internal static string NameLabel(Button b)
+    {
+        var n = b.gameObject.name ?? "";
+        return n.EndsWith("Button", StringComparison.Ordinal) && n.Length > 6 ? n.Substring(0, n.Length - 6) : n;
     }
 
     internal static string TextOf(TMP_Text? t)

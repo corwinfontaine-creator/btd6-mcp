@@ -61,6 +61,7 @@ function rejected(details: Record<string, unknown>, tool: string): string {
     case 'locked':
       return 'It is locked in the Profile; get_profile lists the Unlocks.';
     case 'not_ready':
+      if (tool === 'dismiss_popup') return 'The popup is still opening; call dismiss_popup again in a moment.';
       return 'It is not ready yet; get_tower shows the cooldown.';
     case 'none_owned':
       return 'None is owned; get_profile lists owned Powers and Insta Monkeys.';

@@ -142,6 +142,13 @@ const ROWS: Row[] = [
     text: 'The game refused (not_ready): Not ready. Board: round 6, lives 1, cash 650. It is not ready yet; get_tower shows the cooldown.',
   },
   {
+    name: 'a popup button that would not press',
+    tool: 'dismiss_popup',
+    args: { button: 'Continue', userDecision: true },
+    reply: onScreen('loading', { error: error('rejected_by_game', 'The game did not press popup:Continue.', { reason: 'not_ready' }) }),
+    text: 'The game refused (not_ready): The game did not press popup:Continue. The popup is still opening; call dismiss_popup again in a moment.',
+  },
+  {
     name: 'an exception inside a step',
     tool: 'place_tower',
     args: { towerType: 'DartMonkey', at: { x: 0, y: 0 } },

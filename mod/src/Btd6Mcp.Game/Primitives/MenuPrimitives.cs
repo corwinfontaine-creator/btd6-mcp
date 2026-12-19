@@ -196,7 +196,7 @@ public sealed partial class GameWorld
             if (popup == null) return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "no popup is open");
             var label = GameAccess.Fold(path.Substring(PopupButtonPrefix.Length));
             foreach (var b in PopupButtons(popup))
-                if (GameAccess.Fold(LabelOf(b)) == label)
+                if (GameAccess.Fold(LabelOf(b)) == label || GameAccess.Fold(NameLabel(b)) == label)
                 {
                     button = b;
                     break;
