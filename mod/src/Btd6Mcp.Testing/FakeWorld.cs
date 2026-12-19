@@ -80,6 +80,8 @@ public sealed class FakeWorld : IGameWorld
     private int _transitionLeft;
     private string? _afterTransition;
     private int _loadingLeft;
+    private int _popupClosingLeft;
+    private Action? _afterPopupClose;
     private Action? _afterLoad;
     private int _loadElapsed;
     private bool _loadPopupShown;
@@ -158,6 +160,11 @@ public sealed class FakeWorld : IGameWorld
             _screen = next;
             _afterTransition = null;
             if (_spec.LobbyOnOpen.TryGetValue(next, out var lobby)) _lobby[next] = lobby;
+        }
+        if (_popupClosingLeft > 0 && --_popupClosingLeft == 0 && _afterPopupClose is { } closed)
+        {
+            _afterPopupClose = null;
+            closed();
         }
         if (_loadingLeft > 0 && _spec.LoadPopup is { } lp && !_loadPopupShown && ++_loadElapsed >= lp.AfterFrames)
         {
@@ -624,6 +631,13 @@ public sealed class FakeWorld : IGameWorld
         {
             var label = popup.View.Buttons.FirstOrDefault(b => UiPaths.PopupButton(b) == path);
             if (label is null) return No(RejectionReasons.Other);
+            if (_spec.PopupCloseFrames > 0)
+            {
+                // Like the game: the popup stays up while it animates out, then closes.
+                _popupClosingLeft = _spec.PopupCloseFrames;
+                _afterPopupClose = () => { _popup = null; popup.OnPress?.Invoke(label); };
+                return Ok();
+            }
             _popup = null;
             popup.OnPress?.Invoke(label);
             return Ok();

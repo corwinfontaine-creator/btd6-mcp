@@ -77,7 +77,10 @@ public sealed partial class GameWorld
         switch (kind)
         {
             case NameKinds.TowerType:
+                // Heroes are Tower Types too (place_tower places the selected Hero, design §3.2), as
+                // FakeWorld already assumed; live, 58.2, place_tower "Quincy" answered unknown_name without them.
                 if (model.towerSet != null) foreach (var d in model.towerSet) Add(d?.towerId);
+                if (model.heroSet != null) foreach (var d in model.heroSet) Add(d?.towerId);
                 break;
             case NameKinds.Hero:
                 if (model.heroSet != null) foreach (var d in model.heroSet) Add(d?.towerId);
@@ -116,6 +119,8 @@ public sealed partial class GameWorld
                 break;
             case NameKinds.Mode:
                 foreach (var m in Il2CppAssets.Scripts.Models.Difficulty.ModeType.allModes) Add(m);
+                // The game's id for CHIMPS is "Clicks"; players say CHIMPS (live, 58.2).
+                if (entries.Exists(e => e.Id == "Clicks")) entries.Add(new NameEntry("Clicks", "CHIMPS"));
                 break;
             default:
                 return new NamesView(kind, entries);

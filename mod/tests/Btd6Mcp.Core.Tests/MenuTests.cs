@@ -231,6 +231,24 @@ public class MenuTests
         Assert.Equal("title", (string?)rig.Observe("screen").Body["screen"]!["id"]);
     }
 
+    [Fact]
+    public void Press_popup_waits_for_a_popup_that_takes_seconds_to_animate_out()
+    {
+        // Live, 58.2: the CHIMPS rules popup closed after OK, but more slowly than 60 frames,
+        // so dismiss_popup wrongly answered "Timed out waiting for the popup to close".
+        var rig = new CoreRig("""
+            { "screen": "in_match", "popupCloseFrames": 150,
+              "mode": { "map": "Tutorial", "difficulty": "Hard", "mode": "Clicks", "flaggable": false },
+              "match": { "id": "m-1", "cash": 650 },
+              "popup": { "title": "C.H.I.M.P.S.", "body": "The true test of a BTD master.", "buttons": ["OK"] } }
+            """);
+
+        var r = rig.Run("press_popup", """{"button":"OK"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Null(r.Body["screen"]!["popup"]);
+    }
+
     private const string ModdedClient = """
         { "screen": "title",
           "popup": { "title": "Modded Client", "body": "You are using a modified game client.", "buttons": ["Continue", "Logout", "Close Game"] } }

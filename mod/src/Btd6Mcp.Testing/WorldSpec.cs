@@ -42,6 +42,9 @@ public sealed class WorldSpec
     public int TransitionFrames { get; set; } = 2;
     public int LoadFrames { get; set; } = 30;
 
+    /// <summary>Frames a pressed popup stays on screen while it animates out (live, 58.2: the CHIMPS rules popup took over 60).</summary>
+    public int PopupCloseFrames { get; set; }
+
     /// <summary>Frames the Screen stays transitioning at the start; -1 for ever.</summary>
     public int TransitioningFrames { get; set; }
 

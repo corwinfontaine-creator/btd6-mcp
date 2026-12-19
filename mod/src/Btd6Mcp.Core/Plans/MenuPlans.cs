@@ -173,6 +173,9 @@ internal static class MenuPlans
         }
     }
 
+    /// <summary>About 5 s: longer than any popup's closing animation (live, 58.2: the CHIMPS rules popup took over 1 s).</summary>
+    internal const int PopupClosingFrames = 300;
+
     /// <summary>About 3 s at 60 frames a second: longer than any popup's opening animation.</summary>
     internal const int PopupOpeningFrames = 180;
 
@@ -348,7 +351,7 @@ internal static class MenuPlans
         var label = PlanContext.ResolveIn("popup_button", input, popup.Buttons.Select(b => new NameEntry(b, b)).ToList());
         foreach (var s in PressPopupButton(ctx, UiPaths.PopupButton(label))) yield return s;
         var obs = new Ref<Observation>();
-        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not { } now || now.Title != popup.Title || now.Body != popup.Body, obs, 60, "the popup to close"))
+        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not { } now || now.Title != popup.Title || now.Body != popup.Body, obs, PopupClosingFrames, "the popup to close"))
             yield return s;
         yield return new Step.Done(new JsonObject { ["pressed"] = label, ["title"] = popup.Title });
     }
