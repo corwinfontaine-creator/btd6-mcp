@@ -52,7 +52,7 @@ Hero Panel control ids: `level_up`, `spell:<CorvusSpellType>`, `shop:<Geraldo it
 | `SetTargeting` | `TowerPrimitives.cs` | `SetNextTowerTargetType(inputId, id, false)` repeated to reach the option, in `Def.targetTypes` order | the Tower reports that Targeting |
 | `SetTargetPoint` | `TowerPrimitives.cs` | `ApplyTargetTypeData(inputId, id, tower.TargetType, pos)` | the queue drains |
 | `ActivateAbility` | `TowerPrimitives.cs` | `ActivateAbility(inputId, ability.Id)` | the Ability is no longer ready |
-| `PanelControl` | `HeroPanelPrimitives.cs` | `PurchaseHeroLevelUp(inputId, id, callback)`; `ActivateCorvusSpell(inputId, spell.corvusSpellModel)`; `CheckGeraldoPurchaseLocation(pos, inputId, model)` then `PurchaseGeraldoItem(inputId, pos, model)`; `PerformTsmThemeAction(inputId, id, button, info)` | callback / drain / stock went down / drain |
+| `PanelControl` | `HeroPanelPrimitives.cs` | `PurchaseHeroLevelUp(inputId, id, callback)`; `ActivateCorvusSpell(inputId, spell.corvusSpellModel)`; `PerformTsmThemeAction(inputId, id, button, info)` (Geraldo items go through `Prime`/`Commit`, ADR 0004) | callback / drain / drain |
 | `Prime` | `PrimePrimitives.cs` | `InputManager.PrimePower(PowerButton, PowerModel)`, `PrimeInsta(StandardInstaTowerButton, TowerModel)`, `PrimeTowerShopItem(TowerBasedShopMenuItemUi, model)`, with the game's own button found by `Resources.FindObjectsOfTypeAll` | the input mode is entered |
 | `Commit` | `PrimePrimitives.cs` | `InputManager.cursorPositionWorld = pos`, then `TryPlace()` | the mode closed and the owned count went down by one |
 | `CancelPrime` | `PrimePrimitives.cs` | `ExitPowerMode` / `ExitInstaMode` / `ExitGeraldoItemMode`, else `CancelAllPlacementActions` | at once |

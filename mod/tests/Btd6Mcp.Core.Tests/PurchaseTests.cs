@@ -258,7 +258,7 @@ public class PurchaseTests
               "towerTypes": [ { "id": "Geraldo", "name": "Geraldo", "kind": "hero", "cost": 600 } ],
               "towers": [ { "id": 3, "type": "Geraldo", "at": { "x": 30, "y": 30 } } ],
               "hero": { "type": "Geraldo", "towerId": 3, "level": 4,
-                        "panel": [ { "id": "ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 },
+                        "panel": [ { "id": "shop:ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 },
                                    { "id": "Stance", "kind": "button", "label": "Stance", "available": true } ] }
             }
             """);
@@ -270,5 +270,27 @@ public class PurchaseTests
         var button = rig.Run("hero_panel", """{"control":"Stance"}""");
         Assert.True(button.Ok, button.Raw);
         Assert.Equal(new[] { "Prime", "Commit", "PanelControl" }, rig.World.Actuated.Select(p => p.GetType().Name));
+    }
+
+    [Fact]
+    public void A_Geraldo_shop_item_is_primed_by_its_bare_item_name_not_its_panel_control_id()
+    {
+        var rig = new CoreRig("""
+            {
+              "screen": "in_match", "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+              "match": { "cash": 650 },
+              "towerTypes": [ { "id": "Geraldo", "name": "Geraldo", "kind": "hero", "cost": 600 } ],
+              "towers": [ { "id": 3, "type": "Geraldo", "at": { "x": 30, "y": 30 } } ],
+              "hero": { "type": "Geraldo", "towerId": 3, "level": 4,
+                        "panel": [ { "id": "shop:ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 } ] }
+            }
+            """);
+
+        var r = rig.Run("hero_panel", """{"control":"shop:ShootyTurret","at":{"x":50,"y":50}}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("shop:ShootyTurret", (string?)r.Result!["control"]);
+        Assert.Equal("ShootyTurret", rig.World.Actuated.OfType<Primitive.Prime>().Single().Item);
+        Assert.Equal(530, (double)r.Body["board"]!["cash"]!);
     }
 }

@@ -9,17 +9,11 @@ namespace Btd6Mcp.Game.World;
 
 /// <summary>
 /// The <c>hero</c> lens: the Hero Level, the Cash price of the next one, and the Hero Panel as a
-/// generic list of controls. Control ids: <c>level_up</c>, <c>spell:&lt;CorvusSpellType&gt;</c>,
-/// <c>shop:&lt;Geraldo item name&gt;</c>, <c>ui:&lt;selection-menu button id&gt;</c>. All read live;
+/// generic list of controls, with ids shaped as <see cref="HeroPanelIds"/> says. All read live;
 /// no hero data is hardcoded (ADR 0006).
 /// </summary>
 public sealed partial class GameWorld
 {
-    internal const string LevelUpControl = "level_up";
-    internal const string SpellPrefix = "spell:";
-    internal const string ShopPrefix = "shop:";
-    internal const string UiPrefix = "ui:";
-
     private static IEnumerable<CapabilitySpec> HeroNeeds()
     {
         yield return Spec(ProbeRunner.Lens(Lenses.Hero),
@@ -67,10 +61,10 @@ public sealed partial class GameWorld
 
         // Buying the next Hero Level with Cash: the game's own PurchaseHeroLevelUp.
         if (levelUpPrice is double p)
-            panel.Add(new HeroPanelControl(LevelUpControl, HeroPanelKinds.Button, "Level up", p <= cash, p,
+            panel.Add(new HeroPanelControl(HeroPanelIds.LevelUp, HeroPanelKinds.Button, "Level up", p <= cash, p,
                 p <= cash ? null : RejectionReasons.CannotAfford));
         else
-            panel.Add(new HeroPanelControl(LevelUpControl, HeroPanelKinds.Button, "Level up", false, null, RejectionReasons.TierBlocked));
+            panel.Add(new HeroPanelControl(HeroPanelIds.LevelUp, HeroPanelKinds.Button, "Level up", false, null, RejectionReasons.TierBlocked));
 
         AddCorvusSpells(panel, bridge, input);
         AddGeraldoShop(panel, bridge, input, cash, tts);
@@ -91,7 +85,7 @@ public sealed partial class GameWorld
             if (spell == null) continue;
             var status = bridge.GetCorvusSpellStatus(type, input);
             var name = type.ToString();
-            panel.Add(new HeroPanelControl(SpellPrefix + name, HeroPanelKinds.Spell, GameAccess.Localize(name),
+            panel.Add(new HeroPanelControl(HeroPanelIds.SpellPrefix + name, HeroPanelKinds.Spell, GameAccess.Localize(name),
                 status.canSpellBeCast, null, status.canSpellBeCast ? null : RejectionReasons.NotReady));
         }
     }
@@ -107,7 +101,7 @@ public sealed partial class GameWorld
             string? reason = null;
             if (item.remaining <= 0) reason = RejectionReasons.NoneOwned;
             else if (price > cash) reason = RejectionReasons.CannotAfford;
-            panel.Add(new HeroPanelControl(ShopPrefix + item.name, HeroPanelKinds.ShopItem, GameAccess.Localize(item.name),
+            panel.Add(new HeroPanelControl(HeroPanelIds.ShopItem(item.name), HeroPanelKinds.ShopItem, GameAccess.Localize(item.name),
                 reason == null, price, reason));
         }
     }
@@ -131,7 +125,7 @@ public sealed partial class GameWorld
         foreach (var entry in info)
         {
             if (string.IsNullOrEmpty(entry.Key)) continue;
-            panel.Add(new HeroPanelControl(UiPrefix + entry.Key, HeroPanelKinds.Mode, GameAccess.Localize(entry.Key), true));
+            panel.Add(new HeroPanelControl(HeroPanelIds.UiPrefix + entry.Key, HeroPanelKinds.Mode, GameAccess.Localize(entry.Key), true));
         }
     }
 }

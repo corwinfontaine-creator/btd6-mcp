@@ -285,6 +285,10 @@ public sealed class FakeWorld : IGameWorld
         })).ToList(),
         new List<TrackView>());
 
+    /// <summary>The Hero Panel shop control selling the Geraldo item with this bare name.</summary>
+    private HeroPanelControl? ShopControl(string itemName) =>
+        _hero?.Panel.FirstOrDefault(x => x.Kind == HeroPanelKinds.ShopItem && x.Id == HeroPanelIds.ShopItem(itemName));
+
     private HeroView HeroView(bool withPanel) =>
         new(_hero!.Type, _hero.TowerId, _hero.Level, _hero.Level >= 20 ? null : _hero.LevelUpPrice, withPanel ? _hero.Panel : null);
 
@@ -469,6 +473,8 @@ public sealed class FakeWorld : IGameWorld
                 if (!inMatch || _hero?.TowerId != pc.TowerId) return No(RejectionReasons.Other, "no hero");
                 var control = _hero.Panel.FirstOrDefault(x => x.Id == pc.Control);
                 if (control is null) return No(RejectionReasons.UiChanged);
+                // Like GameWorld: a Geraldo item is placed only through Prime then Commit (ADR 0004).
+                if (control.Kind == HeroPanelKinds.ShopItem) return No(RejectionReasons.Other, "unknown Hero Panel control " + pc.Control);
                 if (!control.Available) return No(control.Reason ?? RejectionReasons.NotReady);
                 if (control.Price is { } price)
                 {
@@ -484,7 +490,8 @@ public sealed class FakeWorld : IGameWorld
                 {
                     case PrimeKinds.Power when _powers.TryGetValue(pr.Item, out var n) && n > 0:
                     case PrimeKinds.Insta when _instas.TryGetValue(pr.Item, out var k) && k > 0:
-                    case PrimeKinds.ShopItem when _hero?.Panel.Any(x => x.Id == pr.Item && x.Available) == true:
+                    // Like GameWorld's GetGeraldoItemWithName: the bare item name, not the panel control id.
+                    case PrimeKinds.ShopItem when ShopControl(pr.Item) is { Available: true }:
                         _prime = (pr.Kind, pr.Item);
                         return Ok();
                     default:
@@ -512,7 +519,7 @@ public sealed class FakeWorld : IGameWorld
                     }
                     default:
                     {
-                        var control = _hero!.Panel.First(x => x.Id == prime.Item);
+                        var control = ShopControl(prime.Item)!;
                         if (!CanStand(cm.At)) return No(RejectionReasons.InvalidPlacement);
                         if (control.Price is { } price)
                         {
