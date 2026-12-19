@@ -120,3 +120,19 @@ describe('example (c): an Action attempted in a race', () => {
     );
   });
 });
+
+describe('continue_after_defeat: the other Purchase tool', () => {
+  it('quotes the Monkey Money continue first, with the board of the lost Match', async () => {
+    fake = new FakeBridge();
+    h = await connect({ bridge: fake });
+    const quote = { quoteId: 'q2', item: 'DefeatContinue', price: 65, currency: 'MonkeyMoney', balance: 400, balanceAfter: 335, expiresInSec: 120 };
+    const lost = { ...inMatch({ board: { round: 40, lives: 0, cash: 120 }, error: error('confirmation_required', 'Confirm the purchase.', { quote }) }) };
+    (lost.screen as Record<string, unknown>).id = 'defeat';
+    fake.expect({ endpoint: 'run', body: { plan: 'defeat_continue', args: {}, confirm: false }, reply: lost });
+    const result = await h.client.callTool({ name: 'continue_after_defeat', arguments: { confirm: false } });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toBe(
+      'Continuing after defeat costs 65 Monkey Money (you have 400, after: 335). Nothing bought. Board: round 40, lives 0, cash 120. Call continue_after_defeat again with confirm: true, quoteId: q2 within 120 s.',
+    );
+  });
+});
