@@ -13,6 +13,8 @@ namespace Btd6Mcp.Core.Transport;
 /// <summary>
 /// <see cref="HttpListener"/> on <c>http://127.0.0.1:port/</c> (or localhost). One background
 /// accept thread; each request is answered asynchronously so long-polls do not block others.
+/// The prefix alone does not keep LAN peers out, so every request first passes
+/// <see cref="Endpoint.RefuseUnlessLoopback"/>.
 /// </summary>
 public sealed class HttpListenerAdapter : IListener
 {
@@ -49,6 +51,11 @@ public sealed class HttpListenerAdapter : IListener
     {
         try
         {
+            if (Endpoint.RefuseUnlessLoopback(ctx.Request.RemoteEndPoint?.Address) is { } refusal)
+            {
+                await Respond(ctx, refusal).ConfigureAwait(false);
+                return;
+            }
             var headers = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string? k in ctx.Request.Headers.AllKeys)
                 if (k is not null) headers[k.ToLowerInvariant()] = ctx.Request.Headers[k] ?? "";
@@ -66,17 +73,22 @@ public sealed class HttpListenerAdapter : IListener
                 body = ms.Length > Endpoint.MaxBodyBytes ? null : ms.ToArray();
             }
             var res = await onRequest(new IncomingRequest(ctx.Request.HttpMethod, ctx.Request.RawUrl ?? "/", headers, body)).ConfigureAwait(false);
-            var bytes = Encoding.UTF8.GetBytes(res.Body);
-            ctx.Response.StatusCode = res.Status;
-            ctx.Response.ContentType = "application/json; charset=utf-8";
-            ctx.Response.ContentLength64 = bytes.Length;
-            await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
-            ctx.Response.Close();
+            await Respond(ctx, res).ConfigureAwait(false);
         }
         catch
         {
             try { ctx.Response.Abort(); } catch { /* client went away */ }
         }
+    }
+
+    private static async Task Respond(HttpListenerContext ctx, WireResponse res)
+    {
+        var bytes = Encoding.UTF8.GetBytes(res.Body);
+        ctx.Response.StatusCode = res.Status;
+        ctx.Response.ContentType = "application/json; charset=utf-8";
+        ctx.Response.ContentLength64 = bytes.Length;
+        await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+        ctx.Response.Close();
     }
 
     public void Stop()

@@ -81,6 +81,32 @@ public sealed class EndpointTests : IDisposable
     }
 
     [Theory]
+    [InlineData("192.168.1.20")]
+    [InlineData("10.0.0.5")]
+    [InlineData("fe80::1")]
+    public void A_peer_that_is_not_loopback_is_refused_with_403(string address)
+    {
+        var refusal = Endpoint.RefuseUnlessLoopback(IPAddress.Parse(address));
+
+        Assert.NotNull(refusal);
+        Assert.Equal(403, refusal!.Status);
+        var body = JsonNode.Parse(refusal.Body)!;
+        Assert.Equal("unauthorized", (string?)body["code"]);
+        Assert.False((bool)body["retryable"]!);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("::1")]
+    [InlineData("::ffff:127.0.0.1")]
+    public void A_loopback_peer_is_let_through(string address) =>
+        Assert.Null(Endpoint.RefuseUnlessLoopback(IPAddress.Parse(address)));
+
+    [Fact]
+    public void A_peer_with_no_known_address_is_refused() =>
+        Assert.Equal(403, Endpoint.RefuseUnlessLoopback(null)!.Status);
+
+    [Theory]
     [MemberData(nameof(Kinds))]
     public void A_body_over_one_mebibyte_is_400(ListenerKind kind)
     {
