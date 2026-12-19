@@ -45,6 +45,14 @@ A region of a **Map** with one terrain kind (land, water, track, blocked) that d
 A point on a **Map** in the game's own board coordinates, origin at the centre, independent of window size. Every position this project talks about is a **World Position**.
 _Avoid_: Screen position, pixel, coordinates (unqualified)
 
+**Screen**:
+The view the player is on: the title screen, a menu (main menu, map select, hero select, Monkey Knowledge), loading, in a **Match**, or the victory or defeat view.
+_Avoid_: Page, scene, menu (a menu is one kind of **Screen**)
+
+**Turn Report**:
+What Claude is told after any call made during a **Match**: the outcome, the **Cash**, **Lives** and **Round**, and what changed on the board since the previous **Turn Report**, including changes Claude did not cause.
+_Avoid_: State dump, status
+
 ## Towers
 
 **Tower**:
