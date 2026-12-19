@@ -1,0 +1,15 @@
+{
+  "name": "edge-race-lobby",
+  "description": "GatedWorld re-reads the Screen before every action primitive: a menu Plan that lands in a race lobby is stopped at its next primitive.",
+  "world": {
+    "screen": "main_menu",
+    "lobbyOnOpen": { "store": { "map": "Tutorial", "difficulty": "Medium", "mode": "Race", "flaggable": true } },
+    "profile": { "monkeyMoney": 5000 },
+    "shelf": [ { "kind": "power", "id": "CashDrop", "name": "Cash Drop", "price": 300 } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "purchase", "args": { "item": { "kind": "power", "id": "Cash Drop" } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "refused_flaggable_mode", "details": { "mode": "Race", "readsAllowed": true } }, "screen": { "id": "store" } } },
+      "actuated": ["OpenMenu"] }
+  ]
+}

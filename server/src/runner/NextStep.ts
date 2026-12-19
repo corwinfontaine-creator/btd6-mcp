@@ -1,0 +1,152 @@
+/**
+ * NextStep (design §1.2): error code and Screen → the tool to call next. The
+ * mod reports facts; only the server knows tool names.
+ */
+import type { ScreenView } from '../protocol/types.js';
+import { num, place, pos } from './words.js';
+
+export interface HintError {
+  code: string;
+  message?: string;
+  details?: Record<string, unknown> | null | undefined;
+}
+
+/** Plan names the mod may suggest, as the tools Claude calls. */
+const PLAN_TOOLS: Record<string, string> = {
+  quit: 'quit_to_menu',
+  restart: 'restart_match',
+  freeplay: 'enter_freeplay',
+  defeat_continue: 'continue_after_defeat',
+  press_popup: 'dismiss_popup',
+  hero_panel: 'use_hero_panel',
+  place_insta: 'place_insta_monkey',
+  await: 'wait_for',
+  capture: 'screenshot',
+};
+
+const MENU_SCREENS = ['title', 'main_menu', 'map_select', 'difficulty_select', 'mode_select', 'hero_select', 'monkey_knowledge', 'store', 'other_menu'];
+
+function toolFor(plan: string): string {
+  return PLAN_TOOLS[plan] ?? plan;
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function wrongScreen(details: Record<string, unknown>, screen: ScreenView | undefined): string {
+  const actual = typeof details.actual === 'string' ? details.actual : (screen?.id ?? 'unknown');
+  const expected = list(details.expected).map(String);
+  const where = `You are ${place(actual)}.`;
+  if (details.suggest === 'start_match') return `${where} Call start_match or continue_save first.`;
+  if (typeof details.suggest === 'string') return `${where} Call ${toolFor(details.suggest)} first.`;
+  if (expected.includes('in_match')) return `${where} Call start_match or continue_save first.`;
+  if (expected.includes('victory')) return `${where} That needs the victory Screen: win the Match first.`;
+  if (expected.includes('defeat')) return `${where} That needs the defeat Screen.`;
+  if (actual === 'in_match' || actual === 'victory' || actual === 'defeat') {
+    if (expected.some((e) => MENU_SCREENS.includes(e))) return `${where} Call quit_to_menu first.`;
+  }
+  return where;
+}
+
+function rejected(details: Record<string, unknown>, tool: string): string {
+  switch (details.reason) {
+    case 'cannot_afford':
+      return 'Earn more Cash first (play_round), then retry.';
+    case 'invalid_placement': {
+      const nearest = list(details.nearest) as Array<{ x: number; y: number }>;
+      if (nearest.length > 0) return `Retry ${tool} at one of these: ${nearest.map(pos).join(', ')}.`;
+      return 'Pick another spot: check_placement or screenshot helps.';
+    }
+    case 'locked':
+      return 'It is locked in the Profile; get_profile lists the Unlocks.';
+    case 'not_ready':
+      if (tool === 'dismiss_popup') return 'The popup is still opening; call dismiss_popup again in a moment.';
+      return 'It is not ready yet; get_tower shows the cooldown.';
+    case 'none_owned':
+      return 'None is owned; get_profile lists owned Powers and Insta Monkeys.';
+    case 'tower_limit':
+      return 'This Mode allows no more of that Tower Type.';
+    case 'tier_blocked':
+      return 'The other Upgrade Paths block that Tier; get_tower shows which paths are open.';
+    case 'ui_changed':
+      return 'The game layout changed and the mod needs an update; nothing was pressed.';
+    default:
+      return '';
+  }
+}
+
+/** An account-decision popup: the user picks the button, then dismiss_popup says so. */
+function askUser(buttons: string[]): string {
+  return `ask the user which button to press (${buttons.join(', ')}), then call dismiss_popup with that button and userDecision: true.`;
+}
+
+export function hint(error: HintError, screen: ScreenView | undefined, tool: string): string {
+  const d = error.details ?? {};
+  switch (error.code) {
+    case 'wrong_screen':
+      return wrongScreen(d, screen);
+    case 'not_settled':
+      return 'The game is loading or changing Screen; call the tool again in a moment.';
+    case 'unexpected_popup': {
+      const buttons = list(d.buttons ?? screen?.popup?.buttons).map(String);
+      if (d.accountDecision === true) return `It is a decision about the player's account: ${askUser(buttons)}`;
+      return `Read it, then call dismiss_popup with one of: ${buttons.join(', ')}.`;
+    }
+    case 'busy':
+      return 'Another Action is still running; wait for it (wait_for) and retry.';
+    case 'refused_flaggable_mode':
+      return 'get_match and screenshot still work.';
+    case 'unknown_name': {
+      const suggestions = list(d.suggestions).map(String);
+      const kind = typeof d.kind === 'string' ? d.kind : '';
+      const lookup = kind === 'map' ? 'Check the Map name' : kind === 'power' ? 'get_profile lists owned Powers' : 'list_tower_types lists the names';
+      return suggestions.length > 0 ? `Did you mean: ${suggestions.join(', ')}? ${lookup}.` : `${lookup}.`;
+    }
+    case 'rejected_by_game':
+      return rejected(d, tool);
+    case 'confirmation_required': {
+      if (d.reason === 'account_decision') {
+        const buttons = list(d.buttons ?? screen?.popup?.buttons).map(String);
+        const ask = askUser(buttons);
+        return ask.charAt(0).toUpperCase() + ask.slice(1);
+      }
+      const quote = d.quote as { quoteId?: string; expiresInSec?: number } | undefined;
+      return `Call ${tool} again with confirm: true, quoteId: ${quote?.quoteId ?? '?'} within ${num(quote?.expiresInSec ?? 120)} s.`;
+    }
+    case 'quote_expired':
+    case 'price_changed': {
+      const quote = d.quote as { quoteId?: string; expiresInSec?: number } | undefined;
+      return `Tell the user the new price; if they agree, call ${tool} with confirm: true, quoteId: ${quote?.quoteId ?? '?'} within ${num(quote?.expiresInSec ?? 120)} s.`;
+    }
+    case 'save_exists':
+      return `Call continue_save to resume it, or start_match with onSave: "overwrite" to replace it (ask the user first).`;
+    case 'unsupported':
+      return 'This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.';
+    case 'unsupported_by_mod':
+      return 'Update the btd6-mcp mod to use this tool.';
+    case 'wait_timeout':
+      return 'Nothing was undone; call wait_for to keep waiting.';
+    case 'cancelled':
+      switch (d.reason) {
+        case 'match_restarted':
+          return 'The Match was restarted; call get_match.';
+        case 'match_quit':
+          return 'The Match was quit; call get_status.';
+        case 'mod_restarted':
+          return 'The mod restarted; call get_status.';
+        default:
+          return '';
+      }
+    case 'game_exception':
+      return 'Call get_match to see what happened before retrying.';
+    case 'mod_not_running':
+      return 'Start Bloons TD 6 with the btd6-mcp mod installed, then call get_status.';
+    case 'token_mismatch':
+      return 'Restart the game so the mod rewrites connection.json, or fix BTD6_MCP_TOKEN.';
+    case 'protocol_mismatch':
+      return 'The mod and this server speak different protocol versions; update both.';
+    default:
+      return '';
+  }
+}

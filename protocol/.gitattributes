@@ -1,0 +1,2 @@
+protocol/cassettes/*.jsonl text eol=lf
+protocol/scenarios/*.json text eol=lf

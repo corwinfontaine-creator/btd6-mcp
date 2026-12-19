@@ -1,0 +1,35 @@
+{
+  "name": "b-purchase-quote-rules",
+  "description": "Quotes are bound to item and price, single use and expire after 120 s; confirm without a live quote id is a fresh quote, never a blind buy.",
+  "world": {
+    "screen": "monkey_knowledge",
+    "profile": { "knowledgePoints": 40 },
+    "shelf": [ { "kind": "monkey_knowledge", "id": "MoreCash", "name": "More Cash", "price": 1 },
+               { "kind": "monkey_knowledge", "id": "BiggerBananas", "name": "Bigger Bananas", "price": 3 } ]
+  },
+  "steps": [
+    { "call": "run", "note": "confirm without a quote id",
+      "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "MoreCash" } }, "confirm": true, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "confirmation_required", "details": { "quote": { "quoteId": "q1", "price": 1 } } } } },
+      "actuated": ["PressButton"] },
+    { "call": "run", "note": "a quote for another item",
+      "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "BiggerBananas" } }, "confirm": true, "quoteId": "q1", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "confirmation_required", "details": { "quote": { "quoteId": "q2", "item": "BiggerBananas", "price": 3 } } } } },
+      "actuated": ["PressButton"] },
+    { "world": { "op": "setShelfPrice", "id": "BiggerBananas", "price": 4 } },
+    { "call": "run", "note": "the shown price moved",
+      "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "BiggerBananas" } }, "confirm": true, "quoteId": "q2", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "price_changed", "details": { "quote": { "quoteId": "q3", "price": 4, "balance": 40, "balanceAfter": 36 } } } } },
+      "actuated": ["PressButton"] },
+    { "frames": 7260, "note": "121 seconds" },
+    { "call": "run", "note": "q3 is too old",
+      "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "BiggerBananas" } }, "confirm": true, "quoteId": "q3", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "quote_expired", "details": { "quote": { "quoteId": "q4", "price": 4 } } } } },
+      "actuated": ["PressButton"] },
+    { "call": "run", "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "BiggerBananas" } }, "confirm": true, "quoteId": "q4", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "item": "BiggerBananas", "spent": 4, "balanceAfter": 36 } } } },
+    { "call": "run", "note": "q4 was used",
+      "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "MoreCash" } }, "confirm": true, "quoteId": "q4", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "confirmation_required" } } } }
+  ]
+}

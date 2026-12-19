@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test adapters: FakeWorld, ManualFrames, the scenario loader, the cassette recorder. -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <RootNamespace>Btd6Mcp.Testing</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Btd6Mcp.Core\Btd6Mcp.Core.csproj" />
+  </ItemGroup>
+</Project>

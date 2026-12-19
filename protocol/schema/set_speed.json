@@ -1,0 +1,15 @@
+{
+  "title": "set_speed args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "fastForward": {
+      "description": "Fast forward on or off; unchanged when omitted.",
+      "type": "boolean"
+    },
+    "autoStart": {
+      "description": "Start each Round automatically; unchanged when omitted.",
+      "type": "boolean"
+    }
+  }
+}

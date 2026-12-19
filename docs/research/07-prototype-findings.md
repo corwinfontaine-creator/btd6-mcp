@@ -24,7 +24,68 @@ A throwaway mod (`PROTOTYPE-HttpSpike`, kept on the `prototype/http-spike` branc
 
 ## Traps found
 
+- Reads outside a Match used to answer with empty lenses (`get_map` on the title screen said "Map undefined: 0 Placement Areas"). The in-Match lenses now answer `wrong_screen` outside in_match, victory and defeat.
+- Ninja Kiwi's open data lists races weeks ahead: `get_current_events` must split "running now" (start <= now < end) from "coming up".
+
 - `GameExt.IsAccountFlagged(Game)` throws `NullReferenceException` on the title screen, before the profile loads. Guard every profile read on screen state.
 - The Unity `position` of a tower's simulation object is 3D. The board's y is not `position.y`, which read 0 for a tower placed at y = -40. Read the simulation's own 2D position. The live conformance run must check that a placed tower reports the coordinates it was placed at.
-- On the first launch with mods, the title screen leads to Ninja Kiwi's **"Modded Client"** popup (Continue / Logout / Close Game). It is a decision about the player's account. The mod must never press it: report it as `unexpected_popup`, and leave it to the user.
+- On the first launch with mods, the title screen leads to Ninja Kiwi's **"Modded Client"** popup (Continue / Logout / Close Game). It is a decision about the player's account (an **Account Decision**). The mod never presses it on its own: it is reported as `unexpected_popup` with `accountDecision: true`, and it blocks every Action. Live conformance on 58.2 showed that refusing it outright dead-ends every session after a launch, so `press_popup` (`dismiss_popup`) presses it only with `userDecision: true`, after the user chose the button; without it the answer is `confirmation_required` (`reason: "account_decision"`). The button is pressed through `popup:<label>`, not a GameObject path.
 - Clicking the title screen's START needs real input, because a background click into the Unity window is refused. The mod needs a title-screen-to-main-menu primitive that goes through the game's own handler, or the user presses START.
+- **Loads take seconds, not frames.** On 58.2, `continue_save` from the main menu and `start_match` right after the title screen's START took 2-10 s (hundreds of frames) to reach the Match; the `LoadMatch`/`ContinueSave` receipt only settles once `LoadGame` is called, after `CloseAllMenus`, the transition and the 1 s pause. Waiting 30 frames for the receipt failed a load that was going fine. The Match-flow Plans now wait on the Screen until their own deadline, and the title load can raise the Modded Client popup part-way through (reported as `unexpected_popup`, `accountDecision: true`).
+- **An unknown menu name hangs the menus.** A quote-only `purchase` of a Power opened the placeholder menu name `StoreMenu`. `MenuManager` took it as its current menu and stayed `IsTransitioning` for ever (the screen lens read `store`, by substring, with `transitioning: true` on every read; the ui lens showed only `/Canvas/ForegroundScreen/CashInfo/MoreBtn/Button`), so every later Plan answered `not_settled` until the game restarted. Menu Plans now close the menus back to the main menu when a menu has not settled within 5 s, only pinned names are opened, and the screen lens maps names exactly.
+
+## Menu names
+
+Status: **unverified-live** unless marked otherwise. Pinned 2026-12-19 from primary sources; a live run must confirm each one (`GetCurrentMenuName()` on the Screen) before it counts as proven. The game's own constants live in `Il2CppAssets.Scripts.SceneNames` (one static string property per menu; checked by name with the signature printer against the 58.2 interop, values not read). Mod Helper compares those constants with `MenuManager.GetCurrentMenuName()` (`RoundSetChanger.ShowOnMenus`), so a menu's name is its `SceneNames` value.
+
+| Screen | Menu name | Opened by name? | Sources |
+|---|---|---|---|
+| main_menu | `MainMenuUi` | no (reached by START, `CloseAllMenus`) | **verified live** (this file); Mod Helper `Api/Testing/ModTest.cs` `MainMenuScene` at gurrenm3/BTD-Mod-Helper@1ba9e4e; knowledge-dumper `Mod.cs` |
+| monkey_knowledge | `KnowledgeMainUI` | yes | Antonzlo/btd6-knowledge-dumper@2d1fb0e (2026-12-02) `Mod.cs`: `Menus.OpenMenu("KnowledgeMainUI", null, false)` from the main menu; `SceneNames.KnowledgeMainUI` |
+| hero_select | `HeroDetailsUI` | yes | knowledge-dumper `Mod.cs`: `Menus.OpenMenu("HeroDetailsUI", null, false)`, buttons `HeroUpgradeDetails.heroButtons`; `SceneNames.HeroDetailsUI` |
+| mode_select | `ModeSelectUI` | no (needs Map and Difficulty picked first) | knowledge-dumper `Mod.cs` (sets `selectedMap`/`selectedDifficulty`, then opens it); Mod Helper `UI/Modded/RoundSetChanger.cs` `SceneNames.ModeSelectUI` |
+| difficulty_select | `DifficultySelectUI` | no | Mod Helper `RoundSetChanger.cs` `SceneNames.DifficultySelectUI` |
+| map_select | `MapSelectUI` | no | Mod Helper `Api/UI/MapSelectUI.cs` (`SceneManager.GetSceneByName("MapSelectUI")`); `SceneNames.MapSelectUI` |
+| store | `StoreUI` | no | `SceneNames.StoreUI` only. The game opens its store through `MenuManager.OpenStore(StoreCategoryFilter, selectedProductId, failureCallback)`; no source opens it by name, and none says where Powers and Insta Monkey packs are sold for Monkey Money (Mod Helper maps `InstaPowersCollectionScreen` to `SceneNames.InstaPowersCollectionUI`, a collection screen) |
+| other_menu (upgrades) | `TowerUpgradesUI` | no | `SceneNames.TowerUpgradesUI` only; no source opens it |
+
+What the mod does with this (`UiPaths.MenuForScreen`, `UiPaths.OpenableScreens`, Probe):
+
+- `prim.OpenMenu.<screen>` is ok only for `monkey_knowledge` and `hero_select`, and GameWorld also refuses a name that differs from the live `SceneNames` value. Every other Screen is degraded, so no Plan opens it.
+- **No shop or buy-button path is pinned.** Neither Mod Helper nor MegaKnowledge (doombubbles/MegaKnowledge@aa178af, `KnowledgeMenu.cs`: selection through `KnowledgeSkillTree.BtnClicked`, no buy button) nor knowledge-dumper presses a purchase button, so `prim.PressButton.shop_<kind>` is degraded for all six kinds (`monkey_knowledge`, `hero`, `tower`, `upgrade`, `power`, `insta`), as are `prim.PressButton.hero_select` (`choose_hero`, `start_match` with `hero`) and `prim.PressButton.defeat_continue`. Those Plans answer `unsupported` before touching the game. Pin each with the debug `ui_inspect` lens on a live run, then drop its degraded entry.
+- Recovery from a menu that never settles: `CloseMenus` force-closes the stuck menu (`MenuManager.ForceCloseMenu(name, true)`, present in the 58.2 interop) and calls `CloseAllMenus()`, the knowledge-dumper's way back to the main menu (`ToMainMenu`). Mod Helper's `ModTest.EnsureOnMainMenuWithNoPopUps` waits for the transition and then calls `GoToMainMenu()`. The stuck case has not been replayed live.
+
+
+## Live conformance, 2026-12-19 (mod 0.1.0, protocol 1.2, BTD6 58.2.12456)
+
+`pnpm conformance:live` passed **24 of 24** steps through the real MCP server, from the main menu:
+- start a Match on Monkey Meadow (Easy) and read it;
+- list Tower Types with Difficulty prices;
+- `check_placement` on the Track: refused, with nearest valid spots;
+- `place_tower` on the Track: refused, with the same spots;
+- place at a nearest valid spot. The reported position equals the requested one, so the Unity `position.y` trap is fixed;
+- upgrade to 0-0-2 (245 Cash);
+- `get_tower`: real upgrade names and prices, and `cannot_afford` reasons;
+- set Targeting to Strong;
+- a screenshot whose World Position grid lands on the towers within about 15 px;
+- `play_round` twice, once on fast forward (Cash 235 → 356 → 493, no Lives lost);
+- sell (refund 291), `get_map` (11 Placement Areas, 1 Track), `restart_match` (a new Match id), `quit_to_menu`;
+- read the Profile, and the current events (running now and coming up, from Ninja Kiwi's Open Data API);
+- `purchase` (quote only): answered `unsupported` honestly and touched nothing.
+
+Also confirmed in earlier runs the same day:
+- **The title screen:** it is reported as `title`. `start_match` presses START through `TitleScreen.OnPlayButtonClicked()`.
+- **The Modded Client popup:**
+  - It appears on top of the post-START loading Screen and **pauses the load until it is answered**.
+  - It ends `start_match` as `unexpected_popup` with `accountDecision: true`.
+  - `dismiss_popup {button, userDecision: true}` presses it mid-load, and the game reaches the main menu.
+- **Saves:** `continue_save` resumed a saved Match. `start_match` refused to overwrite a save without `onSave: "overwrite"`.
+- **Long loads:** they take several seconds. Menu Plans now wait for the Screen, not the receipt.
+- **An unknown menu name:** opening one (the old placeholder `StoreMenu`) left the game "transitioning" for good, until a restart. Menus are now opened only by sourced names, with a recovery step.
+
+Not yet verified live, and degraded until it is:
+- every Purchase kind, `choose_hero`, `continue_after_defeat`;
+- Abilities that need a position;
+- Powers and Insta Monkeys (prime, then commit);
+- Hero Panels;
+- recovery from a stuck menu.

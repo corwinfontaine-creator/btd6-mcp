@@ -1,0 +1,25 @@
+{
+  "name": "edge-slow-loads",
+  "description": "Loads take hundreds of frames and their receipts answer after more than 30 (live, 58.2): start_match from the title waits through the title load and the Match load, quit and continue_save wait for their Screens, all within the Plan's own deadline. A Modded Client popup that appears mid-load is unexpected_popup with accountDecision, not a timeout.",
+  "world": {
+    "screen": "title",
+    "loadFrames": 300,
+    "saves": { "TreeStump": 23 },
+    "maps": [ { "id": "Tutorial", "display": "Monkey Meadow" }, { "id": "TreeStump", "display": "Tree Stump" } ],
+    "scripts": [ { "primitive": "LoadMatch", "frames": 90 }, { "primitive": "QuitToMenu", "frames": 40 },
+                 { "primitive": "ContinueSave", "frames": 90 } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "start_match", "args": { "map": "Monkey Meadow", "difficulty": "Easy" }, "waitMs": 0 },
+      "expect": { "status": 200, "body": { "ok": true, "pending": { "ticket": "<any>", "progress": { "stage": "loading" } } } },
+      "save": { "ticket": "/pending/ticket" } },
+    { "call": "await", "body": { "ticket": "$ticket", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "started": true, "map": "Tutorial" }, "screen": { "id": "in_match" } } } },
+    { "call": "run", "body": { "plan": "quit", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "quit": true }, "screen": { "id": "main_menu" } } },
+      "actuated": ["QuitToMenu"] },
+    { "call": "run", "body": { "plan": "continue_save", "args": { "map": "Tree Stump" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "continued": true, "map": "TreeStump", "round": 23 }, "screen": { "id": "in_match" } } },
+      "actuated": ["ContinueSave"] }
+  ]
+}

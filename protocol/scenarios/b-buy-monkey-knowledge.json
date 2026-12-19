@@ -1,0 +1,24 @@
+{
+  "name": "b-buy-monkey-knowledge",
+  "description": "Design example (b): the first purchase call quotes and buys nothing; the second, with confirm and the quote id, buys through the game's own buy button and popup.",
+  "tags": ["live-quote", "design-example"],
+  "world": {
+    "screen": "main_menu",
+    "profile": { "monkeyMoney": 1000, "knowledgePoints": 4 },
+    "shelf": [ { "kind": "monkey_knowledge", "id": "MoreCash", "name": "More Cash", "price": 1 } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "More Cash" } }, "confirm": false, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false,
+        "error": { "code": "confirmation_required", "details": { "quote": { "quoteId": "q1", "item": "MoreCash", "price": 1, "currency": "KnowledgePoints", "balance": 4, "balanceAfter": 3, "expiresInSec": 120 } } },
+        "screen": { "id": "monkey_knowledge" }, "board": null } },
+      "actuated": ["OpenMenu", "PressButton"] },
+    { "call": "run", "body": { "plan": "purchase", "args": { "item": { "kind": "monkey_knowledge", "id": "More Cash" } }, "confirm": true, "quoteId": "q1", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true,
+        "result": { "item": "MoreCash", "kind": "monkey_knowledge", "spent": 1, "balanceBefore": 4, "balanceAfter": 3, "owned": true },
+        "screen": { "id": "monkey_knowledge", "popup": null } } },
+      "actuated": ["PressButton", "PressButton", "PressButton"] },
+    { "call": "observe", "body": { "lenses": ["profile", "inventory"] },
+      "expect": { "status": 200, "body": { "ok": true, "data": { "profile": { "knowledgePoints": 3, "ownedKnowledge": ["MoreCash"] } } } } }
+  ]
+}

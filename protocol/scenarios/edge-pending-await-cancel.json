@@ -1,0 +1,29 @@
+{
+  "name": "edge-pending-await-cancel",
+  "description": "A Plan that outlives waitMs answers pending; await collects it, and again; a second Action is busy while a Read interleaves; cancel stops a Plan; an unknown ticket is cancelled{mod_restarted}.",
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+    "match": { "cash": 650, "gameRound": 2, "roundFrames": 600, "roundCash": 100 },
+    "towerTypes": [ { "id": "DartMonkey", "name": "Dart Monkey", "cost": 200 } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": -40, "y": 40 } }, "waitMs": 0 },
+      "expect": { "status": 200, "body": { "ok": true, "pending": { "ticket": "t1" }, "result": null } } },
+    { "call": "await", "body": { "ticket": "t1", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "towerId": 1 }, "pending": null } } },
+    { "call": "await", "note": "kept after it ends", "body": { "ticket": "t1", "waitMs": 0 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "towerId": 1 } } } },
+    { "call": "run", "body": { "plan": "play_round", "args": {}, "waitMs": 0 },
+      "expect": { "status": 200, "body": { "ok": true, "pending": { "ticket": "t2", "progress": { "round": 3, "livesLost": 0 } }, "screen": { "phase": "round_running" } } } },
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": 40, "y": 40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "busy", "retryable": true, "details": { "ticket": "t2", "plan": "play_round" } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "check_placement", "args": { "towerType": "DartMonkey", "at": { "x": 40, "y": 40 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "canPlace": true } } } },
+    { "call": "cancel", "body": { "ticket": "t2" },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "cancelled", "details": { "reason": "client" } } } } },
+    { "call": "await", "body": { "ticket": "t99", "waitMs": 0 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "cancelled", "details": { "reason": "mod_restarted", "ticket": "t99" } } } } }
+  ]
+}

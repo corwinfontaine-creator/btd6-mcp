@@ -1,0 +1,42 @@
+{
+  "title": "hero_panel args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "control": {
+      "type": "string",
+      "description": "Control id from the Hero Panel in get_tower."
+    },
+    "item": {
+      "description": "For a shop control: the item to buy or place.",
+      "type": "string"
+    },
+    "at": {
+      "description": "World Position, for controls that place something.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "World Position x: board units, origin at the centre of the Map, positive to the right."
+        },
+        "y": {
+          "type": "number",
+          "description": "World Position y: board units, origin at the centre of the Map, positive upward."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "onTower": {
+      "description": "Tower Id, for controls applied to a Tower.",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "control"
+  ]
+}

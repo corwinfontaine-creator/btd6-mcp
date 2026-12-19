@@ -1,0 +1,44 @@
+{
+  "title": "start_match args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "map": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Map by id or display name (\"Monkey Meadow\")."
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": [
+        "Easy",
+        "Medium",
+        "Hard",
+        "Impoppable"
+      ],
+      "description": "The Difficulty."
+    },
+    "mode": {
+      "default": "Standard",
+      "description": "The Mode within the Difficulty, such as \"Standard\", \"CHIMPS\", \"Deflation\".",
+      "type": "string"
+    },
+    "hero": {
+      "description": "Hero to select first; the current choice when omitted.",
+      "type": "string"
+    },
+    "onSave": {
+      "default": "refuse",
+      "description": "If the Map has a saved Match: \"refuse\" (report it) or \"overwrite\" (start over; ask the user first).",
+      "type": "string",
+      "enum": [
+        "refuse",
+        "overwrite"
+      ]
+    }
+  },
+  "required": [
+    "map",
+    "difficulty"
+  ]
+}

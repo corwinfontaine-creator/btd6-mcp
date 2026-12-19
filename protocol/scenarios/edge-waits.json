@@ -1,0 +1,24 @@
+{
+  "name": "edge-waits",
+  "description": "A Round that ends inside the StartRound call is still seen (sinceSeq is taken before StartRound); await until round_end after start_round; the last Round ends play_round with victory.",
+  "tags": ["live"],
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+    "match": { "cash": 650, "lives": 40, "gameRound": 37, "gameEndRound": 39, "roundFrames": 0, "roundCash": 100 }
+  },
+  "steps": [
+    { "call": "run", "note": "Round 38 ends in the same call", "body": { "plan": "play_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "round": 38, "ended": "round_end", "cashEarned": 100 }, "board": { "round": 39 } } } },
+    { "call": "run", "body": { "plan": "start_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "round": 39, "started": true } } } },
+    { "call": "run", "note": "the Round already ended: sinceSeq from before start_round", "body": { "plan": "await", "args": { "until": "round_end", "sinceSeq": 2 }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "ended": "round_end", "round": 39 } } } },
+    { "call": "run", "note": "the last Round", "body": { "plan": "play_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "round": 40, "ended": "victory" }, "screen": { "id": "victory" }, "board": { "round": 41 } } } },
+    { "call": "run", "note": "a wait on the victory Screen ends at once", "body": { "plan": "await", "args": { "until": "match_end" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "ended": "victory" } } } },
+    { "call": "run", "body": { "plan": "freeplay", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "freeplay": true, "round": 41 }, "screen": { "id": "in_match" } } } }
+  ]
+}

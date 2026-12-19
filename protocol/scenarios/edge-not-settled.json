@@ -1,0 +1,12 @@
+{
+  "name": "edge-not-settled",
+  "description": "While the game is loading, a Plan waits up to 10 s for it to settle, then fails not_settled (retryable); observe answers at once with the loading flag.",
+  "world": { "screen": "main_menu", "loadingFrames": -1 },
+  "steps": [
+    { "call": "observe", "body": { "lenses": ["screen"] },
+      "expect": { "status": 200, "body": { "ok": true, "screen": { "id": "main_menu", "loading": true } } } },
+    { "call": "run", "body": { "plan": "choose_hero", "args": { "hero": "Quincy" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "not_settled", "retryable": true, "details": { "retryAfterMs": 1000 } } } },
+      "actuated": [] }
+  ]
+}

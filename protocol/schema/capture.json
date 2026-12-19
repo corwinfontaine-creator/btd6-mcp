@@ -1,0 +1,20 @@
+{
+  "title": "capture args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "gridStep": {
+      "default": 20,
+      "description": "Distance between grid lines, in World Position units.",
+      "type": "number",
+      "minimum": 5,
+      "maximum": 200
+    },
+    "longEdge": {
+      "description": "Long edge of the returned image in pixels (default 1568, max 2576). Never enlarges.",
+      "type": "integer",
+      "minimum": 256,
+      "maximum": 2576
+    }
+  }
+}

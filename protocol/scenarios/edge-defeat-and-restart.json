@@ -1,0 +1,32 @@
+{
+  "name": "edge-defeat-and-restart",
+  "description": "A defeat ends play_round as a result; continuing after defeat is a two-phase Purchase of Monkey Money; a restart cancels a pending wait with match_restarted.",
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+    "match": { "cash": 650, "lives": 3, "gameRound": 20, "roundFrames": 60, "leakPerRound": 5 },
+    "newMatch": { "cash": 650, "lives": 200, "roundFrames": 100000 },
+    "profile": { "monkeyMoney": 120 },
+    "defeatContinuePrice": 50, "defeatContinueLives": 40
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "play_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "round": 21, "ended": "defeat", "livesLost": 3 }, "screen": { "id": "defeat" }, "board": { "lives": 0 } } } },
+    { "call": "run", "body": { "plan": "place_tower", "args": { "towerType": "DartMonkey", "at": { "x": 0, "y": 0 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "wrong_screen", "details": { "expected": ["in_match"], "actual": "defeat", "suggest": "defeat_continue" } } } } },
+    { "call": "run", "body": { "plan": "defeat_continue", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "confirmation_required", "details": { "quote": { "quoteId": "q1", "item": "defeat_continue", "price": 50, "currency": "MonkeyMoney", "balance": 120, "balanceAfter": 70 } } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "defeat_continue", "args": {}, "confirm": true, "quoteId": "q1", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "continued": true, "spent": 50, "balanceBefore": 120, "balanceAfter": 70, "lives": 40 }, "screen": { "id": "in_match" } } },
+      "actuated": ["PressButton"] },
+    { "call": "run", "body": { "plan": "restart", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "restarted": true, "previousMatchId": "m-0001", "matchId": "m-0002" }, "board": { "lives": 200 } } } },
+    { "call": "run", "body": { "plan": "start_round", "args": {}, "waitMs": 25000 }, "expect": { "status": 200, "body": { "ok": true } } },
+    { "call": "run", "body": { "plan": "await", "args": { "until": "round_end" }, "waitMs": 0 },
+      "expect": { "status": 200, "body": { "ok": true, "pending": { "ticket": "t7" } } } },
+    { "call": "run", "body": { "plan": "restart", "args": {}, "waitMs": 25000 }, "expect": { "status": 200, "body": { "ok": true } } },
+    { "call": "await", "body": { "ticket": "t7", "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "cancelled", "details": { "reason": "match_restarted" } } } } }
+  ]
+}

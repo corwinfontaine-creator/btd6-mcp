@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The only project that touches IL2CPP. Output: ONE file, Btd6Mcp.dll, for <game>/Mods.
+
+    Core is not a ProjectReference here. MelonLoader loads each dll in Mods as its own mod, and
+    we do not ILMerge, so Game compiles Core's source files in directly (the Compile Include
+    below). Btd6Mcp.dll therefore contains Core and Game together. Core still builds on its own
+    as Btd6Mcp.Core.dll for the tests and FakeHost; nothing loads both assemblies in one process.
+
+    Game references come from $(BloonsTD6) (see mod/Directory.Build.props) and are never copied
+    to the output (Private=false) or committed (ADR 0006).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>Btd6Mcp</AssemblyName>
+    <RootNamespace>Btd6Mcp.Game</RootNamespace>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The game's interop assemblies carry many conflicting framework facades; keep the noise down. -->
+    <NoWarn>$(NoWarn);MSB3277;MSB3243</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Btd6Mcp.Core\**\*.cs" Exclude="..\Btd6Mcp.Core\obj\**;..\Btd6Mcp.Core\bin\**" LinkBase="Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="$(BloonsTD6)/MelonLoader/net6/MelonLoader.dll" Private="false" />
+    <Reference Include="$(BloonsTD6)/MelonLoader/net6/0Harmony.dll" Private="false" />
+    <Reference Include="$(BloonsTD6)/MelonLoader/net6/Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BloonsTD6)/MelonLoader/net6/Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(BloonsTD6)/Mods/Btd6ModHelper.dll" Private="false" />
+    <Reference Include="$(BloonsTD6)/MelonLoader/Il2CppAssemblies/*.dll" Private="false" />
+  </ItemGroup>
+</Project>

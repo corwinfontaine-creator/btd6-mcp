@@ -1,0 +1,9 @@
+# esbuild (via tsx and vitest) gets its binary from its platform optional dependency;
+# its postinstall script is not needed.
+allowBuilds:
+  esbuild: false
+
+# A flat node_modules keeps package paths short. Node's ESM resolver fails to
+# read package.json "imports" past Windows' MAX_PATH (vite's
+# "#module-sync-enabled"), which the nested .pnpm store hits in deep checkouts.
+nodeLinker: hoisted

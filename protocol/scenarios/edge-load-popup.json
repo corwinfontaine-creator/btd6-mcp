@@ -1,0 +1,18 @@
+{
+  "name": "edge-load-popup",
+  "description": "Ninja Kiwi's Modded Client popup appears part-way through the title load: start_match ends with unexpected_popup (accountDecision: true) as soon as it shows, not with a timeout, and nothing else is actuated.",
+  "world": {
+    "screen": "title",
+    "loadFrames": 300,
+    "loadPopup": { "afterFrames": 100,
+      "popup": { "title": "Modded Client", "body": "Mods detected.", "buttons": ["Continue", "Logout", "Close Game"] } },
+    "maps": [ { "id": "Tutorial", "display": "Monkey Meadow" } ]
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "start_match", "args": { "map": "Monkey Meadow", "difficulty": "Easy" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false,
+        "error": { "code": "unexpected_popup", "details": { "title": "Modded Client", "accountDecision": true } },
+        "screen": { "popup": { "title": "Modded Client" } } } },
+      "actuated": ["PressButton"] }
+  ]
+}

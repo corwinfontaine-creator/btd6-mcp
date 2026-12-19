@@ -1,0 +1,38 @@
+{
+  "title": "use_power args",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "power": {
+      "type": "string",
+      "description": "Power id or name, from get_profile."
+    },
+    "at": {
+      "description": "World Position, for Powers placed on the Map.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "World Position x: board units, origin at the centre of the Map, positive to the right."
+        },
+        "y": {
+          "type": "number",
+          "description": "World Position y: board units, origin at the centre of the Map, positive upward."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "onTower": {
+      "description": "Tower Id, for Powers applied to a Tower.",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "power"
+  ]
+}
