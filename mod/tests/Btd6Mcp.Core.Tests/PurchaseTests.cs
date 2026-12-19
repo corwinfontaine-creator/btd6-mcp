@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Btd6Mcp.Core.Contract;
@@ -20,6 +21,28 @@ public class PurchaseTests
     private const string Item = """{"item":{"kind":"monkey_knowledge","id":"More Cash"}}""";
 
     private static bool PressedBuy(CoreRig rig) => rig.World.Pressed.Any(p => p.EndsWith("/BuyButton"));
+
+    /// <summary>The item kinds the MCP tool's schema offers (protocol/schema/purchase.json).</summary>
+    public static TheoryData<string> SchemaItemKinds()
+    {
+        var schema = JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios.ProtocolDir(), "schema", "purchase.json")))!;
+        var d = new TheoryData<string>();
+        foreach (var k in schema["properties"]!["item"]!["properties"]!["kind"]!["enum"]!.AsArray()) d.Add((string)k!);
+        return d;
+    }
+
+    [Theory]
+    [MemberData(nameof(SchemaItemKinds))]
+    public void Every_item_kind_in_the_tool_schema_is_accepted_by_the_purchase_plan(string kind)
+    {
+        var rig = new CoreRig(Shop, degraded: new() { [CapabilityNames.Shop(kind)] = "not pinned live" });
+
+        var reply = rig.Send("run", $$$"""{"plan":"purchase","args":{"item":{"kind":"{{{kind}}}","id":"Anything"}},"confirm":false}""");
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal("unsupported", (string?)reply.Body["error"]!["code"]);
+        Assert.Equal(CapabilityNames.Shop(kind), (string?)reply.Body["error"]!["details"]!["capability"]);
+    }
 
     [Theory]
     [InlineData(2)]

@@ -307,10 +307,10 @@ public sealed class FakeWorld : IGameWorld
         "difficulty" => _spec.Difficulties,
         "mode" => _spec.Modes,
         "power" => _spec.Powers.Select(p => new NameEntry(p.Id, p.Name))
-                       .Concat(_spec.Shelf.Where(s => s.Kind == "power").Select(s => new NameEntry(s.Id, s.Name)))
+                       .Concat(_spec.Shelf.Where(s => s.Kind == PurchaseKinds.Power).Select(s => new NameEntry(s.Id, s.Name)))
                        .GroupBy(e => e.Id).Select(g => g.First()).ToList(),
         "save" => _saves.Select(kv => new NameEntry(kv.Key, $"round {kv.Value}")).ToList(),
-        "insta_pack" => ShelfNames("insta"),
+        "insta_pack" => ShelfNames(PurchaseKinds.InstaMonkey),
         _ => ShelfNames(kind),
     };
 
@@ -702,10 +702,10 @@ public sealed class FakeWorld : IGameWorld
         _ownedShelf.Add(item.Id);
         switch (item.Kind)
         {
-            case "monkey_knowledge": _ownedKnowledge.Add(item.Id); break;
-            case "hero": _unlockedHeroes.Add(item.Id); break;
-            case "tower": _unlockedTowers.Add(item.Id); break;
-            case "power": _powers[item.Id] = (_powers.TryGetValue(item.Id, out var n) ? n : 0) + 1; _ownedShelf.Remove(item.Id); break;
+            case PurchaseKinds.MonkeyKnowledge: _ownedKnowledge.Add(item.Id); break;
+            case PurchaseKinds.Hero: _unlockedHeroes.Add(item.Id); break;
+            case PurchaseKinds.TowerType: _unlockedTowers.Add(item.Id); break;
+            case PurchaseKinds.Power: _powers[item.Id] = (_powers.TryGetValue(item.Id, out var n) ? n : 0) + 1; _ownedShelf.Remove(item.Id); break;
         }
     }
 

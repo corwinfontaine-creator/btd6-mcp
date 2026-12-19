@@ -155,9 +155,9 @@ internal static class PurchasePlans
         var balanceAfter = Balance(after, shop.Currency);
         bool? owned = shop.Kind switch
         {
-            "monkey_knowledge" => after?.OwnedKnowledge.Contains(id),
-            "hero" => after?.UnlockedHeroes.Contains(id),
-            "tower" => after?.UnlockedTowers.Contains(id),
+            PurchaseKinds.MonkeyKnowledge => after?.OwnedKnowledge.Contains(id),
+            PurchaseKinds.Hero => after?.UnlockedHeroes.Contains(id),
+            PurchaseKinds.TowerType => after?.UnlockedTowers.Contains(id),
             _ => null,
         };
         yield return new Step.Done(new JsonObject
