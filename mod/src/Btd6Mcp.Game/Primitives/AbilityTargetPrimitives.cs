@@ -71,10 +71,24 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// A capability whose members are checked as usual, and that stays degraded while
-    /// <see cref="AbilityInputs.Unproven"/> lists it: the one place a live proof flips it on.
+    /// <see cref="AbilityInputs.Unproven"/> lists it: the one place a live proof flips it on. With
+    /// <see cref="TryUnproven"/> set, the live conformance run may try it.
     /// </summary>
     private static CapabilitySpec Proven(string name, Need[] needs) =>
-        AbilityInputs.Unproven.TryGetValue(name, out var why) ? Spec(name, Concat(needs, Need.Unmapped(why))) : Spec(name, needs);
+        !TryUnproven && AbilityInputs.Unproven.TryGetValue(name, out var why)
+            ? Spec(name, Concat(needs, Need.Unmapped(why)))
+            : Spec(name, needs);
+
+    /// <summary>The file in the mod's UserData folder that turns on <see cref="TryUnproven"/>.</summary>
+    public const string TryUnprovenFile = "try-unproven";
+
+    /// <summary>
+    /// For the live conformance run only (<c>pnpm conformance:live targets</c>): the Ability Targets
+    /// that are built but not proven live are not degraded, so the run can prove them. Set at start
+    /// when <c>&lt;game&gt;/UserData/btd6-mcp/try-unproven</c> exists. They still go only through the
+    /// game's own input classes (the Player Path); what is unproven is whether they commit.
+    /// </summary>
+    public static bool TryUnproven { get; set; }
 
     /// <summary>
     /// The press: the Ability's own button handler, which opens its targeting mode. Accepted once

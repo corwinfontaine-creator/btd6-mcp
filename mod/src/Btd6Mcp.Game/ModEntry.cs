@@ -45,8 +45,11 @@ public sealed class ModEntry : BloonsTD6Mod
         {
             _frames = new MelonFrameHost(Log);
             var frames = _frames;
-            _world = new GameWorld(() => frames.Frame, Log);
             var connectionDir = Path.Combine(MelonEnvironment.UserDataDirectory, "btd6-mcp");
+            GameWorld.TryUnproven = File.Exists(Path.Combine(connectionDir, GameWorld.TryUnprovenFile));
+            if (GameWorld.TryUnproven)
+                Log("try-unproven is set: Ability Targets built but not yet proven live are switched on for a live conformance run");
+            _world = new GameWorld(() => frames.Frame, Log);
             Directory.CreateDirectory(connectionDir);
             var info = new Btd6Mcp.Core.Dispatch.HostInfo(ModVersion, GameVersion(), ModHelperVersion(), WorksOn,
                 "s-" + Guid.NewGuid().ToString("N").Substring(0, 12));

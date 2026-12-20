@@ -3,6 +3,7 @@
 //
 //   pnpm build && pnpm conformance:live                      # the default walkthrough
 //   pnpm conformance:live abilities                          # Ability Targets (Overclock onto a Tower)
+//   pnpm conformance:live targets                            # every Ability Target kind, in a Sandbox Match
 //   pnpm conformance:live call <tool> '<json args>'          # one tool call, for exploring
 //
 // The walkthrough needs the game on the main menu, a profile where Monkey Meadow is
@@ -15,6 +16,16 @@
 // an Ability that needs a Tower ends up on the board (Cash short, locked, ...), or the
 // cooldown does not end, those steps are skipped and reported as such. A run with any step
 // skipped exits 1: what it skipped is still unverified.
+//
+// The targets walkthrough is opt-in too: it starts a Monkey Meadow Sandbox Match (difficulty
+// BTD6_LIVE_TARGETS_DIFFICULTY, default Easy; Sandbox must be unlocked there), places and upgrades
+// an Engineer 0-4-0 (Overclock), a Super Monkey 0-0-3 (Darkshift), a Heli Pilot 0-5-0 (Redeploy;
+// Door Gunner too when its Monkey Knowledge is on) and a Dart Monkey to move, runs Rounds until each
+// Ability is ready, and for each Ability Target kind makes a valid use with read-back, a bad target
+// refused with the Ability still ready, and Overclock on its own Engineer. The Ability Targets built
+// but not proven live are degraded unless the file <game>/UserData/btd6-mcp/try-unproven exists
+// when the game starts; without it their checks are skipped. Mega Mine (Monkey Meadow has no water),
+// Spirit Walk (a Hero) and Carpet Bomb (a Paragon) are out of its reach and reported as such.
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { fileURLToPath } from 'node:url';
@@ -241,13 +252,184 @@ async function abilities(client: Client): Promise<[number, number, number]> {
   return [passed, failed, skipped];
 }
 
+/** Which `prim.PrimeAbility.*` capabilities get_status reports degraded. */
+async function degradedTargets(client: Client): Promise<Set<string>> {
+  const said = text(await call(client, 'get_status'));
+  const caps = new Set<string>();
+  for (const m of said.matchAll(/prim\.PrimeAbility\.([a-z_]+) \(/g)) caps.add(m[1] ?? '');
+  return caps;
+}
+
+/**
+ * The targets walkthrough: every Ability Target kind research 09 found, in a Monkey Meadow
+ * Sandbox Match. Returns [passed, failed, skipped]. Each step prints what it saw, so research 07
+ * can record which UNVERIFIED items held.
+ */
+async function targets(client: Client): Promise<[number, number, number]> {
+  let passed = 0, failed = 0, skipped = 0;
+  const check = (what: string, why: string | undefined) => {
+    if (why) { failed++; console.log(`  ✗ FAIL ${what}: ${why}`); } else { passed++; console.log(`  ✓ ${what}`); }
+  };
+  const skip = (n: number, why: string) => { skipped += n; console.log(`\n  (skipped ${n}: ${why})`); };
+  const step = async (tool: string, args: Record<string, unknown> = {}) => {
+    console.log(`\n▶ ${tool} ${JSON.stringify(args)}`);
+    const r = await call(client, tool, args);
+    console.log('  ' + text(r).replace(/\n/g, '\n  '));
+    return r;
+  };
+  const tower = async (id: number) => (await call(client, 'get_tower', { tower: id })).structuredContent?.data?.tower;
+  const ability = async (id: number, pick: (a: any) => boolean) => ((await tower(id))?.abilities ?? []).find(pick);
+  const near = (p: any, q: any, d = 2) => !!p && !!q && Math.abs(p.x - q.x) <= d && Math.abs(p.y - q.y) <= d;
+  /** Runs Rounds until the Ability is ready (cooldowns tick only while a Round runs; live, 58.2). */
+  const waitReady = async (id: number, abilityId: string) => {
+    for (let i = 0; i < 40; i++) {
+      const a = await ability(id, (x) => x.id === abilityId);
+      if (a?.ready === true) return true;
+      const r = await call(client, 'start_round', {});
+      console.log(`  (${a?.name ?? abilityId} cooling down ${a?.cooldownRemainingSec} s; start_round → ${text(r).split('\n')[0]?.slice(0, 100)})`);
+      await new Promise((res) => setTimeout(res, 5000));
+    }
+    return false;
+  };
+  /** The point a Tower stands at after a move that takes a moment (Darkshift's delay, the Heli's flight). */
+  const settlesAt = async (id: number, want: { x: number; y: number }) => {
+    for (let i = 0; i < 30; i++) {
+      const at = (await tower(id))?.at;
+      if (near(at, want)) return at;
+      await call(client, 'start_round', {});
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+    return (await tower(id))?.at;
+  };
+  /** The placement ghost and the Targeting Mode are gone: a plain placement works again. */
+  const inputFree = async (what: string) => {
+    const spot = await spotFor(client, 'Dart Monkey', { x: 100, y: 80 });
+    const r = await step('place_tower', { towerType: 'Dart Monkey', at: spot });
+    check(`place_tower works after ${what} (no Targeting Mode or placement ghost left open)`, r.isError ? text(r) : undefined);
+  };
+
+  const difficulty = process.env.BTD6_LIVE_TARGETS_DIFFICULTY ?? 'Easy';
+  let start = await step('start_match', { map: 'Monkey Meadow', difficulty, mode: 'Sandbox' });
+  if (start.isError && await answerModdedClient(client, start)) start = await step('start_match', { map: 'Monkey Meadow', difficulty, mode: 'Sandbox' });
+  const rules = /A popup is open: '([^']+)'.*dismiss_popup with one of: ([^.,]+)/s.exec(text(start));
+  if (start.isError && rules && !/Modded Client/.test(rules[1] ?? '')) {
+    await step('dismiss_popup', { button: (rules[2] ?? '').trim() });
+    start = await step('get_match');
+  }
+  if (start.isError) {
+    console.log(`  (stopped: the Sandbox Match did not start; Sandbox must be unlocked on Monkey Meadow, ${difficulty}, and the Map have no saved Match)`);
+    return [passed, failed + 1, skipped + 1];
+  }
+  const off = await degradedTargets(client);
+  if (off.size > 0) console.log(`  (degraded: ${[...off].map((c) => 'prim.PrimeAbility.' + c).join(', ')}; create <game>/UserData/btd6-mcp/try-unproven and restart the game to try them)`);
+
+  const placed: Record<string, number> = {};
+  const put = async (type: string, at: { x: number; y: number }, to?: string) => {
+    const r = await step('place_tower', { towerType: type, at: await spotFor(client, type, at) });
+    const id = r.structuredContent?.result?.towerId;
+    if (r.isError || typeof id !== 'number') return undefined;
+    placed[type] = id;
+    if (to) await step('upgrade_tower', { tower: id, to });
+    return id;
+  };
+  const eng = await put('Engineer Monkey', { x: -60, y: -40 }, '0-4-0');
+  const druid = await put('Druid', { x: -60, y: 40 });
+  const sup = await put('Super Monkey', { x: 60, y: 40 }, '0-0-3');
+  const heli = await put('Heli Pilot', { x: 100, y: -60 }, '0-5-0');
+  const dart = await put('Dart Monkey', { x: 20, y: -60 });
+  await step('get_match');
+
+  // ---- a Tower, on release: Overclock, then on its own Engineer (research 09 §4: the game allows it).
+  const oc = eng === undefined ? undefined : await ability(eng, (a) => a.target === 'tower');
+  if (eng === undefined || druid === undefined || !oc) skip(5, 'no Engineer 0-4-0 with Overclock, or no Druid (locked upgrade?)');
+  else {
+    check('Overclock lists its own Engineer as a valid target', (oc.validTargets ?? []).includes(eng) ? undefined : `validTargets ${JSON.stringify(oc.validTargets)}`);
+    if (!(await waitReady(eng, oc.id))) skip(4, 'Overclock did not cool down');
+    else {
+      const grass = await spotFor(client, 'Dart Monkey', { x: 0, y: 90 });
+      const miss = await step('use_ability', { tower: eng, ability: oc.id, at: grass });
+      check('Overclock on empty grass is invalid_target', miss.isError && /invalid_target/.test(text(miss)) ? undefined : 'expected invalid_target');
+      check('Overclock still ready after the refusal', (await ability(eng, (a) => a.id === oc.id))?.ready ? undefined : 'not ready');
+      const self = await step('use_ability', { tower: eng, ability: oc.id, onTower: eng });
+      check('Overclock on its own Engineer, as the game reads it back', self.isError ? text(self) : self.structuredContent?.result?.onTower === eng ? undefined : `onTower ${self.structuredContent?.result?.onTower}`);
+      check('Overclock is cooling down', (await ability(eng, (a) => a.id === oc.id))?.ready === false ? undefined : 'still ready after it fired');
+      await step('screenshot');
+      console.log('  (look at the screenshot: does the Engineer show the Overclock buff?)');
+    }
+  }
+
+  // ---- a position, through the placement ghost: Darkshift (Dark Knight: within its range, 53).
+  const ds = sup === undefined ? undefined : await ability(sup, (a) => a.target === 'position');
+  if (sup === undefined || !ds) skip(7, 'no Super Monkey 0-0-3 with Darkshift (locked upgrade?)');
+  else if (ds.unsupported) skip(7, `Darkshift is unsupported here: ${ds.unsupported}`);
+  else {
+    console.log(`  (Darkshift's input class: ${ds.inputMode})`);
+    if (!(await waitReady(sup, ds.id))) skip(7, 'Darkshift did not cool down');
+    else {
+      const home = (await tower(sup))?.at;
+      const track = await step('use_ability', { tower: sup, ability: ds.id, at: { x: -100, y: -18 } });
+      check('Darkshift onto the Track is invalid_target', track.isError && /invalid_target/.test(text(track)) ? undefined : 'expected invalid_target');
+      check('Darkshift still ready after the refusal', (await ability(sup, (a) => a.id === ds.id))?.ready ? undefined : 'not ready');
+      check('the Super Monkey did not move', near((await tower(sup))?.at, home) ? undefined : 'it moved');
+      await inputFree('a refused Darkshift');
+      const to = await spotFor(client, 'Super Monkey', { x: (home?.x ?? 60) + 30, y: home?.y ?? 40 });
+      const go = await step('use_ability', { tower: sup, ability: ds.id, at: to });
+      check(`Darkshift to ${JSON.stringify(to)}, as the game reads it back`, go.isError ? text(go) : near(go.structuredContent?.result?.at, to) ? undefined : `result.at ${JSON.stringify(go.structuredContent?.result?.at)} (absent: teleportPos was not read)`);
+      const landed = await settlesAt(sup, to);
+      check('the Super Monkey stands at the Darkshift point', near(landed, to) ? undefined : `it stands at ${JSON.stringify(landed)}`);
+    }
+  }
+
+  // ---- a Tower then a position: Redeploy carries the Dart Monkey.
+  const rd = heli === undefined ? undefined : await ability(heli, (a) => a.target === 'tower_then_position');
+  if (heli === undefined || dart === undefined || !rd) skip(8, 'no Heli Pilot 0-4-0+ with Redeploy, or no Dart Monkey (locked upgrade?)');
+  else if (rd.unsupported) skip(8, `Redeploy is unsupported here: ${rd.unsupported}`);
+  else {
+    check('Redeploy lists the Dart Monkey as a Tower it may move', (rd.validTargets ?? []).includes(dart) ? undefined : `validTargets ${JSON.stringify(rd.validTargets)}`);
+    if (!(await waitReady(heli, rd.id))) skip(7, 'Redeploy did not cool down');
+    else {
+      const home = (await tower(dart))?.at;
+      const half = await step('use_ability', { tower: heli, ability: rd.id, onTower: dart });
+      check('Redeploy with no drop point is refused before anything is pressed', half.isError && /Nothing reached the game/.test(text(half)) ? undefined : 'expected a mod refusal');
+      const track = await step('use_ability', { tower: heli, ability: rd.id, onTower: dart, at: { x: -100, y: -18 } });
+      check('Redeploy onto the Track is invalid_target', track.isError && /invalid_target/.test(text(track)) ? undefined : 'expected invalid_target');
+      check('Redeploy still ready, the Dart Monkey where it was', (await ability(heli, (a) => a.id === rd.id))?.ready && near((await tower(dart))?.at, home) ? undefined : 'it fired or the Dart moved');
+      await inputFree('a refused Redeploy');
+      const to = await spotFor(client, 'Dart Monkey', { x: (home?.x ?? 20) - 60, y: home?.y ?? -60 });
+      const go = await step('use_ability', { tower: heli, ability: rd.id, onTower: dart, at: to });
+      const res = go.structuredContent?.result;
+      check('Redeploy of the Dart Monkey, as the game reads it back', go.isError ? text(go) : res?.onTower === dart && near(res?.at, to) ? undefined : `result ${JSON.stringify(res)}`);
+      const landed = await settlesAt(dart, to);
+      check('the Dart Monkey stands at the drop point', near(landed, to) ? undefined : `it stands at ${JSON.stringify(landed)}`);
+    }
+  }
+
+  // ---- a Tower, on the press: Door Gunner (0-5-0 with its Monkey Knowledge; shares Redeploy's cooldown).
+  const dg = heli === undefined ? undefined : await ability(heli, (a) => a.inputMode === 'DoorGunnerInput');
+  if (heli === undefined || dart === undefined || !dg) skip(4, 'no Door Gunner on the Heli (0-5-0 and the Door Gunner Monkey Knowledge are needed)');
+  else if (dg.unsupported) skip(4, `Door Gunner is unsupported here: ${dg.unsupported}`);
+  else if (!(await waitReady(heli, dg.id))) skip(4, 'Door Gunner did not cool down');
+  else {
+    check('Door Gunner leaves its own Heli out of its valid targets', (dg.validTargets ?? []).includes(heli) ? `validTargets ${JSON.stringify(dg.validTargets)}` : undefined);
+    const self = await step('use_ability', { tower: heli, ability: dg.id, onTower: heli });
+    check('Door Gunner on its own Heli is invalid_target', self.isError && /invalid_target/.test(text(self)) ? undefined : 'expected invalid_target');
+    check('Door Gunner still ready after the refusal', (await ability(heli, (a) => a.id === dg.id))?.ready ? undefined : 'not ready');
+    const go = await step('use_ability', { tower: heli, ability: dg.id, onTower: dart });
+    check('Door Gunner picks up the Dart Monkey, as the game reads it back', go.isError ? text(go) : go.structuredContent?.result?.onTower === dart ? undefined : `onTower ${go.structuredContent?.result?.onTower}`);
+  }
+
+  console.log('\n  (not in reach here: Mega Mine needs water and Brickell, Spirit Walk needs Corvus, Carpet Bomb a Paragon; run `call get_tower` on them elsewhere to read their inputMode)');
+  await step('quit_to_menu');
+  return [passed, failed, skipped];
+}
+
 async function main() {
   const [mode, tool, json] = process.argv.slice(2);
   const client = await connect();
   try {
-    if (mode === 'abilities') {
-      const [passed, failed, skipped] = await abilities(client);
-      console.log(`\nabilities: ${passed} passed, ${failed} failed, ${skipped} skipped`);
+    if (mode === 'abilities' || mode === 'targets') {
+      const [passed, failed, skipped] = await (mode === 'targets' ? targets : abilities)(client);
+      console.log(`\n${mode}: ${passed} passed, ${failed} failed, ${skipped} skipped`);
       // Skipped steps verified nothing: the capability stays unverified, so the run does not pass.
       if (skipped > 0 && !failed) console.log('NOT PASSED: some steps were skipped; record them in research 07 as still unverified.');
       process.exitCode = failed || skipped || passed === 0 ? 1 : 0;
