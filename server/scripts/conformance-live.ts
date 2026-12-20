@@ -2,10 +2,17 @@
 // against a RUNNING game with the btd6-mcp mod. Never runs in CI.
 //
 //   pnpm build && pnpm conformance:live                      # the default walkthrough
+//   pnpm conformance:live abilities                          # Ability Targets (Overclock onto a Tower)
 //   pnpm conformance:live call <tool> '<json args>'          # one tool call, for exploring
 //
 // The walkthrough needs the game on the main menu, a profile where Monkey Meadow is
 // unlocked, and no saved game on it. It starts an Easy Standard Match there.
+//
+// The abilities walkthrough is opt-in: it starts a Medium Deflation Match on
+// BTD6_LIVE_ABILITY_MAP (default Monkey Meadow), places an Engineer Monkey and a Druid, buys
+// the Engineer's Overclock (0-4-0) and uses it. It never overwrites a saved Match. When no
+// Tower with an Ability that needs a Tower ends up on the board (Cash short, locked, ...),
+// its Overclock steps are skipped and reported as such, not failed.
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { fileURLToPath } from 'node:url';
@@ -74,10 +81,112 @@ const walkthrough: Step[] = [
   { tool: 'get_current_events', expect: ok },
 ];
 
+/** The first Tower on the board with a ready Ability whose Ability Target is a Tower, or undefined. */
+async function towerWithTargetedAbility(client: Client): Promise<{ tower: number; ability: any } | undefined> {
+  const board: any[] = (await call(client, 'get_match')).structuredContent?.board?.towers ?? [];
+  for (const t of board) {
+    const d = (await call(client, 'get_tower', { tower: t.id })).structuredContent?.data?.tower;
+    const a = (d?.abilities ?? []).find((x: any) => x.target === 'tower');
+    if (a) return { tower: t.id, ability: a };
+  }
+  return undefined;
+}
+
+/** Where a Tower Type can stand near a spot: the spot, or the nearest one check_placement suggests. */
+async function spotFor(client: Client, towerType: string, at: { x: number; y: number }) {
+  const sc = (await call(client, 'check_placement', { towerType, at })).structuredContent ?? {};
+  return sc.result?.canPlace ? at : (sc.result?.nearest?.[0] ?? at);
+}
+
+/**
+ * The abilities walkthrough (design "Targeted Abilities" §10). Returns [passed, failed, skipped].
+ * Each step prints what it saw, so research 07 can record which UNVERIFIED items held.
+ */
+async function abilities(client: Client): Promise<[number, number, number]> {
+  let passed = 0, failed = 0, skipped = 0;
+  const check = (what: string, why: string | undefined) => {
+    if (why) { failed++; console.log(`  ✗ FAIL ${what}: ${why}`); } else { passed++; console.log(`  ✓ ${what}`); }
+  };
+  const show = (r: ToolResult) => console.log('  ' + text(r).replace(/\n/g, '\n  '));
+  const step = async (tool: string, args: Record<string, unknown> = {}) => {
+    console.log(`\n▶ ${tool} ${JSON.stringify(args)}`);
+    const r = await call(client, tool, args);
+    show(r);
+    return r;
+  };
+
+  const map = process.env.BTD6_LIVE_ABILITY_MAP ?? 'Monkey Meadow';
+  const start = await step('start_match', { map, difficulty: 'Medium', mode: 'Deflation' });
+  if (start.isError) {
+    console.log(/saved Match/.test(text(start))
+      ? `  (stopped: ${map} has a saved Match; it is not overwritten. Set BTD6_LIVE_ABILITY_MAP to a Map with no save.)`
+      : '  (stopped: the Match did not start)');
+    return [passed, failed + (/saved Match/.test(text(start)) ? 0 : 1), skipped + 1];
+  }
+
+  // Set up an Engineer 0-4-0 (Overclock) and a Druid to Overclock. Cash short or locked: skip.
+  const placed: Record<string, number> = {};
+  for (const [type, at] of [['Engineer Monkey', { x: -60, y: -40 }], ['Druid', { x: -60, y: 40 }]] as const) {
+    const spot = await spotFor(client, type, at);
+    const r = await step('place_tower', { towerType: type, at: spot });
+    if (!r.isError && typeof r.structuredContent?.result?.towerId === 'number') placed[type] = r.structuredContent.result.towerId;
+  }
+  if (placed['Engineer Monkey'] !== undefined) await step('upgrade_tower', { tower: placed['Engineer Monkey'], to: '0-4-0' });
+
+  const found = await towerWithTargetedAbility(client);
+  const druid = placed['Druid'];
+  if (!found || druid === undefined) {
+    skipped += 4;
+    console.log('\n  (skipped: no Tower with an Ability that needs a Tower, or no Druid, is on the board; the prices are above)');
+    await step('quit_to_menu');
+    return [passed, failed, skipped];
+  }
+  const eng = found.tower;
+  const name = found.ability.name ?? found.ability.id;
+  const valid: number[] | undefined = found.ability.validTargets ?? undefined;
+  check(`get_tower: ${name} needs a Tower`, found.ability.target === 'tower' ? undefined : `target ${found.ability.target}`);
+  if (valid === undefined) console.log('  (lens finding: validTargets is absent: GetCustomInputData was not OverclockCIData or threw)');
+  else check('the Druid is a valid target', valid.includes(druid) ? undefined : `validTargets ${JSON.stringify(valid)}`);
+
+  const ready = async () =>
+    ((await call(client, 'get_tower', { tower: eng })).structuredContent?.data?.tower?.abilities ?? []).find((x: any) => x.id === found.ability.id)?.ready;
+
+  // 4. No target: refused before anything is pressed.
+  const none = await step('use_ability', { tower: eng, ability: found.ability.id });
+  check('no target is refused with "needs a Tower"', none.isError && /needs a Tower/.test(text(none)) ? undefined : 'expected a refusal naming the valid Towers');
+  check('still ready', (await ready()) ? undefined : 'not ready after a refusal');
+
+  // 5. Empty grass: the game keeps its targeting mode open; the Plan cancels it.
+  const grass = await spotFor(client, 'Dart Monkey', { x: 60, y: -40 });
+  const miss = await step('use_ability', { tower: eng, ability: found.ability.id, at: grass });
+  check('a click on empty grass is invalid_target', miss.isError && /invalid_target/.test(text(miss)) ? undefined : 'expected invalid_target');
+  check('still ready', (await ready()) ? undefined : 'not ready after a missed click');
+  const status = await step('get_status');
+  check('no open prime', /primed|custom/i.test(text(status)) ? 'get_status mentions an open mode' : undefined);
+  const dart = await step('place_tower', { towerType: 'Dart Monkey', at: grass });
+  check('place_tower works after the cancel (ExitCustomMode released the input)', dart.isError ? text(dart) : undefined);
+
+  // 6. Onto the Druid.
+  const hit = await step('use_ability', { tower: eng, ability: found.ability.id, onTower: druid });
+  check(`${name} onto the Druid`, hit.isError ? text(hit) : hit.structuredContent?.result?.onTower === druid ? undefined : `onTower ${hit.structuredContent?.result?.onTower}`);
+  check(`${name} is cooling down`, (await ready()) === false ? undefined : 'still ready after it fired');
+  await step('screenshot');
+  console.log('  (look at the screenshot: does the Druid show the Overclock buff?)');
+
+  await step('quit_to_menu');
+  return [passed, failed, skipped];
+}
+
 async function main() {
   const [mode, tool, json] = process.argv.slice(2);
   const client = await connect();
   try {
+    if (mode === 'abilities') {
+      const [passed, failed, skipped] = await abilities(client);
+      console.log(`\nabilities: ${passed} passed, ${failed} failed, ${skipped} skipped`);
+      process.exitCode = failed ? 1 : 0;
+      return;
+    }
     if (mode === 'call') {
       if (!tool) throw new Error('usage: conformance:live call <tool> [json]');
       const r = await call(client, tool, json ? JSON.parse(json) : {});
