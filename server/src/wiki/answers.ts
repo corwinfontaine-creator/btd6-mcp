@@ -42,7 +42,7 @@ export async function readWiki(wiki: Wiki, input: Record<string, unknown>): Prom
   const list = outline.sections.map((s) => `${'  '.repeat(Math.max(0, s.level - 2))}${s.index} ${s.heading}`);
   const text = [
     `${outline.title}: ${outline.url}`,
-    outline.lead.trim(),
+    plainText(outline.lead),
     '',
     'Sections (read one with read_wiki and its number or heading):',
     ...list,

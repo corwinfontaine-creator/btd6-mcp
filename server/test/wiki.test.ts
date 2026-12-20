@@ -49,7 +49,7 @@ describe('search_wiki over FixtureWiki', () => {
 });
 
 const MEADOW = [
-  'This page holds tips for Monkey Meadow.',
+  "This page holds tips for [[Monkey Meadow]] in '''every''' Mode.",
   '==Tips==',
   'Start with a Dart Monkey.',
   '==Hard==',
@@ -67,7 +67,7 @@ describe('read_wiki over FixtureWiki', () => {
     expect(textOf(result)).toBe(
       [
         'Monkey Meadow/Strategies: https://bloons.fandom.com/wiki/Monkey_Meadow/Strategies',
-        'This page holds tips for Monkey Meadow.',
+        'This page holds tips for Monkey Meadow in every Mode.',
         '',
         'Sections (read one with read_wiki and its number or heading):',
         '1 Tips',
@@ -113,4 +113,80 @@ describe('read_wiki over FixtureWiki', () => {
     const byText = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Meadow/Strategies', section: '2' } });
     expect(textOf(byText)).toBe(HARD);
   });
+
 });
+
+describe('read_wiki turns wikitext into plain text', () => {
+  const read = async (wikitext: string) => {
+    h = await connect({ wiki: new FixtureWiki({ Sample: `==Sample==\n${wikitext}` }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Sample', section: 1 } });
+    return textOf(result).split('\n').slice(2, -1).join('\n');
+  };
+
+  it('keeps the visible text of links, drops bold and italic marks, references, comments, files and categories', async () => {
+    const text = await read(
+      [
+        "Place a [[Dart Monkey (BTD6)|Dart Monkey]] near the [[Track]]. '''Never''' sell in ''CHIMPS''.<ref name=\"a\">Patch notes</ref>",
+        '<!-- editors: keep this short -->[[File:Dart.png|thumb|A dart]]Buy [[Ninja Monkey]]s early.<ref name="b" />',
+        'See [https://example.com the forum] or [https://example.com/x].[[Category:Strategies]]',
+        'Costs&nbsp;$200 &amp; more.<br>Next line.',
+      ].join('\n'),
+    );
+    expect(text).toBe(
+      [
+        'Place a Dart Monkey near the Track. Never sell in CHIMPS.',
+        'Buy Ninja Monkeys early.',
+        'See the forum or .',
+        'Costs $200 & more.',
+        'Next line.',
+      ].join('\n'),
+    );
+  });
+
+  it('removes templates or keeps their first visible argument, even nested ones', async () => {
+    const text = await read(
+      [
+        '{{Infobox Tower|name=Dart Monkey|cost=200}}',
+        'Pops {{BonusIncome}} bloons for {{Cash|$500}} at {{Round|{{Round number|63}}}}.',
+        '{{incomplete section}}',
+        'After.',
+      ].join('\n'),
+    );
+    expect(text).toBe(['Pops bloons for $500 at 63.', 'After.'].join('\n'));
+  });
+
+  it('keeps headings and lists as lines and reduces tables to rows of cells', async () => {
+    const text = await read(
+      [
+        '===Rounds===',
+        '* First point',
+        '** Inner point',
+        '# Step one',
+        '{| class="wikitable"',
+        '|+ Costs',
+        '! Tower !! Cost',
+        '|-',
+        '| [[Dart Monkey]] || $200',
+        '|-',
+        '| style="color:red" | Boomerang Monkey',
+        '| $325',
+        '|}',
+        'Done.',
+      ].join('\n'),
+    );
+    expect(text).toBe(
+      [
+        '### Rounds',
+        '- First point',
+        '  - Inner point',
+        '1. Step one',
+        'Costs',
+        'Tower | Cost',
+        'Dart Monkey | $200',
+        'Boomerang Monkey | $325',
+        'Done.',
+      ].join('\n'),
+    );
+  });
+});
+
