@@ -145,9 +145,9 @@ It is red on `ok: false` / `invalid_placement`, and green on `ok: true` with the
 - H2's first prediction (the Totem following the mouse), H4, and whether Sandbox spends Powers (H3) all need the commit fixed first, or a pointer the user moves.
 - Read-back for each Power once a commit works: the Totem in the Tower list; Track Powers through `PowerManager.powerPlaceHistory` or the projectile list; Cash for Cash Drop; a rate change for Monkey Boost.
 
-## 8. What the fix built (not yet run live)
+## 8. What the fix built
 
-On `fix/powers`, protocol 1.10. Nothing below is proven live; `pnpm conformance:live powers` (with `try-unproven`) is the check, and research 07 records the result.
+On `fix/powers`, protocol 1.10. **Since run live:** `pnpm conformance:live powers` passed 40 checks, 0 failed, 0 skipped on 58.2, and every owned Power committed (research 07, "Powers live run", which wins over this section). H1 (instant, track), H2 (placement) and H3 (Sandbox leaves the Profile) held; H4 was not tested with the pointer off the map.
 
 - **One capability per input class.** `PowerInputs` (Core) maps each Power to `instant`, `track` or `placement` (§3), each its own `prim.PrimePower.<class>`. All three stay degraded (`PowerInputs.Unproven`) until a live run proves them; `prim.PrimePower.other` (unmapped Powers) is always degraded. GameWorld refuses a prime whose `PowerModel.tower` disagrees with the class.
 - **H1, instant and track.** The commit is the game's own `InputManager.CursorUp()`, with `cursorPositionWorld` at the target and `cursorInWorld` set. `PrimePower` sets `ignoreFirstUp` (the `+0x12C` byte of §2.1 by a reading of `CursorUp`'s first guard, Medium), which makes the first `CursorUp` in a mode the swallowed release of the button press, so the click is a second call. Nothing calls `ActivatePower`, `CheckAndConsumePower` or `powerManager` (banned). Risk: `CursorUp`'s guard also calls `CancelAllPlacementActions` when unnamed flags (`+0x68`/`+0x6A`/`+0x6B`) are set and `InGame.HitScene` misses.
@@ -156,7 +156,7 @@ On `fix/powers`, protocol 1.10. Nothing below is proven live; `pnpm conformance:
 - **H4, priming.** A prime that does not take within 60 frames is cleared with `ExitPowerMode` (which clears `powerButton` and `powerModel`, High) and refused `ui_changed`, naming the pointer; `CancelPrime` clears a stored Power too.
 - **H5** is not modelled: an instant Power refused between Rounds answers `rejected_by_game`/`other` with the mode closed.
 
-### 8.1 After review (still not run live)
+### 8.1 After review (run live with the rest, research 07)
 
 - **Prime wait.** `use_power` waits on the Power prime past `PowerInputs.PrimeFrames` (60), so a prime that does not take answers `ui_changed`, not `wait_timeout`. GameWorld's pending check acts only on the prime it was opened for, so a stale one cannot clear a later prime.
 - **Refusal causes.** A Power refused with the mode kept open and the Match's own `GetPowerInventoryRemaining` at none is `other`, not "not on the Track" (§2.2 step 3). `Simulation.GetPowerInventory` is probed with the Power capabilities; when it cannot be read and the Profile did not move, the refusal says the use is unknown, and `use_power` says "Nothing was used" only for `invalid_placement`, `ui_changed` and `none_owned`.

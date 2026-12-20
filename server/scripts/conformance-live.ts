@@ -39,9 +39,10 @@
 // the result read back. Before the good use of each Track or placed Power it makes a bad one (off
 // the Track, on the Track) that must be refused with nothing used. After every call it checks that
 // a plain place_tower still works (no power or placement mode left open) and that no owned count
-// went down: if one did, Sandbox spends the Profile's Powers, and the run stops at once. The Power
-// input classes stay degraded unless <game>/UserData/btd6-mcp/try-unproven exists when the game
-// starts; without it each use must answer unsupported, and the run says so. The real mouse must
+// went down: if one did, Sandbox spends the Profile's Powers, and the run stops at once. All three
+// Power input classes passed it on 58.2 (research 07); a class still in PowerInputs.Unproven stays
+// degraded unless <game>/UserData/btd6-mcp/try-unproven exists when the game starts, and its uses
+// are then skipped, which the run says. The real mouse must
 // rest over the map in the game window: the game primes a Power only then (research 10 H4).
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';

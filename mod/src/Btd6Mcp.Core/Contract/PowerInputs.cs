@@ -41,8 +41,8 @@ public static class PowerInputClasses
 /// <para>
 /// Each class has its own capability, <c>prim.PrimePower.&lt;class&gt;</c>. <see cref="Unproven"/>
 /// keeps a built class switched off, in GameWorld and FakeWorld alike, until a live run proves it:
-/// delete its entry once research 07 records the live pass of that class. Research 10's live run
-/// (58.2) committed no Power through the old commit, so no class is proven yet.
+/// delete its entry once research 07 records the live pass of that class. The powers walkthrough
+/// (research 07, 58.2) proved all three classes live, so none is listed now.
 /// </para>
 /// </summary>
 public static class PowerInputs
@@ -86,18 +86,13 @@ public static class PowerInputs
     /// <summary>Why <c>prim.PrimePower.other</c> is degraded, in GameWorld and FakeWorld alike.</summary>
     public const string OtherUnmapped = "Powers the mod has not mapped to an input class (research 10 §3)";
 
-    private const string NotLive = "built but has not run live; research 10, live checks";
-
     /// <summary>
-    /// Built classes that stay degraded until a live run proves them, keyed by class. Research 10's
-    /// live run refused every Power, so all three start here.
+    /// Built classes that stay degraded until a live run proves them, keyed by class. Empty: the
+    /// powers walkthrough (research 07, 58.2) committed instant (Monkey Boost, Cash Drop, Dart
+    /// Time), track (Road Spikes, Glue Trap, MOAB Mine) and placement (Energising Totem) live.
+    /// A new class starts here, with the reason it is degraded.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> Unproven = new Dictionary<string, string>
-    {
-        [PowerInputClasses.Instant] = "a Power used with no position (power mode, CursorUp) is " + NotLive,
-        [PowerInputClasses.Track] = "a Power put on the Track (power mode, CursorUp at a point) is " + NotLive,
-        [PowerInputClasses.Placement] = "a Power placed like a Tower (placement mode, TryPlace at the ghost) is " + NotLive,
-    };
+    public static readonly IReadOnlyDictionary<string, string> Unproven = new Dictionary<string, string>();
 
     /// <summary>The input class of a Power id: <see cref="PowerInputClasses.Other"/> when unmapped.</summary>
     public static string ClassOf(string? powerId) =>

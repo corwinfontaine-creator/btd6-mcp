@@ -56,40 +56,30 @@ public class PowerTests
     // ---------------- one capability per input class ----------------
 
     [Theory]
-    [InlineData("MonkeyBoost", null, Instant)]
-    [InlineData("RoadSpikes", """{"x":-80,"y":0}""", Track)]
-    [InlineData("EnergisingTotem", """{"x":130,"y":90}""", Placement)]
-    public void A_power_whose_input_class_has_not_run_live_is_unsupported_and_nothing_is_primed(string power, string? at, string capability)
+    [InlineData("MonkeyBoost", null, "instant")]
+    [InlineData("RoadSpikes", """{"x":-80,"y":0}""", "track")]
+    [InlineData("EnergisingTotem", """{"x":130,"y":90}""", "placement")]
+    public void Each_power_input_class_runs_without_the_try_unproven_switch(string power, string? at, string input)
     {
-        // Research 10 §5: live, 58.2, every owned Power primed and none committed.
+        // Live, 58.2 (research 07, powers walkthrough): instant, track and placement each committed.
         var rig = Rig();
 
         var r = rig.Run("use_power", at is null ? $$"""{"power":"{{power}}"}""" : $$"""{"power":"{{power}}","at":{{at}}}""");
 
-        Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal(capability, (string?)r.Body["error"]!["details"]!["capability"]);
-        Assert.True((bool)r.Body["error"]!["details"]!["unproven"]!);
-        Assert.Empty(rig.World.Actuated);
+        Assert.True(r.Ok, r.Body.ToJsonString());
+        Assert.Equal(input, (string?)r.Body["result"]!["input"]);
+        Assert.Equal(1, (int)r.Body["result"]!["used"]!);
     }
 
     [Fact]
-    public void Hello_reports_each_power_input_class_degraded_until_a_live_run_proves_it()
+    public void Hello_reports_only_unmapped_powers_degraded_once_every_input_class_ran_live()
     {
         var caps = Rig().Send("hello", "{}").Body["capabilities"]!;
 
-        foreach (var c in new[] { Instant, Track, Placement, "prim.PrimePower.other" })
-            Assert.NotNull(caps[c]!["degraded"]);
-    }
-
-    [Fact]
-    public void Proving_one_power_input_class_does_not_switch_on_another()
-    {
-        var rig = Rig(Instant);
-
-        var r = rig.Run("use_power", """{"power":"RoadSpikes","at":{"x":-80,"y":0}}""");
-
-        Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal(Track, (string?)r.Body["error"]!["details"]!["capability"]);
+        foreach (var c in new[] { Instant, Track, Placement })
+            Assert.Null(caps[c]);
+        Assert.NotNull(caps["prim.PrimePower.other"]!["degraded"]);
+        Assert.Empty(PowerInputs.Unproven);
     }
 
     [Fact]
