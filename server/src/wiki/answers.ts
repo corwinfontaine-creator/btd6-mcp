@@ -22,6 +22,32 @@ function findSection(outline: WikiOutline, asked: number | string): WikiSection 
   return outline.sections.find((s) => s.heading.toLowerCase() === heading);
 }
 
+/** How much plain text one answer carries. */
+export const MAX_CHARS = 12_000;
+
+/** Cuts text to at most `max` characters, at the last space or line break before the limit. */
+function cap(text: string, max = MAX_CHARS): { text: string; truncated: boolean } {
+  if (text.length <= max) return { text, truncated: false };
+  const head = text.slice(0, max + 1);
+  const at = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\n'));
+  return { text: head.slice(0, at > 0 ? at : max).trimEnd(), truncated: true };
+}
+
+/** The sections to read after a cut one: its subsections, then the next section at its level or above. */
+function readOn(outline: WikiOutline, section: WikiSection): { next: number[]; line: string } {
+  const after = outline.sections.filter((s) => s.index > section.index);
+  const end = after.findIndex((s) => s.level <= section.level);
+  const subs = end < 0 ? after : after.slice(0, end);
+  const following = end < 0 ? undefined : after[end];
+  const name = (s: WikiSection) => `${s.index} (${s.heading})`;
+  const next = [...subs, ...(following ? [following] : [])];
+  const cut = `Cut at ${MAX_CHARS.toLocaleString('en-US')} characters.`;
+  if (next.length === 0) return { next: [], line: `${cut} The rest is only on the page itself.` };
+  const list = subs.map(name).join(', ');
+  const then = following ? (subs.length > 0 ? `, then ${name(following)}` : name(following)) : '';
+  return { next: next.map((s) => s.index), line: `${cut} Read on with read_wiki section ${list}${then}.` };
+}
+
 const anchor = (heading: string) => encodeURIComponent(heading.replace(/ /g, '_'));
 
 export async function readWiki(wiki: Wiki, input: Record<string, unknown>): Promise<WikiAnswer> {
@@ -31,18 +57,23 @@ export async function readWiki(wiki: Wiki, input: Record<string, unknown>): Prom
   if (asked !== undefined) {
     const section = findSection(outline, asked)!;
     const { wikitext } = await wiki.section(outline.title, section.index);
-    const body = plainText(wikitext);
-    const text = [`${outline.title}, section ${section.index} ${section.heading}: ${outline.url}#${anchor(section.heading)}`, body, NOTICE].join('\n');
+    const body = cap(plainText(wikitext));
+    const more = body.truncated ? readOn(outline, section) : { next: [], line: '' };
+    const text = [`${outline.title}, section ${section.index} ${section.heading}: ${outline.url}#${anchor(section.heading)}`, body.text, more.line, NOTICE]
+      .filter(Boolean)
+      .join('\n');
     return {
       text,
-      structured: { ok: true, title: outline.title, url: outline.url, section, truncated: false, attribution: ATTRIBUTION },
+      structured: { ok: true, title: outline.title, url: outline.url, section, truncated: body.truncated, next: more.next, attribution: ATTRIBUTION },
       isError: false,
     };
   }
+  const lead = cap(plainText(outline.lead));
   const list = outline.sections.map((s) => `${'  '.repeat(Math.max(0, s.level - 2))}${s.index} ${s.heading}`);
   const text = [
     `${outline.title}: ${outline.url}`,
-    plainText(outline.lead),
+    lead.text,
+    ...(lead.truncated ? [`Lead cut at ${MAX_CHARS.toLocaleString('en-US')} characters.`] : []),
     '',
     'Sections (read one with read_wiki and its number or heading):',
     ...list,

@@ -190,3 +190,41 @@ describe('read_wiki turns wikitext into plain text', () => {
   });
 });
 
+
+describe('read_wiki caps long answers', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+  const BIG = [
+    'Lead.',
+    '==Big==',
+    words(2500),
+    '===Part A===',
+    'Alpha.',
+    '===Part B===',
+    'Beta.',
+    '==After==',
+    'Gamma.',
+  ].join('\n');
+
+  it('cuts a section at 12,000 characters, between words, and names the sections to read next', async () => {
+    h = await connect({ wiki: new FixtureWiki({ Big: BIG }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Big', section: 'Big' } });
+    expect(result.isError).toBeFalsy();
+    const lines = textOf(result).split('\n');
+    const body = lines.slice(1, -2).join('\n');
+    expect(body.length).toBeLessThanOrEqual(12_000);
+    expect(body.length).toBeGreaterThan(11_900);
+    expect(body).toMatch(/ word\d+$/);
+    expect(lines.at(-2)).toBe('Cut at 12,000 characters. Read on with read_wiki section 2 (Part A), 3 (Part B), then 4 (After).');
+    expect(lines.at(-1)).toBe(NOTICE);
+    expect(result.structuredContent).toMatchObject({ truncated: true, next: [2, 3, 4] });
+  });
+
+  it('cuts a long lead too, and still lists the sections', async () => {
+    h = await connect({ wiki: new FixtureWiki({ Long: `${words(2500)}\n==Only==\nText.` }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Long' } });
+    const text = textOf(result);
+    expect(text.length).toBeLessThan(12_600);
+    expect(text).toContain('Lead cut at 12,000 characters.');
+    expect(text).toContain('\n1 Only\n');
+  });
+});
