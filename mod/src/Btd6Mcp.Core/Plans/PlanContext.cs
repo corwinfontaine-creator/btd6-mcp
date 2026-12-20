@@ -115,7 +115,12 @@ public sealed class PlanContext
     }
 
     /// <summary>Waits until <paramref name="until"/> holds, observing once per frame, up to maxFrames.</summary>
-    public IEnumerable<Step> WaitFor(LensSet lenses, Func<Observation, bool> until, Ref<Observation> into, int maxFrames, string what)
+    /// <remarks>
+    /// <paramref name="pressed"/> names the popup button this Plan just pressed: a timeout with that
+    /// popup still open then says the press did not close it, so the caller asks the user rather
+    /// than pressing it again.
+    /// </remarks>
+    public IEnumerable<Step> WaitFor(LensSet lenses, Func<Observation, bool> until, Ref<Observation> into, int maxFrames, string what, string? pressed = null)
     {
         for (var i = 0; ; i++)
         {
@@ -125,7 +130,7 @@ public sealed class PlanContext
             {
                 var details = new JsonObject { ["round"] = obs.Board?.Round, ["lives"] = obs.Board?.Lives, ["cash"] = obs.Board?.Cash };
                 throw new PlanFailedException(ErrorCodes.WaitTimeout,
-                    $"Timed out waiting for {what}." + PopupOver(obs.Screen.Popup, details), details, retryable: true);
+                    $"Timed out waiting for {what}." + PopupOver(obs.Screen.Popup, details, pressed), details, retryable: true);
             }
             yield return Step.NextFrame;
         }
@@ -133,19 +138,26 @@ public sealed class PlanContext
 
     /// <summary>
     /// For a timeout: the popup or full-screen overlay open over the game, which pauses it (live, 58.2:
-    /// the Profile level-up pages stalled every Action), named with the call that answers it. Adds it
-    /// to <paramref name="details"/> as <c>popup</c>; empty when none is open.
+    /// the Profile level-up overlay stalled every Action), with how it is answered. Adds it to
+    /// <paramref name="details"/> as <c>popup</c> (with <c>accountDecision</c> and <c>pressed</c>
+    /// when they apply); empty when none is open. It lists every button and never picks one: which
+    /// button to press is the caller's choice, or the user's.
     /// </summary>
-    private static string PopupOver(PopupView? popup, JsonObject details)
+    private static string PopupOver(PopupView? popup, JsonObject details, string? pressed = null)
     {
         if (popup is null) return "";
         var buttons = new JsonArray();
         foreach (var x in popup.Buttons) buttons.Add(x);
-        details["popup"] = new JsonObject { ["title"] = popup.Title, ["body"] = popup.Body, ["buttons"] = buttons };
+        var view = new JsonObject { ["title"] = popup.Title, ["body"] = popup.Body, ["buttons"] = buttons };
+        var accountDecision = UiPaths.IsAccountDecision(popup);
+        if (accountDecision) view["accountDecision"] = true;
+        if (pressed is not null) view["pressed"] = pressed;
+        details["popup"] = view;
         var open = $" \"{popup.Title}\" is open over the game";
-        if (UiPaths.IsAccountDecision(popup)) return open + "; it is a decision about the player's account, so ask the user which button to press.";
+        if (pressed is not null) return open + $"; pressing {pressed} did not close it, so ask the user to click through it in the game.";
+        if (accountDecision) return open + "; it is a decision about the player's account, so ask the user which button to press.";
         if (popup.Buttons.Count == 0) return open + " and shows no button the mod can press; a player clicks through it in the game.";
-        return open + $"; dismiss_popup with {{\"button\":\"{popup.Buttons[0]}\"}} answers it.";
+        return open + $"; dismiss_popup with one of: {string.Join(", ", popup.Buttons)} answers it.";
     }
 
     /// <summary>Resolve a name against the live names of one kind (ADR 0006); fails unknown_name.</summary>

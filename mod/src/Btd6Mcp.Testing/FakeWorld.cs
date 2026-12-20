@@ -841,10 +841,13 @@ public sealed class FakeWorld : IGameWorld
     /// <summary>
     /// The Profile's level-up overlay, as the game shows it mid-Match: the Level Up page answered with
     /// Next, then the Monkey Knowledge page. The mod reports that page with the one button Continue,
-    /// since the game's page has no Button (live, 58.2); the Match is paused behind both.
+    /// since the game's page has no Button (live, 58.2); the Match is paused behind both. The
+    /// Knowledge Point is granted at the level-up and the page only shows it (unverified live,
+    /// research 07).
     /// </summary>
     private void LevelUpProfile()
     {
+        _kp++;
         _popup = new Popup
         {
             View = new PopupView(UiPaths.LevelUpPage, "Rank up!", new[] { "Next" }),
@@ -853,7 +856,6 @@ public sealed class FakeWorld : IGameWorld
             {
                 View = new PopupView(UiPaths.KnowledgePointPage, "1 Monkey Knowledge Point!", new[] { UiPaths.TapThroughButton }),
                 PausesMatch = true,
-                OnPress = _ => _kp++,
             },
         };
     }

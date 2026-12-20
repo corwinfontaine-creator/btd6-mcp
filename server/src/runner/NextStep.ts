@@ -72,19 +72,21 @@ function rejected(details: Record<string, unknown>, tool: string): string {
     case 'tier5_taken':
       return 'Only one Tower of a Tower Type may hold each Tier 5 in a Match; get_tower shows which Upgrade Paths are still open.';
     case 'ui_changed':
+      // dismiss_popup on a page with no button: the mod knows no handler, so the user clicks through it.
+      if (tool === 'dismiss_popup' && Array.isArray(details.buttons) && details.buttons.length === 0) return answerPopup([], '');
       return 'The game layout changed and the mod needs an update; nothing was pressed.';
     default:
       return '';
   }
 }
 
-/** An account-decision popup: the user picks the button, then dismiss_popup says so. */
 /** How to answer a popup: dismiss_popup with one of its buttons, or the user's click when it shows none. */
 function answerPopup(buttons: string[], lead: string): string {
   if (buttons.length === 0) return 'It shows no button the mod can press: ask the user to click through it in the game, then call get_status.';
   return `${lead} dismiss_popup with one of: ${buttons.join(', ')}.`;
 }
 
+/** An account-decision popup: the user picks the button, then dismiss_popup says so. */
 function askUser(buttons: string[]): string {
   return `ask the user which button to press (${buttons.join(', ')}), then call dismiss_popup with that button and userDecision: true.`;
 }
@@ -135,9 +137,13 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
       return 'Update the btd6-mcp mod to use this tool.';
     case 'wait_timeout': {
       // The mod names a popup or full-screen overlay open over the game: it pauses the game.
-      const popup = d.popup as { buttons?: unknown } | undefined;
+      const popup = d.popup as { buttons?: unknown; accountDecision?: unknown; pressed?: unknown } | undefined;
       if (popup === undefined) return 'Nothing was undone; call wait_for to keep waiting.';
-      return `Nothing was undone; ${answerPopup(list(popup.buttons).map(String), 'answer the popup first: call')}`;
+      const buttons = list(popup.buttons).map(String);
+      // dismiss_popup's own press did not close it: pressing again would loop, so the user clicks through.
+      if (typeof popup.pressed === 'string') return `Nothing was undone. Pressing ${popup.pressed} did not close it: ask the user to click through it in the game, then call get_status.`;
+      if (popup.accountDecision === true) return `Nothing was undone. It is a decision about the player's account: ${askUser(buttons)}`;
+      return `Nothing was undone. ${answerPopup(buttons, 'Answer the popup first: call')}`;
     }
     case 'cancelled':
       switch (d.reason) {

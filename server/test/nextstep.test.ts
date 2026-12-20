@@ -29,6 +29,7 @@ interface Row {
 const DAILY_REWARD = { title: 'Daily Reward', body: 'Collect your reward', buttons: ['Collect'] };
 const LEVEL_UP = { title: 'Level Up', body: 'Rank 12', buttons: ['Next'] };
 const LEVEL_UP_UNKNOWN = { title: 'Level Up', body: 'Something new!', buttons: [] };
+const KNOWLEDGE_PAGE = { title: 'Monkey Knowledge Point', body: '1 Monkey Knowledge Point!', buttons: ['Continue'] };
 const MODDED_CLIENT = { title: 'Modded Client', body: 'A modded client was detected.', buttons: ['Continue', 'Logout', 'Close Game'] };
 
 const ROWS: Row[] = [
@@ -91,11 +92,59 @@ const ROWS: Row[] = [
     args: { button: 'Next' },
     reply: onScreen('in_match', {
       popup: LEVEL_UP,
-      error: error('wait_timeout', 'The game did not answer within 30 frames. "Level Up" is open over the game; dismiss_popup with {"button":"Next"} answers it.', { popup: LEVEL_UP }, true),
+      error: error('wait_timeout', 'The game did not answer within 30 frames. "Level Up" is open over the game; dismiss_popup with one of: Next answers it.', { popup: LEVEL_UP }, true),
     }),
     text:
-      'The game did not answer within 30 frames. "Level Up" is open over the game; dismiss_popup with {"button":"Next"} answers it. ' +
-      'Nothing was undone; answer the popup first: call dismiss_popup with one of: Next.',
+      'The game did not answer within 30 frames. "Level Up" is open over the game; dismiss_popup with one of: Next answers it. ' +
+      'Nothing was undone. Answer the popup first: call dismiss_popup with one of: Next.',
+  },
+  {
+    name: 'a wait that timed out under a page with no button leaves it to the user',
+    tool: 'start_round',
+    args: {},
+    reply: onScreen('in_match', {
+      popup: LEVEL_UP_UNKNOWN,
+      error: error('wait_timeout', 'Timed out waiting for the round to start.', { popup: LEVEL_UP_UNKNOWN }, true),
+    }),
+    text:
+      'Timed out waiting for the round to start. ' +
+      'Nothing was undone. It shows no button the mod can press: ask the user to click through it in the game, then call get_status.',
+  },
+  {
+    name: 'a wait that timed out under an account-decision popup asks the user, never names a button for Claude',
+    tool: 'dismiss_popup',
+    args: { button: 'Continue', userDecision: true },
+    reply: onScreen('title', {
+      popup: MODDED_CLIENT,
+      error: error('wait_timeout', 'The game did not answer within 30 frames.', { popup: { ...MODDED_CLIENT, accountDecision: true } }, true),
+    }),
+    text:
+      'The game did not answer within 30 frames. ' +
+      "Nothing was undone. It is a decision about the player's account: ask the user which button to press (Continue, Logout, Close Game), then call dismiss_popup with that button and userDecision: true.",
+  },
+  {
+    name: 'a press that did not close the page sends Claude to the user instead of pressing again',
+    tool: 'dismiss_popup',
+    args: { button: 'Continue' },
+    reply: onScreen('in_match', {
+      popup: KNOWLEDGE_PAGE,
+      error: error('wait_timeout', 'Timed out waiting for the popup to close.', { popup: { ...KNOWLEDGE_PAGE, pressed: 'Continue' } }, true),
+    }),
+    text:
+      'Timed out waiting for the popup to close. ' +
+      'Nothing was undone. Pressing Continue did not close it: ask the user to click through it in the game, then call get_status.',
+  },
+  {
+    name: 'dismiss_popup on a page with no button leaves it to the user',
+    tool: 'dismiss_popup',
+    args: { button: 'Continue' },
+    reply: onScreen('in_match', {
+      popup: LEVEL_UP_UNKNOWN,
+      error: error('rejected_by_game', '"Level Up" shows no button the mod can press; nothing was pressed.', { reason: 'ui_changed', title: 'Level Up', buttons: [] }),
+    }),
+    text:
+      'The game refused (ui_changed): "Level Up" shows no button the mod can press; nothing was pressed. ' +
+      'It shows no button the mod can press: ask the user to click through it in the game, then call get_status.',
   },
   {
     name: 'dismiss_popup on an account-decision popup without the user\'s choice asks for it',

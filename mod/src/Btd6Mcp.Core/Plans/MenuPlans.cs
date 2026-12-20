@@ -388,12 +388,13 @@ internal static class MenuPlans
             throw Errors.AccountDecisionRequired(popup);
         if (popup.Buttons.Count == 0)
             throw Errors.Rejected(RejectionReasons.UiChanged,
-                $"\"{popup.Title}\" shows no button the mod can press, and the mod knows no handler for it; nothing was pressed. A player clicks through it in the game.");
+                $"\"{popup.Title}\" shows no button the mod can press, and the mod knows no handler for it; nothing was pressed. A player clicks through it in the game.",
+                new JsonObject { ["title"] = popup.Title, ["buttons"] = new JsonArray() });
         if (UiPaths.IsTapThrough(popup)) ctx.Require(CapabilityNames.LevelUpPages);
         var label = PlanContext.ResolveIn("popup_button", input, popup.Buttons.Select(b => new NameEntry(b, b)).ToList());
         foreach (var s in PressPopupButton(ctx, UiPaths.PopupButton(label))) yield return s;
         var obs = new Ref<Observation>();
-        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not { } now || now.Title != popup.Title || now.Body != popup.Body, obs, PopupClosingFrames, "the popup to close"))
+        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not { } now || now.Title != popup.Title || now.Body != popup.Body, obs, PopupClosingFrames, "the popup to close", pressed: label))
             yield return s;
         yield return new Step.Done(new JsonObject { ["pressed"] = label, ["title"] = popup.Title });
     }

@@ -120,6 +120,10 @@ _Avoid_: MM in prose, money, cash
 Permanent **Profile** bonuses bought with Knowledge Points.
 _Avoid_: MK in prose, skill tree, perks
 
+**Level-up Overlay**:
+The pages the game lays over a **Match** when the **Profile** ranks up: a Level Up page (button Next), then pages such as the Knowledge Point page that a player clicks anywhere to close. It is not a **Screen**: the **Screen** stays in_match, paused behind it. btd6-mcp reports each page as a popup and answers it only through `dismiss_popup`; a page with no button the mod can press is left to the user.
+_Avoid_: Level-up screen, rank-up popup
+
 **Unlock**:
 A **Tower Type**, **Upgrade**, **Hero** or **Map** the **Profile** has made available. Anything not yet unlocked is still described, marked as locked.
 
