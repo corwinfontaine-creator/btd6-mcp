@@ -66,7 +66,7 @@ public sealed partial class GameWorld : IGameWorld
     public Receipt Actuate(Primitive primitive)
     {
         var capability = CapabilityOf(primitive);
-        if (!_capabilities.IsOk(capability))
+        if (capability != null && !_capabilities.IsOk(capability))
         {
             _capabilities.Entries.TryGetValue(capability, out var status);
             return _receipts.Rejected(Frame, RejectionReasons.Other, "unsupported: " + status?.DegradedReason);
@@ -153,11 +153,12 @@ public sealed partial class GameWorld : IGameWorld
             .Concat(MenuNeeds())
             .Concat(CaptureNeeds());
 
-    private static string CapabilityOf(Primitive p) => p switch
+    /// <summary>The capability checked before a primitive reaches the game; null when the primitive checks its own.</summary>
+    private static string? CapabilityOf(Primitive p) => p switch
     {
         Primitive.Prime prime => ProbeRunner.Prim(nameof(Primitive.Prime), prime.Kind),
         // Which one depends on the Ability's input class: PrimeAbility checks it once it has read it.
-        Primitive.PrimeAbility => ProbeRunner.Prim(nameof(Primitive.PrimeAbility)),
+        Primitive.PrimeAbility => null,
         // A menu name of a Screen whose capability is degraded is refused here, before the game sees it.
         Primitive.OpenMenu om when UiPaths.ScreenOfMenuName(om.Name) is { } screen => CapabilityNames.OpenMenu(screen),
         _ => ProbeRunner.Prim(p.GetType().Name),

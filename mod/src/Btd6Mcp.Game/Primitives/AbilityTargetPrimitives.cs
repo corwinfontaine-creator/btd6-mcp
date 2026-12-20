@@ -20,7 +20,7 @@ namespace Btd6Mcp.Game.World;
 /// <list type="bullet">
 /// <item>a click: the custom-mode part of <c>InputManager.CursorUp</c> (Overclock; live, research 07);</item>
 /// <item>a press: <c>CustomInput.CursorDown</c> on the Tower (Door Gunner);</item>
-/// <item>the placement ghost: the click, then <c>InputManager.TryPlace</c> with the ghost at the
+/// <item>the Placement Ghost: the click, then <c>InputManager.TryPlace</c> with the ghost at the
 /// target (Darkshift, Mega Mine, Deploy);</item>
 /// <item>Redeploy: <c>CursorDown</c> on the Tower, <c>CustomInput.Update</c> at the drop point (which
 /// opens the ghost once the pointer is far enough away), then the placement commit.</item>
@@ -60,24 +60,35 @@ public sealed partial class GameWorld
             Need.Of<InputManager>(nameof(InputManager.TryPlace), 0),
             Need.Of<InputManager>(nameof(InputManager.ExitPlacementMode), 0));
         var press = Need.Of<CustomInput>(nameof(CustomInput.CursorDown), 2);
-        yield return Proven(CapabilityNames.PrimeAbility(AbilityTargets.Tower), mode);
-        yield return Proven(AbilityInputs.CapabilityOf("DoorGunnerInput"), Concat(mode, press));
-        yield return Proven(CapabilityNames.PrimeAbility(AbilityTargets.Position), mode);
-        yield return Proven(AbilityInputs.CapabilityOf("RepositionTowerInput"), place);
-        yield return Proven(AbilityInputs.CapabilityOf("RedeployInput"), Concat(place, press,
-            Need.Of<CustomInput>(nameof(CustomInput.Update), 3)));
+        var pickThenPlace = Concat(place, press, Need.Of<CustomInput>(nameof(CustomInput.Update), 3));
+        // One capability per input class (AbilityInputs.CapabilityOf), with the members its gesture needs.
+        foreach (var (inputClass, input) in AbilityInputs.Known)
+        {
+            var needs = input.Gesture switch
+            {
+                AbilityGestures.Click => mode,
+                AbilityGestures.Press => Concat(mode, press),
+                AbilityGestures.Place => place,
+                AbilityGestures.PressThenPlace => pickThenPlace,
+                _ => null,
+            };
+            if (needs != null) yield return Proven(inputClass, needs);
+        }
         yield return Spec(CapabilityNames.PrimeAbility(AbilityTargets.Other), Need.Unmapped(AbilityTargets.OtherUnmapped));
     }
 
     /// <summary>
-    /// A capability whose members are checked as usual, and that stays degraded while
-    /// <see cref="AbilityInputs.Unproven"/> lists it: the one place a live proof flips it on. With
-    /// <see cref="TryUnproven"/> set, the live conformance run may try it.
+    /// The capability of one input class, whose members are checked as usual, and that stays
+    /// degraded while <see cref="AbilityInputs.Unproven"/> lists the class: the one place a live
+    /// proof flips it on. With <see cref="TryUnproven"/> set, the live conformance run may try it.
     /// </summary>
-    private static CapabilitySpec Proven(string name, Need[] needs) =>
-        !TryUnproven && AbilityInputs.Unproven.TryGetValue(name, out var why)
+    private static CapabilitySpec Proven(string inputClass, Need[] needs)
+    {
+        var name = AbilityInputs.CapabilityOf(inputClass);
+        return !TryUnproven && AbilityInputs.Unproven.TryGetValue(inputClass, out var why)
             ? Spec(name, Concat(needs, Need.Unmapped(why)))
             : Spec(name, needs);
+    }
 
     /// <summary>The file in the mod's UserData folder that turns on <see cref="TryUnproven"/>.</summary>
     public const string TryUnprovenFile = "try-unproven";
@@ -87,13 +98,14 @@ public sealed partial class GameWorld
     /// that are built but not proven live are not degraded, so the run can prove them. Set at start
     /// when <c>&lt;game&gt;/UserData/btd6-mcp/try-unproven</c> exists. They still go only through the
     /// game's own input classes (the Player Path); what is unproven is whether they commit.
+    /// Reported in <c>hello.tryUnproven</c>, so get_status says why they read ok.
     /// </summary>
     public static bool TryUnproven { get; set; }
 
     /// <summary>
     /// The press: the Ability's own button handler, which opens its targeting mode. Accepted once
     /// the game is in that mode (<c>CheckPrimes</c> enters it on the next <c>Update</c>); for the
-    /// placement ghost, once the input's own <c>Update</c> has opened placement mode too.
+    /// Placement Ghost, once the input's own <c>Update</c> has opened placement mode too.
     /// </summary>
     private Receipt PrimeAbility(Primitive.PrimeAbility p)
     {
@@ -113,7 +125,7 @@ public sealed partial class GameWorld
             return _receipts.Rejected(Frame, RejectionReasons.Other, "this Ability takes no target; use ActivateAbility");
         if (target != p.Target)
             return _receipts.Rejected(Frame, RejectionReasons.UiChanged, $"the Ability's target is {target}, not {p.Target}");
-        var capability = AbilityInputs.CapabilityOf(inputClass, target);
+        var capability = AbilityInputs.CapabilityOf(inputClass);
         if (!_capabilities.IsOk(capability))
         {
             _capabilities.Entries.TryGetValue(capability, out var status);
@@ -143,7 +155,7 @@ public sealed partial class GameWorld
         if (im.customInput == null || im.customInput.Pointer == before)
             return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the Ability's button did not open its targeting mode");
 
-        _primed = new PrimeInfo(AbilityPrime, AbilityIdOf(alty)) { TowerId = p.TowerId, Gesture = gesture };
+        _primed = new PrimeInfo(AbilityPrime, AbilityIdOf(alty)) { TowerId = p.TowerId, Gesture = gesture, InputClass = inputClass };
         // The placement family opens the ghost in its own Update, the frame the mode opens
         // (research 09 §3.1); a commit before that would have no ghost to place.
         return gesture == AbilityGestures.Place
@@ -170,21 +182,30 @@ public sealed partial class GameWorld
         return refused ?? AwaitActivation(primed);
     }
 
+    /// <summary>
+    /// Puts the cursor where the pick lands: on the named Tower (<c>onTower</c>), else at the point.
+    /// Null with the refusal when no Tower has that id: a click where no Tower is leaves the mode
+    /// open, as for any invalid target.
+    /// </summary>
+    private (UVector2 Pos, Receipt? Refused) AimCursor(UnityToSimulation bridge, InputManager im, int? onTower, WorldPosition point)
+    {
+        var at = point;
+        if (onTower is int id)
+        {
+            var target = GameAccess.FindTower(bridge, id);
+            if (target == null) return (default, _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "no Tower with id " + id));
+            at = GameAccess.PositionOf(target);
+        }
+        var pos = GameAccess.ToVector(at);
+        im.cursorPositionWorld = pos;
+        return (pos, null);
+    }
+
     /// <summary>A click (<c>CursorUp</c>) on a Tower or at a point. Null once the game closed its mode.</summary>
     private Receipt? Click(UnityToSimulation bridge, InputManager im, Primitive.Commit p)
     {
-        var at = p.At;
-        if (p.OnTower is int onTower)
-        {
-            var target = GameAccess.FindTower(bridge, onTower);
-            // A click where no Tower is: the mode stays open, as for any invalid target.
-            if (target == null)
-                return _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "no Tower with id " + onTower);
-            at = GameAccess.PositionOf(target);
-        }
-
-        var pos = GameAccess.ToVector(at);
-        im.cursorPositionWorld = pos;
+        var (pos, refused) = AimCursor(bridge, im, p.OnTower, p.At);
+        if (refused != null) return refused;
         var ci = im.customInput;
         ci.CursorUp(pos, true);
         // The game's own second half of CursorUp, with its own condition.
@@ -205,15 +226,8 @@ public sealed partial class GameWorld
     /// </summary>
     private Receipt? PressOnTower(UnityToSimulation bridge, InputManager im, Primitive.Commit p)
     {
-        var at = p.At;
-        if (p.OnTower is int onTower)
-        {
-            var target = GameAccess.FindTower(bridge, onTower);
-            if (target == null) return _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "no Tower with id " + onTower);
-            at = GameAccess.PositionOf(target);
-        }
-        var pos = GameAccess.ToVector(at);
-        im.cursorPositionWorld = pos;
+        var (pos, refused) = AimCursor(bridge, im, p.OnTower, p.At);
+        if (refused != null) return refused;
         im.customInput.CursorDown(pos, true);
         return im.inCustomMode
             ? _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "the game kept its targeting mode open (not a Tower it may pick up)")
@@ -221,17 +235,20 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// The click on the placement ghost at <paramref name="at"/>, as <c>InputManager.CursorUp</c>
+    /// The click on the Placement Ghost at <paramref name="at"/>, as <c>InputManager.CursorUp</c>
     /// does in custom and placement mode (research 09 §2): the input's own <c>CursorUp</c> and
     /// <c>IsPositionValid</c> first (a refusal there ends the click), then <c>TryPlace</c>. The ghost
     /// is put at the target first: <c>TryPlace</c> places at <c>entityPositionWorld</c>, not the
     /// cursor, and would snap to <c>lastValidPosition</c> (filled from the real pointer) when that is
-    /// set, so it is cleared. Null once the game closed both modes.
+    /// set, so it is cleared. Null once the game closed its custom mode (research 09 §5.2 step 5):
+    /// <c>TryPlace</c> leaves placement mode open after a success in multi-placement or when
+    /// <c>cursorMode</c> is 2 or 3 (nudge, drop-and-lock; research 09 §2), so a placement mode still
+    /// open then is closed here, the way the game closes it after any other success.
     /// </summary>
     private Receipt? PlaceGhost(InputManager im, WorldPosition at)
     {
         if (!im.inPlacementMode)
-            return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the game did not open its placement ghost for this Ability");
+            return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the game did not open its Placement Ghost for this Ability");
         var pos = GameAccess.ToVector(at);
         var ci = im.customInput;
         im.cursorPositionWorld = pos;
@@ -252,25 +269,24 @@ public sealed partial class GameWorld
             im.lastValidPosition = new Il2CppSystem.Nullable<UVector2>();
             im.TryPlace();
         }
-        return im.inCustomMode || im.inPlacementMode
-            ? _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "the game would not place there (its placement rules refused the point)")
-            : null;
+        if (im.inCustomMode)
+            return _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "the game would not place there (its placement rules refused the point)");
+        if (im.inPlacementMode) im.ExitPlacementMode();
+        return null;
     }
 
     /// <summary>
     /// Redeploy's gesture (research 09 §3.6): the press on the Tower (<c>CursorDown</c> picks it if
     /// it is in <c>validTowerIds</c>), the pointer moved to the drop point (the input's own
-    /// <c>Update</c> opens the placement ghost once it is <c>distToInitiatePlacement</c> away), then
+    /// <c>Update</c> opens the Placement Ghost once it is <c>distToInitiatePlacement</c> away), then
     /// the click on the ghost there. Null once the game closed both modes.
     /// </summary>
     private Receipt? PickThenPlace(UnityToSimulation bridge, InputManager im, Primitive.Commit p)
     {
         if (p.OnTower is not int onTower)
             return _receipts.Rejected(Frame, RejectionReasons.Other, "this Ability needs a Tower then a position");
-        var picked = GameAccess.FindTower(bridge, onTower);
-        if (picked == null) return _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "no Tower with id " + onTower);
-        var from = GameAccess.ToVector(GameAccess.PositionOf(picked));
-        im.cursorPositionWorld = from;
+        var (from, refused) = AimCursor(bridge, im, onTower, p.At);
+        if (refused != null) return refused;
         im.customInput.CursorDown(from, true);
         var drop = GameAccess.ToVector(p.At);
         im.cursorPositionWorld = drop;
@@ -284,26 +300,55 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
+    /// How long Darkshift may take, once its cooldown started, to move its Tower (it waits
+    /// <c>towerSpawnDelayFrames</c>, research 09 §3.1) before its point is reported unconfirmed.
+    /// </summary>
+    private const long DarkshiftSettleFrames = 60;
+
+    /// <summary>
     /// Accepted once the Ability's cooldown started, with what the sim recorded as its target read
-    /// back; refused when the mode closed but the Ability never activated.
+    /// back; refused when the mode closed but the Ability never activated. Darkshift is accepted
+    /// only once its Tower stands at <c>teleportPos</c>: <c>EndDarkshift</c> checks
+    /// <c>Map.CanPlace</c> again and, when that fails, leaves the Tower where it was (research 09
+    /// §3.1). If it has not moved within <see cref="DarkshiftSettleFrames"/>, the receipt names no
+    /// point, so the result says <c>readBack: false</c>.
     /// </summary>
     private Receipt AwaitActivation(PrimeInfo primed)
     {
         var towerId = primed.TowerId ?? -1;
         var abilityId = primed.Item;
+        var darkshift = primed.InputClass == "RepositionTowerInput";
         // Frames while a popup or the Level-up Overlay pauses the Match do not count: the queued
         // ApplyCustomInputData runs only once the Match goes on.
         long paused = 0;
+        long? activatedAt = null;
         return _receipts.Open(Frame, (pending, frames) =>
         {
+            if (TopPopupObject() != null) paused++;
+            if (activatedAt is long since)
+            {
+                var (_, shiftTo) = RecordedTargetOf(towerId, abilityId);
+                if (shiftTo != null && OwnerStandsAt(towerId, shiftTo))
+                    return pending with { Status = ReceiptStatus.Accepted, At = shiftTo };
+                if (frames - paused - since <= DarkshiftSettleFrames) return null;
+                return pending with
+                {
+                    Status = ReceiptStatus.Accepted,
+                    Raw = "Darkshift started, but its Tower had not moved to the point; the game may have refused it at the end",
+                };
+            }
             if (!AbilityReady(towerId, abilityId))
             {
                 _primed = null;
+                if (darkshift)
+                {
+                    activatedAt = frames - paused;
+                    return null;
+                }
                 // The target the game's own input made, read back; never the one asked for.
                 var (tower, at) = RecordedTargetOf(towerId, abilityId);
                 return pending with { Status = ReceiptStatus.Accepted, TowerId = tower, At = at };
             }
-            if (TopPopupObject() != null) paused++;
             if (frames - paused <= PrimeFrames) return null;
             _primed = null;
             return pending with
@@ -362,6 +407,23 @@ public sealed partial class GameWorld
         catch (Exception)
         {
             return (null, null);
+        }
+    }
+
+    /// <summary>Whether the Ability's own Tower now stands at <paramref name="at"/> (within a board unit).</summary>
+    private static bool OwnerStandsAt(int towerId, WorldPosition at)
+    {
+        try
+        {
+            var bridge = GameAccess.Bridge;
+            var tts = bridge == null ? null : GameAccess.FindTower(bridge, towerId);
+            if (tts == null) return false;
+            var now = GameAccess.PositionOf(tts);
+            return Math.Abs(now.X - at.X) <= 1 && Math.Abs(now.Y - at.Y) <= 1;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 

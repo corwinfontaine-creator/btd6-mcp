@@ -60,6 +60,7 @@ public sealed partial class GameWorld
                 var inputMode = AbilityInputClass(a);
                 var target = AbilityInputs.TargetOf(inputMode);
                 var shown = string.IsNullOrEmpty(inputMode) || inputMode == UnreadableInputClass ? null : inputMode;
+                var unsupported = AbilityInputs.WhyUnsupported(shown, target, _capabilities);
                 abilities.Add(new AbilityView(
                     Id: AbilityIdOf(a),
                     Name: GameAccess.Localize(a.model?.displayName),
@@ -67,9 +68,12 @@ public sealed partial class GameWorld
                     Ready: a.IsReady && !a.IsActive && a.CanUseAbility(),
                     CooldownRemainingSec: Math.Max(0, Math.Round(a.CooldownRemaining, 1)),
                     Target: target,
-                    ValidTargets: target is AbilityTargets.Tower or AbilityTargets.TowerThenPosition ? ValidTargetsOf(bridge, a) : null,
+                    // The input's data (GetCustomInputData) is read only for a target the mod may
+                    // use: outside its mode that read has run live only for OverclockInput.
+                    ValidTargets: target is AbilityTargets.Tower or AbilityTargets.TowerThenPosition && unsupported == null
+                        ? ValidTargetsOf(bridge, a) : null,
                     InputMode: shown,
-                    Unsupported: AbilityInputs.WhyUnsupported(shown, target, _capabilities)));
+                    Unsupported: unsupported));
             }
 
         return new TowerDetailView(
@@ -169,10 +173,8 @@ public sealed partial class GameWorld
                     ids.Add(id.Id);
                 }
             }
-            else if (data.TryCast<DoorGunnerCIData>() is { validTowerIds: { } dg })
-                foreach (var id in dg.ToList()) ids.Add(id.Id);
-            else if (data.TryCast<RedeployCIData>() is { validTowerIds: { } rd })
-                foreach (var id in rd.ToList()) ids.Add(id.Id);
+            else if ((data.TryCast<DoorGunnerCIData>()?.validTowerIds ?? data.TryCast<RedeployCIData>()?.validTowerIds) is { } listed)
+                foreach (var id in listed.ToList()) ids.Add(id.Id);
             else return null;
             ids.Sort();
             return ids;

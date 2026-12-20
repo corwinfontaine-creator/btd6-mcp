@@ -36,7 +36,7 @@
     { "call": "observe", "body": { "lenses": ["tower", "hero"], "args": { "tower": 1 } },
       "expect": { "status": 200, "body": { "ok": true, "data": { "tower": { "abilities": [ { "id": "AbilityModel_Overclock", "ready": false } ] } } } } },
     { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 4, "at": { "x": 0, "y": -100 } }, "waitMs": 25000 },
-      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.PrimeAbility.position_place" } } } },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.PrimeAbility.RepositionTowerInput", "unproven": true } } } },
       "actuated": [] }
   ]
 }

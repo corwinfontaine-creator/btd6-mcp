@@ -20,7 +20,7 @@
       "maximum": 9007199254740991
     },
     "at": {
-      "description": "World Position: where a position Ability goes (Darkshift, Mega Mine), or where Redeploy puts the Tower; for an Ability that needs only a Tower, the game picks the Tower under it.",
+      "description": "World Position: where a position Ability goes (Darkshift; get_tower says which others take one), or where Redeploy puts the Tower; for an Ability that needs only a Tower, the game picks the Tower under it.",
       "type": "object",
       "properties": {
         "x": {

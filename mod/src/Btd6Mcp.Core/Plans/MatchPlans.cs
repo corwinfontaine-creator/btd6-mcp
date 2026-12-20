@@ -314,7 +314,7 @@ internal static class MatchPlans
 
         if (a.Target == AbilityTargets.Other)
             throw new PlanFailedException(UnsupportedTarget(a, ctx.World.Probe()));
-        ctx.Require(AbilityInputs.CapabilityOf(a.InputMode, a.Target));
+        RequireTarget(ctx, a);
         CheckTargetArgs(a, id, onTower, at);
         // A click on a Tower that is not on the board would land on nothing: refused before the press.
         if (onTower is int named && ctx.Board().Towers.All(t => t.Id != named))
@@ -324,23 +324,53 @@ internal static class MatchPlans
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to press {a.Name}.");
         // The player's pick of the target (for Redeploy the Tower, then the drop point); the game
         // decides whether it is a valid one.
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt)) yield return s;
+        // Long enough for GameWorld's own waits: the Ability's activation, and for Darkshift its move.
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt, CommitFrames)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidTarget,
                 $"The game refused {a.Name} " + Aim(onTower, at) + ".", TargetRefusalDetails(id, a, receipt.Value.Raw));
         ctx.PrimeClosed();
 
         var result = new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name };
-        // Only what the game itself reports as the target: never what was asked for, echoed.
+        // Only what the game itself reports as the target: never what was asked for, echoed. When
+        // the game's record of a target it takes could not be read, readBack: false says so.
+        var readBack = true;
         if (receipt.Value.TowerId is int target) result["onTower"] = target;
+        else if (a.Target is AbilityTargets.Tower or AbilityTargets.TowerThenPosition) readBack = false;
         if (a.Target == AbilityTargets.Tower)
         {
             // The click's spot, when the Tower was picked by position.
             if (at is not null) result["at"] = Pos(at);
         }
         else if (receipt.Value.At is { } recorded) result["at"] = Pos(recorded);
-        else result["readBack"] = false;
+        else readBack = false;
+        if (!readBack) result["readBack"] = false;
         yield return new Step.Done(result);
+    }
+
+    /// <summary>How many frames use_ability waits for the pick's receipt.</summary>
+    private const int CommitFrames = 150;
+
+    /// <summary>
+    /// Fails <c>unsupported</c> when the capability of the Ability's input class is degraded, before
+    /// anything is pressed. <c>details.unproven: true</c> marks a class that is built but has not
+    /// run live (<see cref="AbilityInputs.Unproven"/>): nothing is broken. Without it, the game
+    /// build broke what the class needs.
+    /// </summary>
+    private static void RequireTarget(PlanContext ctx, AbilityView a)
+    {
+        var capability = AbilityInputs.CapabilityOf(a.InputMode);
+        var caps = ctx.World.Probe();
+        if (caps.IsOk(capability)) return;
+        var error = Errors.Unsupported(capability, caps);
+        var details = (JsonObject)error.Details!;
+        details["inputMode"] = a.InputMode;
+        if (AbilityInputs.IsUnprovenOnly(capability, caps))
+        {
+            details["unproven"] = true;
+            error = error with { Message = $"use_ability cannot use {a.Name} yet ({a.InputMode}): {details["reason"]}." };
+        }
+        throw new PlanFailedException(error);
     }
 
     /// <summary>
@@ -478,7 +508,8 @@ internal static class MatchPlans
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to prime {id}.");
         // Powers without a position are committed at the origin: the game's own input mode ignores it.
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt)) yield return s;
+        // Long enough for GameWorld's own waits: the Ability's activation, and for Darkshift its move.
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt, CommitFrames)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidPlacement, $"The game refused to use {id} there.");
         ctx.PrimeClosed();

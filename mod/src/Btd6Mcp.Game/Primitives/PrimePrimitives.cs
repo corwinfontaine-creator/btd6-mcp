@@ -66,6 +66,8 @@ public sealed partial class GameWorld
     {
         public int? TowerId { get; init; }
         public string? Gesture { get; init; }
+        /// <summary>For a primed Ability: the game's input class of its targeting mode.</summary>
+        public string? InputClass { get; init; }
     }
 
     private PrimeInfo? _primed;
@@ -237,7 +239,7 @@ public sealed partial class GameWorld
         if (im.inInstaMode) im.ExitInstaMode();
         if (im.inGeraldoShopItemMode) im.ExitGeraldoItemMode();
         if (im.inCustomMode) im.ExitCustomMode();
-        // ExitCustomMode leaves the placement ghost a Darkshift, Deploy or Redeploy opened, with the
+        // ExitCustomMode leaves the Placement Ghost a Darkshift, Deploy or Redeploy opened, with the
         // Ability's TowerPlacementSuccess still its callback (research 09 §2): close that too.
         if (InAnyPrime(im) || im.customInput != null || im.inPlacementMode) im.CancelAllPlacementActions();
         return _receipts.Accepted(Frame);

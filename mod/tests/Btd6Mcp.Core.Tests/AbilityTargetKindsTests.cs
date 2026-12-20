@@ -7,7 +7,7 @@ namespace Btd6Mcp.Core.Tests;
 
 /// <summary>
 /// Seam 1: the Ability Targets beyond a Tower clicked on release (research 09): a position through
-/// the game's placement ghost (Darkshift, Mega Mine), a Tower picked on the press (Door Gunner), a
+/// the game's Placement Ghost (Darkshift, Mega Mine), a Tower picked on the press (Door Gunner), a
 /// Tower then a position (Redeploy), and the inputs use_ability cannot drive (Ambush Tech, Carpet
 /// Bomb's points). Built ones stay off until a live run proves them, so most tests turn them on.
 /// </summary>
@@ -61,9 +61,11 @@ public class AbilityTargetKindsTests
         return new CoreRig(spec);
     }
 
-    private const string Place = "prim.PrimeAbility.position_place";
-    private const string Redeploy = "prim.PrimeAbility.tower_then_position";
-    private const string Press = "prim.PrimeAbility.tower_press";
+    // One capability per input class: a live run proves a class, not every class that shares its gesture.
+    private const string Place = "prim.PrimeAbility.RepositionTowerInput";
+    private const string MegaMine = "prim.PrimeAbility.DeployInput";
+    private const string Redeploy = "prim.PrimeAbility.RedeployInput";
+    private const string Press = "prim.PrimeAbility.DoorGunnerInput";
 
     private static JsonNode Abilities(CoreRig rig, int tower) =>
         rig.Send("observe", "{\"lenses\":[\"tower\"],\"args\":{\"tower\":" + tower + "}}").Body["data"]!["tower"]!;
@@ -83,7 +85,7 @@ public class AbilityTargetKindsTests
 
         var darkshift = AbilityOf(rig, 1, "DarkKnightDarkshift");
         Assert.Equal("position", (string?)darkshift["target"]);
-        Assert.Contains("have not run live", (string?)darkshift["unsupported"]);
+        Assert.Contains("has not run live", (string?)darkshift["unsupported"]);
         var redeploy = AbilityOf(rig, 3, "Redeploy");
         Assert.Equal("tower_then_position", (string?)redeploy["target"]);
         Assert.Contains("Redeploy", (string?)redeploy["unsupported"]);
@@ -101,13 +103,23 @@ public class AbilityTargetKindsTests
     [Fact]
     public void Redeploy_lists_the_towers_it_may_carry_and_door_gunner_leaves_out_its_heli_and_tier_5s()
     {
-        var rig = Rig();
+        var rig = Rig(Redeploy, Press);
 
         Assert.Equal("[1,2,4,5,7]", AbilityOf(rig, 3, "Redeploy")["validTargets"]!.ToJsonString());
         Assert.Equal("[1,2,4,6,7]", AbilityOf(rig, 3, "DoorGunner")["validTargets"]!.ToJsonString());
     }
 
-    // ---------------- a position through the placement ghost ----------------
+    [Fact]
+    public void Get_tower_lists_no_valid_targets_for_a_target_that_is_switched_off()
+    {
+        // GameWorld reads the input's data (GetCustomInputData) only for a target it may use.
+        var rig = Rig();
+
+        Assert.Null(AbilityOf(rig, 3, "Redeploy")["validTargets"]);
+        Assert.Null(AbilityOf(rig, 3, "DoorGunner")["validTargets"]);
+    }
+
+    // ---------------- a position through the Placement Ghost ----------------
 
     [Fact]
     public void Darkshift_is_unsupported_until_a_live_run_proves_it_and_nothing_is_pressed()
@@ -118,6 +130,21 @@ public class AbilityTargetKindsTests
 
         Assert.Equal("unsupported", r.ErrorCode);
         Assert.Equal(Place, (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.True((bool)r.Body["error"]!["details"]!["unproven"]!);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void Proving_darkshift_live_does_not_switch_on_mega_mine()
+    {
+        // Both commit through the Placement Ghost, but each input class has its own checks and read-back.
+        var rig = Rig(Place);
+
+        var r = rig.Run("use_ability", """{"tower":2,"at":{"x":140,"y":-100}}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Equal(MegaMine, (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Contains("has not run live", (string?)AbilityOf(rig, 2, "MegaMine")["unsupported"]);
         Assert.Empty(rig.World.Actuated);
     }
 
@@ -158,7 +185,7 @@ public class AbilityTargetKindsTests
     [Fact]
     public void Mega_mine_anywhere_placeable_reads_back_the_spot_and_leaves_brickell_where_she_is()
     {
-        var rig = Rig(Place);
+        var rig = Rig(MegaMine);
 
         var r = rig.Run("use_ability", """{"tower":2,"at":{"x":140,"y":-100}}""");
 
@@ -288,14 +315,41 @@ public class AbilityTargetKindsTests
     }
 
     [Fact]
-    public void Carpet_bomb_takes_no_aim_and_fires_on_the_press()
+    public void Carpet_bomb_with_no_input_class_takes_no_aim_and_fires_on_the_press()
     {
-        // Research 09 section 3.8: CarpetBombAbility.GetCustomInputClass(true) is null, so the
-        // button fires it along the points set beforehand through the Ace Paragon's Targeting.
+        // Research 09 section 3.8 reads CarpetBombAbility.GetCustomInputClass(true) as null: the
+        // button fires it along the points set beforehand through the Ace Paragon's Targeting. The
+        // fixture declares that belief by giving the Ability no inputMode.
         var rig = Rig();
 
         Assert.Equal("none", (string?)AbilityOf(rig, 6, "CarpetBomb")["target"]);
         Assert.True(rig.Run("use_ability", """{"tower":6}""").Ok);
         Assert.Equal(new[] { "ActivateAbility" }, rig.World.Actuated.Select(p => p.GetType().Name));
+    }
+
+    [Fact]
+    public void Carpet_bombs_multi_point_input_is_unsupported_by_name_with_the_reason()
+    {
+        // Should a game build report ParagonCarpetBombSelectMultiPoint as the Ability's own input
+        // class, the AbilityInputs map names why use_ability cannot drive it.
+        var rig = new CoreRig("""
+            {
+              "screen": "in_match",
+              "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Sandbox", "flaggable": false },
+              "match": { "cash": 650 },
+              "towerTypes": [ { "id": "MonkeyAce", "name": "Monkey Ace", "cost": 800,
+                "abilities": [ { "id": "CarpetBomb", "name": "Carpet Bomb", "cooldownSec": 60, "inputMode": "ParagonCarpetBombSelectMultiPoint" } ] } ],
+              "towers": [ { "id": 1, "type": "MonkeyAce", "at": { "x": 0, "y": 40 } } ]
+            }
+            """);
+
+        var a = AbilityOf(rig, 1, "CarpetBomb");
+        Assert.Equal("other", (string?)a["target"]);
+        Assert.Contains("Ace Paragon's Targeting button", (string?)a["unsupported"]);
+        var r = rig.Run("use_ability", """{"tower":1}""");
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Contains("use_ability cannot use Carpet Bomb (ParagonCarpetBombSelectMultiPoint): Carpet Bomb's points are set through the Ace Paragon's Targeting button",
+            (string?)r.Body["error"]!["message"]);
+        Assert.Empty(rig.World.Actuated);
     }
 }

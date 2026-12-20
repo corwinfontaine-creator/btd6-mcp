@@ -6,7 +6,7 @@
     "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Sandbox", "flaggable": false },
     "match": { "cash": 650, "roundFrames": 100000 },
     "track": [ { "x1": -200, "y1": -10, "x2": 200, "y2": 10 } ],
-    "enabled": [ "prim.PrimeAbility.position_place", "prim.PrimeAbility.tower_then_position", "prim.PrimeAbility.tower_press" ],
+    "enabled": [ "prim.PrimeAbility.RepositionTowerInput", "prim.PrimeAbility.RedeployInput", "prim.PrimeAbility.DoorGunnerInput" ],
     "towerTypes": [
       { "id": "SuperMonkey", "name": "Super Monkey", "cost": 2500,
         "abilities": [ { "id": "DarkKnightDarkshift", "name": "Darkshift", "cooldownSec": 20, "inputMode": "RepositionTowerInput", "rangeLimit": 53 } ] },

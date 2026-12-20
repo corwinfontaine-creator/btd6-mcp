@@ -52,7 +52,7 @@ public sealed class ModEntry : BloonsTD6Mod
             _world = new GameWorld(() => frames.Frame, Log);
             Directory.CreateDirectory(connectionDir);
             var info = new Btd6Mcp.Core.Dispatch.HostInfo(ModVersion, GameVersion(), ModHelperVersion(), WorksOn,
-                "s-" + Guid.NewGuid().ToString("N").Substring(0, 12));
+                "s-" + Guid.NewGuid().ToString("N").Substring(0, 12), GameWorld.TryUnproven);
             _core = CoreRuntime.Start(_world, _frames, connectionDir, info, CurrentRound, Log);
             Log("started; connection directory " + connectionDir);
         }

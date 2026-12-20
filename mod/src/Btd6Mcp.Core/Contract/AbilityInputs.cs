@@ -16,7 +16,7 @@ public static class AbilityGestures
     public const string Press = "press";
 
     /// <summary>
-    /// The game's tower placement mode: the press opens the placement ghost and only
+    /// The game's tower placement mode: the press opens the Placement Ghost and only
     /// <c>InputManager.TryPlace</c> commits it (Darkshift, Deploy, PlaceProjectileAt, sub-tower deploys).
     /// </summary>
     public const string Place = "place";
@@ -36,8 +36,11 @@ public sealed record AbilityInput(string Target, string? Gesture, string? WhyNot
 /// interop) and what each needs, from research 09 (static read) and research 07 (live). Shared by
 /// GameWorld, which commits each the way its class does, and FakeWorld, which believes the same.
 /// <para>
-/// <see cref="Unproven"/> is the one place that keeps a built capability switched off until a live
-/// run proves it: delete its entry once research 07 records the proof.
+/// Each mapped class has its own capability, <c>prim.PrimeAbility.&lt;InputClass&gt;</c>
+/// (<see cref="CapabilityOf"/>): classes that share a gesture still have their own checks and
+/// read-back, so a live run proves a class, not a gesture. <see cref="Unproven"/> is the one place
+/// that keeps a built class switched off until a live run proves it: delete the entry of each class
+/// research 07 records as proven.
 /// </para>
 /// </summary>
 public static class AbilityInputs
@@ -55,7 +58,7 @@ public static class AbilityInputs
         ["DoorGunnerInput"] = new(AbilityTargets.Tower, AbilityGestures.Press),
         // Research 09 §3.4: IsPositionValid, then OnValidPositionCursorUp commits.
         ["SelectPointInput"] = new(AbilityTargets.Position, AbilityGestures.Click),
-        // Research 09 §3.1-3.3: placement mode, committed only by TryPlace.
+        // Research 09 §3.1-3.3: the Placement Ghost, committed only by TryPlace.
         ["RepositionTowerInput"] = new(AbilityTargets.Position, AbilityGestures.Place),
         ["DeployInput"] = new(AbilityTargets.Position, AbilityGestures.Place),
         ["SubTowerDeployInput"] = new(AbilityTargets.Position, AbilityGestures.Place),
@@ -74,21 +77,43 @@ public static class AbilityInputs
     /// <summary>Why an unmapped or unreadable input class is not driven.</summary>
     public const string UnknownClass = "the game's targeting input for this Ability is not mapped";
 
+    private const string NotLive = "built but has not run live; research 09, live checks";
+
     /// <summary>
-    /// Built capabilities that stay degraded, in GameWorld and FakeWorld alike, until a live run
-    /// proves them (research 09, live checks). Flip one on by deleting its entry here.
+    /// Built input classes that stay degraded, in GameWorld and FakeWorld alike, until a live run
+    /// proves them, keyed by class. Flip one on by deleting its entry once research 07 records the
+    /// live pass of that class.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> Unproven = new Dictionary<string, string>
     {
-        [CapabilityNames.PrimeAbility(AbilityTargets.Position)] =
-            "position Ability Targets committed by a click (SelectPointInput) are built but have not run live; research 09, live checks",
-        [CapabilityOf("RepositionTowerInput")] =
-            "position Ability Targets committed through the placement ghost (Darkshift, Mega Mine, Deploy) are built but have not run live; research 09, live checks",
-        [CapabilityOf("DoorGunnerInput")] =
-            "Tower Ability Targets committed on the press (Door Gunner) are built but have not run live; research 09, live checks",
-        [CapabilityOf("RedeployInput")] =
-            "tower-then-position Ability Targets (Redeploy) are built but have not run live; research 09, live checks",
+        ["BloodSacrificeInput"] = "Blood Sacrifice's Tower target (BloodSacrificeInput) is " + NotLive,
+        ["TechBotInput"] = "the Tech Bot's link (TechBotInput) is " + NotLive,
+        ["TechBotUnlinkInput"] = "the Tech Bot's unlink (TechBotUnlinkInput) is " + NotLive,
+        ["DoorGunnerInput"] = "Door Gunner's Tower target, committed on the press (DoorGunnerInput), is " + NotLive,
+        ["SelectPointInput"] = "a position committed by a click (SelectPointInput) is " + NotLive,
+        ["RepositionTowerInput"] = "Darkshift's position, committed through the Placement Ghost (RepositionTowerInput), is " + NotLive,
+        ["DeployInput"] = "a position committed through the Placement Ghost (DeployInput) is " + NotLive,
+        ["SubTowerDeployInput"] = "a sub-tower deploy through the Placement Ghost (SubTowerDeployInput) is " + NotLive,
+        ["RedeployInput"] = "Redeploy's Tower then position (RedeployInput) is " + NotLive,
     };
+
+    /// <summary><see cref="Unproven"/> by capability name, as GameWorld and FakeWorld degrade them.</summary>
+    public static IEnumerable<KeyValuePair<string, string>> UnprovenCapabilities()
+    {
+        foreach (var kv in Unproven) yield return new(CapabilityOf(kv.Key), kv.Value);
+    }
+
+    /// <summary>
+    /// True when <paramref name="capability"/> is degraded only because its input class has not run
+    /// live yet (nothing is broken), not because the game build lacks what it needs.
+    /// </summary>
+    public static bool IsUnprovenOnly(string capability, Capabilities caps)
+    {
+        if (!caps.Entries.TryGetValue(capability, out var s) || s.IsOk) return false;
+        foreach (var kv in UnprovenCapabilities())
+            if (kv.Key == capability) return s.DegradedReason == kv.Value;
+        return false;
+    }
 
     /// <summary>The Ability Target an input class asks for: <see cref="AbilityTargets.None"/> for none, <see cref="AbilityTargets.Other"/> for an unknown one.</summary>
     public static string TargetOf(string? inputClass) =>
@@ -96,21 +121,13 @@ public static class AbilityInputs
         : Known.TryGetValue(inputClass, out var i) ? i.Target : AbilityTargets.Other;
 
     /// <summary>
-    /// The capability a primed Ability with this input class needs: <c>prim.PrimeAbility.&lt;target&gt;</c>
-    /// for a click, <c>prim.PrimeAbility.&lt;target&gt;_&lt;gesture&gt;</c> otherwise (Redeploy's
-    /// gesture is its target's only one, so it is just <c>tower_then_position</c>). With no class,
-    /// the target's own name.
+    /// The capability a primed Ability with this input class needs: <c>prim.PrimeAbility.&lt;InputClass&gt;</c>
+    /// for a mapped class, <c>prim.PrimeAbility.other</c> (always degraded) for any other.
     /// </summary>
-    public static string CapabilityOf(string? inputClass, string? target = null)
-    {
-        if (inputClass != null && Known.TryGetValue(inputClass, out var i))
-        {
-            if (i.Gesture is null or AbilityGestures.Click || i.Target == AbilityTargets.TowerThenPosition)
-                return CapabilityNames.PrimeAbility(i.Target);
-            return CapabilityNames.PrimeAbility(i.Target + "_" + i.Gesture);
-        }
-        return CapabilityNames.PrimeAbility(target ?? AbilityTargets.Other);
-    }
+    public static string CapabilityOf(string? inputClass) =>
+        inputClass != null && Known.TryGetValue(inputClass, out var i) && i.Target != AbilityTargets.Other
+            ? CapabilityNames.PrimeAbility(inputClass)
+            : CapabilityNames.PrimeAbility(AbilityTargets.Other);
 
     /// <summary>
     /// Why <c>use_ability</c> cannot drive an Ability with this input class in this game build, or
@@ -122,7 +139,7 @@ public static class AbilityInputs
         if (target == AbilityTargets.None) return null;
         if (target == AbilityTargets.Other)
             return inputClass != null && Known.TryGetValue(inputClass, out var i) && i.WhyNot != null ? i.WhyNot : UnknownClass;
-        var cap = CapabilityOf(inputClass, target);
+        var cap = CapabilityOf(inputClass);
         return caps.Entries.TryGetValue(cap, out var s) && !s.IsOk ? s.DegradedReason : null;
     }
 }

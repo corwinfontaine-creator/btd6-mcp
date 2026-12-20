@@ -45,6 +45,8 @@ public sealed record PlanInfo(string Name, PlanKind Kind);
 
 /// <summary>The <c>hello</c> reply (not an envelope).</summary>
 /// <param name="Capabilities">Capability name (for example "lens.hero", "prim.Prime.shop_item") to its state.</param>
+/// <param name="TryUnproven">True when the mod's <c>try-unproven</c> switch is on, so the Ability
+/// Targets that have not run live (<c>AbilityInputs.Unproven</c>) report ok; absent otherwise.</param>
 public sealed record HelloView(
     string Protocol,
     string Mod,
@@ -54,7 +56,8 @@ public sealed record HelloView(
     string Session,
     IReadOnlyList<PlanInfo> Plans,
     IReadOnlyList<string> Lenses,
-    IReadOnlyDictionary<string, CapabilityStatus> Capabilities);
+    IReadOnlyDictionary<string, CapabilityStatus> Capabilities,
+    bool? TryUnproven = null);
 
 /// <summary><c>observe</c> body.</summary>
 public sealed record ObserveRequest(IReadOnlyList<string> Lenses, ObserveArgs? Args = null);

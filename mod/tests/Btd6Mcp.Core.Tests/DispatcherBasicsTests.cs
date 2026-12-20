@@ -37,6 +37,15 @@ public class DispatcherBasicsTests
             (string?)reply.Body["capabilities"]!["prim.Prime.shop_item"]!["degraded"]);
     }
 
+    [Fact]
+    public void Hello_says_when_try_unproven_has_switched_on_unproven_ability_targets()
+    {
+        var on = new CoreRig(InMatch, host: CoreRig.TestHost with { TryUnproven = true });
+
+        Assert.True((bool)on.Send("hello", "{}").Body["tryUnproven"]!);
+        Assert.Null(new CoreRig(InMatch).Send("hello", "{}").Body["tryUnproven"]);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("2.0")]

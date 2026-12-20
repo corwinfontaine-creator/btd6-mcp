@@ -65,7 +65,7 @@ public static class AbilityTargets
     /// <summary>A Tower (Overclock, Ultraboost, Blood Sacrifice, Door Gunner): <c>onTower</c>.</summary>
     public const string Tower = "tower";
 
-    /// <summary>A World Position (Darkshift, Mega Mine, Spirit Walk): <c>at</c>.</summary>
+    /// <summary>A World Position (Darkshift; Mega Mine and Spirit Walk are not yet confirmed, research 09): <c>at</c>.</summary>
     public const string Position = "position";
 
     /// <summary>A Tower, then a World Position to move it to (Redeploy): <c>onTower</c> and <c>at</c>.</summary>

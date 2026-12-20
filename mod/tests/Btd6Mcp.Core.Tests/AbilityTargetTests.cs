@@ -87,9 +87,9 @@ public class AbilityTargetTests
     [Fact]
     public void Overclock_on_its_own_engineer_is_accepted_and_reports_the_engineer()
     {
-        // The game allows it: outside Paragon mode nothing compares the target with the owner
-        // (research 09 §4), and the wiki says an Engineer "can Overclock itself" (research 09b §1).
-        // Still to see live: the Engineer is then mutatedWith Overclock.
+        // FakeWorld's belief, not yet confirmed live: outside Paragon mode nothing compares the
+        // target with the owner (research 09 §4, a static read), and the wiki says an Engineer
+        // "can Overclock itself" (research 09b §1). The 'targets' live walkthrough checks it.
         var rig = Rig();
 
         var r = rig.Run("use_ability", """{"tower":1,"onTower":1}""");
@@ -185,15 +185,15 @@ public class AbilityTargetTests
         var r = rig.Run("use_ability", """{"tower":6,"at":{"x":0,"y":-100}}""");
 
         Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.position_place", (string?)r.Body["error"]!["details"]!["capability"]);
-        Assert.Contains("have not run live", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Equal("prim.PrimeAbility.RepositionTowerInput", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Contains("has not run live", (string?)r.Body["error"]!["details"]!["reason"]);
         Assert.Empty(rig.World.Actuated);
     }
 
     private static CoreRig PositionOn()
     {
         var spec = WorldSpec.Parse(World);
-        spec.Enabled.Add("prim.PrimeAbility.position_place");
+        spec.Enabled.Add("prim.PrimeAbility.RepositionTowerInput");
         return new CoreRig(spec);
     }
 
@@ -233,19 +233,21 @@ public class AbilityTargetTests
         var r = rig.Run("use_ability", """{"tower":7,"onTower":2,"at":{"x":0,"y":-100}}""");
 
         Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.tower_then_position", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Equal("prim.PrimeAbility.RedeployInput", (string?)r.Body["error"]!["details"]!["capability"]);
         Assert.Empty(rig.World.Actuated);
     }
 
     [Fact]
     public void Degrading_tower_targets_leaves_untargeted_abilities_working()
     {
-        var rig = new CoreRig(World, new() { ["prim.PrimeAbility.tower"] = "AbilityButton.CheckAndActivateAbility not found" });
+        var rig = new CoreRig(World, new() { ["prim.PrimeAbility.OverclockInput"] = "AbilityButton.CheckAndActivateAbility not found" });
 
         var overclock = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
 
         Assert.Equal("unsupported", overclock.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.tower", (string?)overclock.Body["error"]!["details"]!["capability"]);
+        Assert.Equal("prim.PrimeAbility.OverclockInput", (string?)overclock.Body["error"]!["details"]!["capability"]);
+        // Broken by the game build, not waiting on a live run: the caller should report it.
+        Assert.Null(overclock.Body["error"]!["details"]!["unproven"]);
         Assert.True(rig.Run("use_ability", """{"tower":5}""").Ok);
     }
 
@@ -402,5 +404,44 @@ public class AbilityTargetTests
 
         Assert.Equal("refused_flaggable_mode", r.ErrorCode);
         Assert.Empty(rig.World.ActuatedActions);
+    }
+
+    [Fact]
+    public void Blood_sacrifice_stays_switched_off_though_overclock_is_proven()
+    {
+        // The same click on a Tower as Overclock, but its own input class, which has not run live.
+        var rig = new CoreRig("""
+            {
+              "screen": "in_match",
+              "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Sandbox", "flaggable": false },
+              "match": { "cash": 650 },
+              "towerTypes": [
+                { "id": "SuperMonkey", "name": "Super Monkey", "cost": 2500,
+                  "abilities": [ { "id": "BloodSacrifice", "name": "Blood Sacrifice", "cooldownSec": 30, "inputMode": "BloodSacrificeInput" } ] },
+                { "id": "DartMonkey", "name": "Dart Monkey", "cost": 200 } ],
+              "towers": [ { "id": 1, "type": "SuperMonkey", "tiers": "0-0-0", "at": { "x": 0, "y": 40 } },
+                          { "id": 2, "type": "DartMonkey", "at": { "x": 40, "y": 40 } } ]
+            }
+            """);
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Equal("prim.PrimeAbility.BloodSacrificeInput", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void Overclock_whose_target_the_game_did_not_read_back_says_so_and_names_no_tower()
+    {
+        // GameWorld reads the buffed Tower from Ability.createdBehaviors; when that read fails the
+        // receipt names none, and the result says the target is not confirmed.
+        var rig = new CoreRig(World.Replace("\"bannedTargetTypes\": [\"Sentry\"]", "\"bannedTargetTypes\": [\"Sentry\"], \"readBack\": false"));
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Null(r.Result!["onTower"]);
+        Assert.False((bool)r.Result["readBack"]!);
     }
 }

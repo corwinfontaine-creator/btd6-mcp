@@ -99,7 +99,7 @@ public sealed class WorldSpec
 
     /// <summary>
     /// Capabilities FakeWorld degrades by default, as GameWorld does, that this world turns on: a
-    /// belief about a game build in which they work (for example <c>prim.PrimeAbility.position</c>).
+    /// belief about a game build in which they work (for example <c>prim.PrimeAbility.RepositionTowerInput</c>).
     /// </summary>
     public List<string> Enabled { get; set; } = new();
 
@@ -215,7 +215,7 @@ public sealed class AbilitySpec
     /// <summary>
     /// The owning Tower is not a valid target. False for Overclock: outside Paragon mode nothing in
     /// <c>TapTowerAbilityBehavior</c> or <c>Overclock</c> compares against the owner (research 09
-    /// §4), and the wiki says it can Overclock itself (research 09b §1). True for Door Gunner, whose
+    /// §4), and the wiki says it can Overclock itself (research 09b §1); not yet confirmed live. True for Door Gunner, whose
     /// <c>IsBanned</c> reads <c>owner</c> (research 09 §3.7).
     /// </summary>
     public bool ExcludesOwner { get; set; }
@@ -232,6 +232,13 @@ public sealed class AbilitySpec
     /// <c>RepositionTowerCIData.restrictPlacementRadius</c>, research 09 §3.1); Dark Champion's is not.
     /// </summary>
     public double? RangeLimit { get; set; }
+
+    /// <summary>
+    /// False to play a game build in which the mod cannot read back what the sim recorded as the
+    /// target (GameWorld's <c>RecordedTargetOf</c> found nothing): the receipt then names no Tower
+    /// and no point. Default true.
+    /// </summary>
+    public bool ReadBack { get; set; } = true;
 
     public string? InputModeOrDefault => InputMode ?? Target switch
     {

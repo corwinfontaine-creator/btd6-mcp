@@ -275,9 +275,12 @@ public sealed class FakeWorld : IGameWorld
             AbilitiesOf(t).Select(a =>
             {
                 var cd = t.Cooldown.TryGetValue(a.Id, out var c) ? c : 0;
+                var unsupported = AbilityInputs.WhyUnsupported(a.InputModeOrDefault, a.Target, Probe());
+                // Like GameWorld: the input's data is read only for a target the mod may use.
                 return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.Target,
-                    a.Target is AbilityTargets.Tower or AbilityTargets.TowerThenPosition ? ValidTargets(t, a).Select(v => v.Id).ToList() : null,
-                    a.InputModeOrDefault, AbilityInputs.WhyUnsupported(a.InputModeOrDefault, a.Target, Probe()));
+                    a.Target is AbilityTargets.Tower or AbilityTargets.TowerThenPosition && unsupported is null
+                        ? ValidTargets(t, a).Select(v => v.Id).ToList() : null,
+                    a.InputModeOrDefault, unsupported);
             }).ToList(),
             SellValue(t), type?.CanTargetPoint ?? false, paragon, IsHero(t) ? _hero!.Level : null);
     }
@@ -535,6 +538,10 @@ public sealed class FakeWorld : IGameWorld
                 // Like GameWorld: an Ability with no Ability Target is pressed through ActivateAbility.
                 if (a.Target == AbilityTargets.None) return No(RejectionReasons.Other, "this Ability takes no target; use ActivateAbility");
                 if (a.Target != pa.Target) return No(RejectionReasons.UiChanged, $"the Ability's target is {a.Target}, not {pa.Target}");
+                // Like GameWorld: the capability of the Ability's input class, checked once it is known.
+                var capability = AbilityInputs.CapabilityOf(a.InputModeOrDefault);
+                var caps = Probe();
+                if (!caps.IsOk(capability)) return No(RejectionReasons.Other, "unsupported: " + caps.Entries[capability].DegradedReason);
                 if (t.Cooldown.TryGetValue(a.Id, out var cd) && cd > 0) return No(RejectionReasons.NotReady);
                 if (_prime is not null || _abilityPrime is not null) return No(RejectionReasons.Other, "something is already primed");
                 _abilityPrime = (t.Id, a.Id);
@@ -935,7 +942,7 @@ public sealed class FakeWorld : IGameWorld
     /// fires the Ability and closes the mode. Beliefs, per Ability Target (research 09 §3):
     /// <list type="bullet">
     /// <item>a Tower (OverclockInput on release, DoorGunnerInput on press): one of the valid targets;</item>
-    /// <item>a position through the placement ghost (RepositionTowerInput, DeployInput): a point a
+    /// <item>a position through the Placement Ghost (RepositionTowerInput, DeployInput): a point a
     /// Tower could stand on (<c>CanPlaceTowerAt</c> in <c>TryPlace</c>) and, with a
     /// <see cref="AbilitySpec.RangeLimit"/>, within it of the Tower (<c>RadiusPlacementRestriction</c>
     /// or <c>DeployInput.IsPositionValid</c>); Darkshift then moves its own Tower there
@@ -994,7 +1001,7 @@ public sealed class FakeWorld : IGameWorld
         else if (target is null) data["at"] = new JsonObject { ["x"] = cm.At.X, ["y"] = cm.At.Y };
         _journal.Append(GameEvents.AbilityCast, _match!.Round0 + 1, data);
         _abilityPrime = null;
-        return new Receipt(id, ReceiptStatus.Accepted, target?.Id, At: point);
+        return a.ReadBack ? new Receipt(id, ReceiptStatus.Accepted, target?.Id, At: point) : new Receipt(id, ReceiptStatus.Accepted);
     }
 
     private static double Distance(WorldPosition a, WorldPosition b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
@@ -1066,7 +1073,7 @@ public sealed class FakeWorld : IGameWorld
     {
         [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
         [CapabilityNames.PrimeAbility(AbilityTargets.Other)] = AbilityTargets.OtherUnmapped,
-    }.Concat(AbilityInputs.Unproven).ToDictionary(kv => kv.Key, kv => kv.Value);
+    }.Concat(AbilityInputs.UnprovenCapabilities()).ToDictionary(kv => kv.Key, kv => kv.Value);
 
     public Capabilities Probe() => new(DefaultDegraded.Where(kv => !_spec.Enabled.Contains(kv.Key))
         .Concat(_spec.Degraded.Where(kv => !DefaultDegraded.ContainsKey(kv.Key)))

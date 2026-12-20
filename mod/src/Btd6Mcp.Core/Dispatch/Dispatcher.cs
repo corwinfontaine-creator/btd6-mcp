@@ -17,7 +17,9 @@ using Btd6Mcp.Core.Runtime;
 namespace Btd6Mcp.Core.Dispatch;
 
 /// <summary>Versions and the boot id reported by <c>hello</c>.</summary>
-public sealed record HostInfo(string Mod, string Game, string ModHelper, string WorksOn, string Session);
+/// <param name="TryUnproven">The mod's <c>try-unproven</c> switch is on: Ability Targets built but not
+/// proven live are not degraded (GameWorld.TryUnproven). Reported in <c>hello.tryUnproven</c>.</param>
+public sealed record HostInfo(string Mod, string Game, string ModHelper, string WorksOn, string Session, bool TryUnproven = false);
 
 /// <summary>
 /// The bridge's one handler (design §1.1): version check, routing of the five endpoints, JSON,
@@ -116,7 +118,8 @@ public sealed class Dispatcher
         var hello = new HelloView(ProtocolInfo.Version, _info.Mod, _info.Game, _info.ModHelper, _info.WorksOn, _info.Session,
             _catalog.All.Select(p => new PlanInfo(p.Name, p.Kind)).ToList(),
             Lenses.All,
-            new SortedDictionary<string, CapabilityStatus>(caps.Entries.ToDictionary(kv => kv.Key, kv => kv.Value), StringComparer.Ordinal));
+            new SortedDictionary<string, CapabilityStatus>(caps.Entries.ToDictionary(kv => kv.Key, kv => kv.Value), StringComparer.Ordinal),
+            _info.TryUnproven ? true : null);
         return new WireResponse(200, Wire.Serialize(hello));
     }
 
