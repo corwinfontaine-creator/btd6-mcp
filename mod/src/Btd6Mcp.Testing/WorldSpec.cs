@@ -110,6 +110,13 @@ public sealed class WorldSpec
     /// </summary>
     public bool PointerOffMap { get; set; }
 
+    /// <summary>
+    /// A grid, in World units, that a Power placed like a Tower lands on: its Tower stands at the
+    /// asked point rounded to it. A stand-in for the game moving the Placement Ghost before it places
+    /// (<c>TryPlace</c>'s snap to <c>lastValidPosition</c>, research 09 §2); null for no move.
+    /// </summary>
+    public double? PlacementSnap { get; set; }
+
     public double DefeatContinuePrice { get; set; } = 50;
     public int DefeatContinueLives { get; set; } = 1;
     public double SellRate { get; set; } = 0.7;
@@ -319,6 +326,12 @@ public sealed class PowerSpec
     /// of the Tower it places. Defaults to the Power id.
     /// </summary>
     public string? Tower { get; set; }
+
+    /// <summary>
+    /// How many more of this Power the Match itself lets the player use (<c>Simulation.GetPowerInventory</c>,
+    /// whose <c>HasInventory</c> <c>CheckAndConsumePower</c> asks, research 10 §2.2); null for no cap.
+    /// </summary>
+    public int? MatchLeft { get; set; }
 }
 
 public sealed class InstaSpec

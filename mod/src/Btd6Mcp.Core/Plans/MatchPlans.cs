@@ -526,11 +526,16 @@ internal static class MatchPlans
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0))), receipt, CommitFrames)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
         {
-            // The runner closes the prime the game kept open. Whether anything was used is read, not assumed.
+            // The runner closes the prime the game kept open. Whether anything was used is read, not assumed:
+            // an unchanged Profile proves it only where the game refused the point or its mode; in
+            // a mode that does not spend the Profile (research 10 §2.4) any other refusal may hide a use.
             var left = Owned(ctx, id);
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other,
+            var reason = receipt.Value.Reason ?? RejectionReasons.Other;
+            var surelyUnused = reason is RejectionReasons.InvalidPlacement or RejectionReasons.UiChanged or RejectionReasons.NoneOwned;
+            throw Errors.Rejected(reason,
                 $"The game refused {id}" + (at is not null ? $" at {Show(at)}" : "") + (receipt.Value.Raw is { } why ? $": {why}" : "")
-                + (left == before ? ". Nothing was used." : $". The Profile went from {before} to {left}."),
+                + (left != before ? $". The Profile went from {before} to {left}."
+                    : surelyUnused ? ". Nothing was used." : $". The Profile still has {left}."),
                 new JsonObject { ["power"] = id, ["input"] = cls, ["raw"] = receipt.Value.Raw, ["ownedBefore"] = before, ["ownedAfter"] = left });
         }
         ctx.PrimeClosed();

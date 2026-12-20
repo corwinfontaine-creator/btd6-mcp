@@ -66,6 +66,7 @@ public sealed partial class GameWorld
             Need.Of<InputManager>(nameof(InputManager.cursorPositionWorld)),
             Need.Of<PowerButton>(nameof(PowerButton.powerModel)),
             Need.Of<PowerModel>(nameof(PowerModel.tower)),
+            Need.Of<Il2CppAssets.Scripts.Simulation.Simulation>(nameof(Il2CppAssets.Scripts.Simulation.Simulation.GetPowerInventory), 1),
             Need.Of<PowerInventory>(nameof(PowerInventory.GetPowerInventoryCount), 1),
             Need.Of<PowerInventory>(nameof(PowerInventory.GetPowerInventoryRemaining), 1),
         };
@@ -304,8 +305,10 @@ public sealed partial class GameWorld
         var primed = _primed;
         var before = OwnedCount(primed);
         var pos = GameAccess.ToVector(at);
+        // The Insta Monkey or shop item's Placement Ghost, put at the target: TryPlace places at the
+        // ghost, not the cursor (research 10 §2.3).
         im.cursorPositionWorld = pos;
-        im.TryPlace();
+        PlaceGhostAt(im, pos);
 
         return _receipts.Open(Frame, (pending, frames) =>
         {
@@ -349,15 +352,25 @@ public sealed partial class GameWorld
         {
             if (!im.inPlacementMode)
                 return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the game did not open its Placement Ghost for this Power");
+            var want = model?.tower;
             var before = new HashSet<int>();
             foreach (var t in GameAccess.Towers(bridge)) before.Add(t.Id.Id);
+            im.cursorPositionWorld = pos;
             PlaceGhostAt(im, pos);
+            // TryPlace leaves power mode among its exits once it placed (research 10 §2.3); a refused
+            // point returns with the mode open, as PlaceGhost reads an Ability's custom mode (Medium,
+            // not yet run live).
+            if (im.inPowerMode)
+                return _receipts.Rejected(Frame, RejectionReasons.InvalidPlacement,
+                    "it cannot stand there (the game's placement rules refused the point and kept its power mode open)");
             return _receipts.Open(Frame, (pending, frames) =>
             {
                 var b = GameAccess.Bridge;
                 if (b != null)
                     foreach (var t in GameAccess.Towers(b))
-                        if (!before.Contains(t.Id.Id))
+                        // Only the Power's own Tower: GetAllTowers also lists sub-towers (sentries)
+                        // that other Towers make meanwhile.
+                        if (!before.Contains(t.Id.Id) && IsPowerTower(t.Def, want))
                         {
                             _primed = null;
                             // TryPlace keeps placement mode open after a success in drop-and-lock or
@@ -381,9 +394,18 @@ public sealed partial class GameWorld
         Release(im, pos);
         if (swallowed && im.inPowerMode && !im.inPlacementMode) Release(im, pos);
         if (im.inPowerMode)
+        {
+            // CheckAndConsumePower (the Match's own HasInventory) also ends the click with the mode
+            // open (research 10 §2.2 step 3): a Match with none left is not blamed on the point.
+            if (MatchCount(bridge, model) is { Left: <= 0 })
+                return _receipts.Rejected(Frame, RejectionReasons.Other,
+                    "the Match's own count of this Power has none left, so the game kept its power mode open and nothing was used");
             return primed.Gesture == PowerInputClasses.Track
-                ? _receipts.Rejected(Frame, RejectionReasons.InvalidPlacement, "not a point on the Track, so the game kept its power mode open")
-                : _receipts.Rejected(Frame, RejectionReasons.Other, "the game kept its power mode open (its location check or the Match's own Power count said no; some Powers cannot be used between Rounds)");
+                ? _receipts.Rejected(Frame, RejectionReasons.InvalidPlacement,
+                    "the game kept its power mode open, so nothing was used: not a point on the Track, or the Match's own Power count said no")
+                : _receipts.Rejected(Frame, RejectionReasons.Other,
+                    "the game kept its power mode open, so nothing was used (its location check or the Match's own Power count said no; some Powers cannot be used between Rounds)");
+        }
         _primed = null;
         return _receipts.Open(Frame, (pending, frames) =>
         {
@@ -394,11 +416,17 @@ public sealed partial class GameWorld
                 ? pending with
                 {
                     Status = ReceiptStatus.Rejected, Reason = RejectionReasons.Other,
-                    Raw = "the game left its power mode but its counts of the Power did not change: it may have cancelled the click (the pointer must be over the map)",
+                    Raw = usedBefore is null
+                        ? "the game left its power mode, but the Match's own count of the Power could not be read and the Profile's did not change: unknown whether it was used"
+                        : "the game left its power mode but its counts of the Power did not change: it may have cancelled the click (the pointer must be over the map)",
                 }
                 : null;
         });
     }
+
+    /// <summary>The Tower a placed Power stands as: the Power's own <c>TowerModel</c>, by name or base id.</summary>
+    private static bool IsPowerTower(TowerModel? def, TowerModel? want) =>
+        def != null && want != null && (def.name == want.name || def.baseId == want.baseId);
 
     /// <summary>One release of the pointer at <paramref name="pos"/>: the game's own <c>CursorUp</c>, with the cursor there and in the world.</summary>
     private static void Release(InputManager im, UVector2 pos)

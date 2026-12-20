@@ -273,14 +273,16 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// The placement half of the click on the Placement Ghost, shared by the placement-family
-    /// Ability Targets and the Powers placed like a Tower (research 10 §2.3): <c>TryPlace</c> places
-    /// at <c>entityPositionWorld</c>, not the cursor, and snaps to <c>lastValidPosition</c> (filled
-    /// from the real pointer) when that is set, so the ghost is put at the target and the snap
-    /// cleared first. The game makes every check and every callback; nothing else is called.
+    /// Ability Targets, the Powers placed like a Tower, Insta Monkeys and Geraldo shop items
+    /// (research 10 §2.3): <c>TryPlace</c> places at <c>entityPositionWorld</c>, not the cursor, and
+    /// snaps to <c>lastValidPosition</c> (filled from the real pointer) when that is set, so the ghost
+    /// is put at the target and the snap cleared first. The game makes every check and every
+    /// callback; nothing else is called. The cursor is the caller's to set, so the Ability path
+    /// stays the one proven live (research 07: it sets <c>cursorPositionWorld</c> once, before the
+    /// input's own <c>CursorUp</c>).
     /// </summary>
     private static void PlaceGhostAt(InputManager im, UVector2 pos)
     {
-        im.cursorPositionWorld = pos;
         im.entityPositionWorld = pos;
         im.lastValidPosition = new Il2CppSystem.Nullable<UVector2>();
         im.TryPlace();

@@ -1041,20 +1041,29 @@ public sealed class FakeWorld : IGameWorld
     {
         Receipt No(string reason, string raw) => new(id, ReceiptStatus.Rejected, Reason: reason, Raw: raw);
         Tower? placed = null;
+        var spec = _spec.Powers.FirstOrDefault(p => p.Id == power);
+        // CheckAndConsumePower, after the location check: the Match's own count of the Power.
+        string? NoneLeft() => spec?.MatchLeft is <= 0 ? "the Match's own count of the Power has none left, so the game kept its power mode open" : null;
         switch (PowerInputs.ClassOf(power))
         {
             case PowerInputClasses.Instant:
+                if (NoneLeft() is { } instantWhy) return No(RejectionReasons.Other, instantWhy);
                 break;
             case PowerInputClasses.Track:
                 if (!OnTrack(cm.At)) return No(RejectionReasons.InvalidPlacement, "not a point on the Track, so the game kept its power mode open");
+                if (NoneLeft() is { } trackWhy) return No(RejectionReasons.Other, trackWhy);
                 break;
             case PowerInputClasses.Placement:
                 if (!CanStand(cm.At)) return No(RejectionReasons.InvalidPlacement, "it cannot stand there, so the game kept its placement mode open");
-                placed = AddTower(_spec.Powers.FirstOrDefault(p => p.Id == power)?.Tower ?? power, new int[3], cm.At, 0);
+                var stands = _spec.PlacementSnap is { } grid and > 0
+                    ? new WorldPosition(Math.Round(cm.At.X / grid) * grid, Math.Round(cm.At.Y / grid) * grid)
+                    : cm.At;
+                placed = AddTower(spec?.Tower ?? power, new int[3], stands, 0);
                 break;
             default:
                 return No(RejectionReasons.Other, PowerInputs.UnknownClass);
         }
+        if (spec?.MatchLeft is int left) spec.MatchLeft = left - 1;
         if (_match!.Mode.Mode != SandboxMode) _powers[power]--;
         _prime = null;
         return placed is null ? new Receipt(id, ReceiptStatus.Accepted) : new Receipt(id, ReceiptStatus.Accepted, placed.Id, At: placed.At);

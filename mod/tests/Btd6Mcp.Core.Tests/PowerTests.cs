@@ -139,11 +139,30 @@ public class PowerTests
     }
 
     [Fact]
+    public void A_track_power_on_the_track_that_the_match_has_none_left_of_is_not_blamed_on_the_point()
+    {
+        // Research 10 §2.2 step 3: CheckAndConsumePower (the Match's own HasInventory) can say no
+        // with the point on the Track; the game keeps its power mode open either way.
+        var rig = RigOf(World.Replace("\"RoadSpikes\", \"name\": \"Road Spikes\", \"count\": 2",
+            "\"RoadSpikes\", \"name\": \"Road Spikes\", \"count\": 2, \"matchLeft\": 0"), Track);
+
+        var r = rig.Run("use_power", """{"power":"RoadSpikes","at":{"x":-80,"y":0}}""");
+
+        Assert.Equal("rejected_by_game", r.ErrorCode);
+        Assert.Equal("other", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Contains("Match", (string?)r.Body["error"]!["message"]);
+        Assert.Equal(2, Owned(rig, "RoadSpikes"));
+        Assert.Equal(new[] { "Prime", "Commit", "CancelPrime" }, Actuated(rig));
+    }
+
+    [Fact]
     public void Energising_totem_stands_where_the_game_placed_it_read_back_from_the_new_tower()
     {
-        var rig = Rig(Placement);
+        // The game may move the Placement Ghost before it places (TryPlace's snap to
+        // lastValidPosition, research 09): the result is where the Tower stands, not the point asked.
+        var rig = RigOf(World.Replace("\"track\":", "\"placementSnap\": 10, \"track\":"), Placement);
 
-        var r = rig.Run("use_power", """{"power":"Energising Totem","at":{"x":130,"y":90}}""");
+        var r = rig.Run("use_power", """{"power":"Energising Totem","at":{"x":131,"y":88}}""");
 
         Assert.True(r.Ok, r.Raw);
         Assert.Equal("placement", (string?)r.Result!["input"]);
@@ -226,6 +245,22 @@ public class PowerTests
         Assert.Equal(0, (int)r.Result["consumed"]!);
         Assert.Equal(2, (int)r.Result["remaining"]!);
         Assert.Equal(2, Owned(rig, "RoadSpikes"));
+    }
+
+    [Fact]
+    public void In_sandbox_a_commit_refused_for_another_reason_does_not_claim_nothing_was_used()
+    {
+        // The Profile does not move in Sandbox (research 10 §2.4), so an unchanged count proves
+        // nothing: GameWorld refuses with other when the game left its mode but no count could show a use.
+        var world = World.Replace("\"mode\": \"Standard\"", "\"mode\": \"Sandbox\"")
+            .Replace("\"track\":", "\"scripts\": [ { \"primitive\": \"Commit\", \"reject\": \"other\" } ], \"track\":");
+        var rig = RigOf(world, Instant);
+
+        var r = rig.Run("use_power", """{"power":"DartTime"}""");
+
+        Assert.Equal("other", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.DoesNotContain("Nothing was used", (string?)r.Body["error"]!["message"]);
+        Assert.Contains("Profile", (string?)r.Body["error"]!["message"]);
     }
 
     [Fact]
