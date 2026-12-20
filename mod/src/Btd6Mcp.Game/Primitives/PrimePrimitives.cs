@@ -28,7 +28,7 @@ namespace Btd6Mcp.Game.World;
 public sealed partial class GameWorld
 {
     /// <summary>Frames to wait for the game to enter or leave a prime mode.</summary>
-    private const long PrimeFrames = 60;
+    private const long PrimeFrames = PowerInputs.PrimeFrames;
 
     private static IEnumerable<CapabilitySpec> PrimeNeeds()
     {
@@ -193,8 +193,9 @@ public sealed partial class GameWorld
                 $"the game's {powerId} " + (button.powerModel.tower != null ? "places a Tower" : "places no Tower") + $", not what the mod maps ({inputClass})");
 
         im.PrimePower(button, button.powerModel);
-        _primed = new PrimeInfo(PrimeKinds.Power, powerId) { Gesture = inputClass };
-        return _receipts.Open(Frame, UntilPowerPrimed(inputClass == PowerInputClasses.Placement));
+        var mine = new PrimeInfo(PrimeKinds.Power, powerId) { Gesture = inputClass };
+        _primed = mine;
+        return _receipts.Open(Frame, UntilPowerPrimed(mine, inputClass == PowerInputClasses.Placement));
     }
 
     /// <summary>
@@ -204,9 +205,16 @@ public sealed partial class GameWorld
     /// within <see cref="PrimeFrames"/>, the stored Power is cleared with the game's own
     /// <c>ExitPowerMode</c> (which clears <c>powerButton</c> and <c>powerModel</c>), so a later move of
     /// the pointer onto the map cannot open the mode with no Plan to close it.
+    /// <para>
+    /// The check runs on every Observe while its receipt is pending, so it acts only on the prime it
+    /// was opened for (<paramref name="mine"/>): once that prime was cancelled or replaced, it
+    /// closes its receipt and touches neither <c>_primed</c> nor the game's mode, which belong to a later prime.
+    /// </para>
     /// </summary>
-    private ReceiptBook.Settle UntilPowerPrimed(bool placement) => (pending, frames) =>
+    private ReceiptBook.Settle UntilPowerPrimed(PrimeInfo mine, bool placement) => (pending, frames) =>
     {
+        if (!ReferenceEquals(_primed, mine))
+            return pending with { Status = ReceiptStatus.Rejected, Reason = RejectionReasons.Other, Raw = "the prime was cancelled or replaced" };
         var im = CurrentInput();
         if (im != null && im.inPowerMode && (!placement || im.inPlacementMode))
             return pending with { Status = ReceiptStatus.Accepted };

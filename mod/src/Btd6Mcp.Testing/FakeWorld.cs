@@ -427,6 +427,9 @@ public sealed class FakeWorld : IGameWorld
         {
             Primitive.Place or Primitive.Upgrade or Primitive.UpgradeParagon or Primitive.Sell or Primitive.Commit => _spec.CallbackFrames,
             Primitive.Capture => 1,
+            // Like GameWorld: a Power prime that does not take is refused only once its wait for
+            // the game's power mode ran out (PowerInputs.PrimeFrames), not at once.
+            Primitive.Prime { Kind: PrimeKinds.Power } when _spec.PointerOffMap => PowerInputs.PrimeFrames + 1,
             _ => 0,
         };
         var pending = new Receipt(id, ReceiptStatus.Pending);

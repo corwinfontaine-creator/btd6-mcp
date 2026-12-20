@@ -47,6 +47,13 @@ public static class PowerInputClasses
 /// </summary>
 public static class PowerInputs
 {
+    /// <summary>
+    /// Frames GameWorld waits, after <c>PrimePower</c>, for the game's <c>CheckPrimes</c> to enter
+    /// power mode (research 10 §2.1) before it refuses the prime. A Plan waiting on a Power prime
+    /// must wait longer than this, or a prime that does not take times out instead of being refused.
+    /// </summary>
+    public const int PrimeFrames = 60;
+
     /// <summary>Power id to its input class. Any other id is <see cref="PowerInputClasses.Other"/>.</summary>
     public static readonly IReadOnlyDictionary<string, string> Known = new Dictionary<string, string>
     {

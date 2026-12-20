@@ -351,6 +351,9 @@ internal static class MatchPlans
     /// <summary>How many frames use_ability waits for the pick's receipt.</summary>
     private const int CommitFrames = 150;
 
+    /// <summary>The wait on a Power prime: past <see cref="PowerInputs.PrimeFrames"/>, after which GameWorld refuses it.</summary>
+    private const int PowerPrimeFrames = PowerInputs.PrimeFrames + 10;
+
     /// <summary>
     /// Fails <c>unsupported</c> when the capability of the Ability's input class is degraded, before
     /// anything is pressed. <c>details.unproven: true</c> marks a class that is built but has not
@@ -512,7 +515,9 @@ internal static class MatchPlans
         if (before <= 0) throw Errors.Rejected(RejectionReasons.NoneOwned, $"No {id} is owned.", new JsonObject { ["owned"] = 0 });
 
         var receipt = new Ref<Receipt>();
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.Power, id)), receipt)) yield return s;
+        // Longer than GameWorld's own wait for the game's power mode, so a prime that does not take
+        // is refused (ui_changed) rather than timed out.
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.Power, id)), receipt, PowerPrimeFrames)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other,
                 $"The game did not prime {id}" + (receipt.Value.Raw is { } why ? $": {why}" : "") + ". Nothing was used.",

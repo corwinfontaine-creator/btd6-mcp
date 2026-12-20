@@ -241,7 +241,9 @@ public class PowerTests
 
         Assert.Equal("ui_changed", (string?)r.Body["error"]!["details"]!["reason"]);
         Assert.Contains("pointer", (string?)r.Body["error"]!["message"]);
-        Assert.Equal(new[] { "Prime" }, Actuated(rig));
+        // The refusal comes only after GameWorld's own wait for the power mode, so the receipt was
+        // pending meanwhile and the runner closes the prime as well.
+        Assert.Equal(new[] { "Prime", "CancelPrime" }, Actuated(rig));
         Assert.True(rig.Run("place_tower", """{"towerType":"DartMonkey","at":{"x":-40,"y":40}}""").Ok);
     }
 }
