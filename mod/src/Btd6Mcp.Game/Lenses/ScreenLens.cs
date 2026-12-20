@@ -256,6 +256,13 @@ public sealed partial class GameWorld
     private const string LevelUpCanvas = "LevelUpCanvas";
 
     /// <summary>
+    /// The canvas the "1 Monkey Knowledge Point!" page lives on (live, 58.2): it is not under
+    /// /LevelUpCanvas but a canvas of its own, /LevelUpKnowledgeUnlockCanvas/LevelUpKnowledgeUnlockScreen,
+    /// with one full-screen Button named "Click".
+    /// </summary>
+    private const string KnowledgeUnlockCanvas = "LevelUpKnowledgeUnlockCanvas";
+
+    /// <summary>
     /// The Profile level-up overlay, as the game shows it mid-Match (live, 58.2): a rank-up showed
     /// /LevelUpCanvas/LevelUpScreen with one button (NextBtn); after Next, a "1 Monkey Knowledge
     /// Point!" page with no Button that a player clicks anywhere to close, while the Match stays
@@ -267,6 +274,16 @@ public sealed partial class GameWorld
     /// </summary>
     internal static Overlay? OverlayNow()
     {
+        var unlock = GameObject.Find(KnowledgeUnlockCanvas);
+        if (unlock != null && unlock.activeInHierarchy)
+        {
+            var kpage = unlock.GetComponentInChildren<LevelUpKnowledgeScreen>(false);
+            if (kpage != null && kpage.gameObject.activeInHierarchy)
+                return new Overlay(kpage.gameObject, UiPaths.KnowledgePointPage, () => kpage.OnClick());
+            var screen = GameObject.Find(KnowledgeUnlockCanvas + "/LevelUpKnowledgeUnlockScreen");
+            if (screen != null && screen.activeInHierarchy)
+                return new Overlay(screen, UiPaths.KnowledgePointPage, null); // its "Click" Button answers it
+        }
         var canvas = GameObject.Find(LevelUpCanvas);
         if (canvas == null || !canvas.activeInHierarchy) return null;
         var knowledge = canvas.GetComponentInChildren<LevelUpKnowledgeScreen>(false);
