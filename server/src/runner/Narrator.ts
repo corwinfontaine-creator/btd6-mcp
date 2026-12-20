@@ -272,11 +272,17 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       const name = s(result.name);
       const id = s(result.ability) ?? s(args.ability);
       const ability = name ?? (id ? spaced(id) : undefined);
-      // The Tower it went on: the one the game buffed, as the result names it.
+      // The Tower it went on and the point, as the game read them back (the result), never the
+      // ones asked for, except where the mod could not read the point (readBack: false).
       const onId = n(result.onTower) ?? n(args.onTower);
       const on = onId === undefined ? undefined : byId(onId);
-      const target = onId !== undefined ? ` on ${on ? towerName(on) : `Tower #${onId}`}` : result.at || args.at ? ` at ${pos((result.at ?? args.at) as { x: number; y: number })}` : '';
-      return [`Used ${ability ?? 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}${target}.`];
+      const self = onId !== undefined && onId === n(args.tower);
+      const onText = onId === undefined ? '' : self ? ' on itself' : ` on ${on ? towerName(on) : `Tower #${onId}`}`;
+      const point = (result.at ?? args.at) as { x: number; y: number } | undefined;
+      const unread = result.readBack === false ? ' (asked; the game did not say where it went)' : '';
+      // Redeploy: a Tower, then where it went. A Tower picked by position needs no point.
+      const atText = !point ? '' : onId !== undefined ? (args.onTower !== undefined && args.at !== undefined ? `, to ${pos(point)}${unread}` : '') : ` at ${pos(point)}${unread}`;
+      return [`Used ${ability ?? 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}${onText}${atText}.`];
     }
     case 'use_hero_panel':
       return [`Used ${spaced(s(result.control) ?? s(args.control) ?? 'the control')}${args.item ? ` (${spaced(String(args.item))})` : ''}.`];

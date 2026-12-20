@@ -137,6 +137,9 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
     case 'save_exists':
       return `Call continue_save to resume it, or start_match with onSave: "overwrite" to replace it (ask the user first).`;
     case 'unsupported':
+      // An Ability Target the mod has not mapped, or built but not yet proven live: nothing is broken.
+      if (typeof d.capability === 'string' && d.capability.startsWith('prim.PrimeAbility.'))
+        return 'use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.';
       return 'This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.';
     case 'unsupported_by_mod':
       return 'Update the btd6-mcp mod to use this tool.';

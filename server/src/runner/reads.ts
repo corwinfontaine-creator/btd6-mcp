@@ -3,9 +3,6 @@ import { num, pos, spaced, standing } from './words.js';
 
 type Rec = Record<string, unknown>;
 
-/** The bridge's capabilities (hello.capabilities): which Ability Targets this game build supports. */
-type Caps = Record<string, unknown>;
-
 const PATHS = ['top', 'middle', 'bottom'];
 
 function rec(v: unknown): Rec {
@@ -21,7 +18,7 @@ export function tier5Taken(tier5Name: string, towerTypeName: string, heldBy: num
   return `only one ${tier5Name} per Match: ${towerTypeName} #${heldBy} has it`;
 }
 
-function tower(data: Rec, caps: Caps): string[] {
+function tower(data: Rec): string[] {
   const t = rec(data.tower);
   if (!t.id) return ['No such Tower.'];
   const parts = [`${spaced(String(t.type))} #${t.id} ${standing(t)} at ${pos(rec(t.at) as { x: number; y: number })}.`];
@@ -42,7 +39,7 @@ function tower(data: Rec, caps: Caps): string[] {
   // A Hero has no Upgrade Paths, whatever the lens sends.
   if (paths.length > 0 && typeof t.level !== 'number') parts.push(`Upgrades: ${paths.join('; ')}.`);
   const abilities = arr(t.abilities).map(
-    (a) => `${a.name ?? a.id} ${a.ready ? 'ready' : `in ${num(Number(a.cooldownRemainingSec ?? 0))} s`}${abilityTarget(a, caps)}`,
+    (a) => `${a.name ?? a.id} ${a.ready ? 'ready' : `in ${num(Number(a.cooldownRemainingSec ?? 0))} s`}${abilityTarget(a)}`,
   );
   parts.push(abilities.length > 0 ? `Abilities: ${abilities.join('; ')}.` : 'No Abilities.');
   const paragon = rec(t.paragon);
@@ -135,10 +132,10 @@ function ui(data: Rec): string[] {
 }
 
 /** Lead text for an observe tool; get_match has none (its report is the Turn Report). */
-export function readLead(tool: string, data: Rec, args: Rec, caps: Caps = {}): string[] {
+export function readLead(tool: string, data: Rec, args: Rec): string[] {
   switch (tool) {
     case 'get_tower':
-      return tower(data, caps);
+      return tower(data);
     case 'list_tower_types':
       return towerTypes(data, args);
     case 'get_map':
@@ -152,22 +149,28 @@ export function readLead(tool: string, data: Rec, args: Rec, caps: Caps = {}): s
   }
 }
 
-/** What an Ability needs after the press (its Ability Target), as get_tower says it, and what use_ability takes for it. */
-function abilityTarget(a: Record<string, unknown>, caps: Caps): string {
-  const unsupported = (target: string) => {
-    const status = caps[`prim.PrimeAbility.${target}`];
-    return status !== undefined && status !== 'ok';
-  };
+/**
+ * What an Ability needs after the press (its Ability Target), as get_tower says it, and what
+ * use_ability takes for it. The mod says when it cannot use one in this game build (`unsupported`,
+ * with why): which capability applies depends on the game's input class, which only the mod maps.
+ */
+function abilityTarget(a: Record<string, unknown>): string {
+  const why = typeof a.unsupported === 'string' ? a.unsupported : undefined;
+  const notYet = (needs: string) => ` (${needs}, which this game build does not support yet${why ? `: ${why}` : ''})`;
+  const valid = Array.isArray(a.validTargets) ? a.validTargets.map((id) => `#${id}`) : [];
+  const oneOf = valid.length > 0 ? `, one of ${valid.join(', ')}` : '';
   switch (a.target) {
-    case 'tower': {
-      if (unsupported('tower')) return ' (needs a Tower, which this game build does not support yet)';
-      const valid = Array.isArray(a.validTargets) ? a.validTargets.map((id) => `#${id}`) : [];
-      return valid.length > 0 ? ` (needs a Tower: pass onTower, one of ${valid.join(', ')})` : ' (needs a Tower: pass onTower)';
-    }
+    case 'tower':
+      if (why) return notYet('needs a Tower');
+      return ` (needs a Tower: pass onTower${oneOf})`;
     case 'position':
-      return unsupported('position') ? ' (needs a position, which this game build does not support yet)' : ' (needs a position: pass at)';
+      if (why) return notYet('needs a position');
+      return ' (needs a position: pass at)';
+    case 'tower_then_position':
+      if (why) return notYet('needs a Tower then a position');
+      return ` (needs a Tower then a position: pass onTower${oneOf}, and at)`;
     case 'other':
-      return ' (needs a target use_ability does not support yet)';
+      return why ? ` (use_ability cannot use it: ${why})` : ' (needs a target use_ability does not support yet)';
     default:
       return '';
   }

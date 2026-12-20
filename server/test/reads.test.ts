@@ -99,7 +99,8 @@ describe('read tools', () => {
           abilities: [
             { id: 'AbilityModel_Overclock', name: 'Overclock', ready: true, cooldownRemainingSec: 0, target: 'tower', validTargets: [3, 5], inputMode: 'OverclockInput' },
             { id: 'Darkshift', name: 'Darkshift', ready: true, cooldownRemainingSec: 0, target: 'position', inputMode: 'RepositionTowerInput' },
-            { id: 'Redeploy', name: 'Redeploy', ready: true, cooldownRemainingSec: 0, target: 'other', inputMode: 'RedeployInput' },
+            { id: 'Redeploy', name: 'Redeploy', ready: true, cooldownRemainingSec: 0, target: 'tower_then_position', validTargets: [5], inputMode: 'RedeployInput' },
+            { id: 'AmbushTech', name: 'Ambush Tech', ready: true, cooldownRemainingSec: 0, target: 'other', inputMode: 'AmbushTechInput', unsupported: "Ambush Tech's area is opened by the Tech Bot's own tower-menu button" },
           ],
           sell: 300,
         },
@@ -107,26 +108,25 @@ describe('read tools', () => {
     });
     const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 3 } });
     expect(textOf(result)).toContain(
-      'Abilities: Overclock ready (needs a Tower: pass onTower, one of #3, #5); Darkshift ready (needs a position: pass at); Redeploy ready (needs a target use_ability does not support yet).',
+      "Abilities: Overclock ready (needs a Tower: pass onTower, one of #3, #5); Darkshift ready (needs a position: pass at); Redeploy ready (needs a Tower then a position: pass onTower, one of #5, and at); Ambush Tech ready (use_ability cannot use it: Ambush Tech's area is opened by the Tech Bot's own tower-menu button).",
     );
     expect(textOf(result)).not.toContain('RedeployInput');
   });
 
-  it('get_tower says when this game build does not support an Ability Target yet', async () => {
-    fake = new FakeBridge({ hello: { capabilities: { 'prim.PrimeAbility.position': { degraded: 'have not run live' } } } });
-    h = await connect({ bridge: fake, settings: { debug: true } });
+  it('get_tower says when this game build does not support an Ability Target yet, with the mod\'s reason', async () => {
+    await start();
     fake.expect({
       endpoint: 'observe',
       reply: withData(inMatch(), {
         tower: {
           id: 6, type: 'SuperMonkey', tiers: '0-0-0', at: { x: 100, y: -60 }, targeting: 'First', targetingOptions: [], paths: [],
-          abilities: [{ id: 'Darkshift', name: 'Darkshift', ready: true, cooldownRemainingSec: 0, target: 'position' }],
+          abilities: [{ id: 'Darkshift', name: 'Darkshift', ready: true, cooldownRemainingSec: 0, target: 'position', unsupported: 'built but has not run live' }],
           sell: 1750,
         },
       }),
     });
     const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 6 } });
-    expect(textOf(result)).toContain('Darkshift ready (needs a position, which this game build does not support yet).');
+    expect(textOf(result)).toContain('Darkshift ready (needs a position, which this game build does not support yet: built but has not run live).');
   });
 
   it('get_tower on the Hero lists its Hero Panel controls', async () => {

@@ -243,6 +243,13 @@ const ROWS: Row[] = [
     text: 'Nothing reached the game (invalid_target): There is no Tower #99 to use Overclock on. Board: round 6, lives 1, cash 650. Pick a valid target (#3, #5); get_tower with tower 3 lists them.',
   },
   {
+    name: 'an Ability Target the mod cannot drive yet points at other Abilities, not a broken build',
+    tool: 'use_ability',
+    args: { tower: 3, at: { x: 0, y: 40 } },
+    reply: inMatch({ error: error('unsupported', 'This game build does not support prim.PrimeAbility.position_place: built but has not run live', { capability: 'prim.PrimeAbility.position_place', reason: 'built but has not run live' }) }),
+    text: 'This game build does not support prim.PrimeAbility.position_place: built but has not run live. Board: round 6, lives 1, cash 650. use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.',
+  },
+  {
     name: 'a popup button that would not press',
     tool: 'dismiss_popup',
     args: { button: 'Continue', userDecision: true },

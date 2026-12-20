@@ -241,12 +241,12 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'use_ability',
     title: 'Use an Ability',
     description:
-      'Use when activating a ready Ability of a Tower. Screen: in a Match. get_tower says what each Ability needs: a Tower (pass onTower, or at on the Tower), a position (pass at), or a target this server does not support yet; pass onTower or at, not both. Returns whether it fired, the Tower the game used it on, and the Turn Report.',
+      "Use when activating a ready Ability of a Tower. Screen: in a Match. get_tower says what each Ability needs and whether this game build supports it yet: nothing; a Tower (pass onTower, or at on the Tower; an Engineer may Overclock itself); a position (pass at; the game checks it like a placement, and Darkshift only within its range); or a Tower then a position (Redeploy: pass onTower for the Tower to move and at for where to put it). Carpet Bomb takes no target: its path is set through Targeting. Returns whether it fired, the Tower and point the game recorded, and the Turn Report.",
     input: z.object({
       tower,
       ability: z.string().optional().describe('Ability id or name from get_tower; omit when the Tower has only one.'),
-      onTower: tower.optional().describe('Tower Id of the target, for Abilities that need a Tower (get_tower lists the valid ones), such as Overclock.'),
-      at: at.optional().describe('World Position, for Abilities that need a position; for one that needs a Tower, the game picks the Tower under it.'),
+      onTower: tower.optional().describe('Tower Id of the target (get_tower lists the valid ones): the Tower to buff or pick up (Overclock, Door Gunner), or the Tower to move (Redeploy, with at).'),
+      at: at.optional().describe('World Position: where a position Ability goes (Darkshift, Mega Mine), or where Redeploy puts the Tower; for an Ability that needs only a Tower, the game picks the Tower under it.'),
     }),
     annotation: '-',
     route: { kind: 'run', plan: 'use_ability' },
