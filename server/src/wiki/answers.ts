@@ -145,12 +145,42 @@ async function read(wiki: Wiki, page: string, asked: number | string | undefined
   return { text, structured: { ok: true, ...outline, attribution: ATTRIBUTION }, isError: false };
 }
 
+/** A title or query compared the way MediaWiki compares titles here: case and "_" versus space ignored. */
+function foldTitle(s: string): string {
+  return s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** A title's game tag that is not BTD6: "(BCS)", "(BTDB2)", "(Bloons Pop!)", "(BTD5)" and the like. */
+const OTHER_GAME = /\((?:BTD[1-5](?: [^)]*)?|BTDB\d?|BTDX|BCS|BMC|BATTD|Bloons Pop!|Bloons Monkey City|Bloons Card Storm)\)/i;
+
+/**
+ * Orders search hits for a BTD6 player: the BTD6 page of the exact title, then the exact title,
+ * then other BTD6 pages, then untagged pages, then pages tagged for another game. The wiki's own
+ * order holds within each group ("Obyn Greenfoot" ranked its BCS, BTDB2 and Bloons Pop! pages
+ * above the BTD6 one, live, Dec 2026).
+ */
+export function rankHits<T extends { title: string }>(query: string, hits: T[]): T[] {
+  const q = foldTitle(query);
+  const rank = (title: string): number => {
+    const t = foldTitle(title);
+    if (t === `${q} (btd6)`) return 0;
+    if (t === q) return 1;
+    if (t.includes('(btd6)')) return 2;
+    if (OTHER_GAME.test(title)) return 4;
+    return 3;
+  };
+  return hits
+    .map((hit, i) => ({ hit, i, r: rank(hit.title) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.hit);
+}
+
 export async function searchWiki(wiki: Wiki, input: Record<string, unknown>): Promise<Report> {
   const query = String(input.query ?? '');
   const limit = typeof input.limit === 'number' ? input.limit : 5;
   let pages;
   try {
-    pages = await wiki.search(query, limit);
+    pages = rankHits(query, await wiki.search(query, limit));
   } catch (error) {
     return failed(error, 'search_wiki');
   }

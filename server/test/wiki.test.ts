@@ -48,6 +48,35 @@ describe('search_wiki over FixtureWiki', () => {
   });
 });
 
+describe('search_wiki ranking', () => {
+  // Shaped like the Bloons Wiki's titles for one Hero across games (live, Dec 2026); invented text.
+  const OBYN = {
+    'Obyn Greenfoot (BCS)': 'Obyn in a card game.',
+    'Obyn Greenfoot (BTDB2)': 'Obyn in a battles game.',
+    'Obyn Greenfoot (Bloons Pop!)': 'Obyn in a puzzle game.',
+    'Obyn Greenfoot (BTD6)': 'Obyn the BTD6 Hero.',
+    'Obyn Greenfoot': 'Overview of Obyn across games.',
+    'Obyn Greenfoot (BTD6)/Gallery': 'Pictures of Obyn.',
+    "Obyn's Gardening School": 'A school named after Obyn.',
+  };
+
+  it('puts the BTD6 page of the exact title first, then the exact title, and other games last', async () => {
+    h = await connect({ wiki: new FixtureWiki(OBYN) });
+    const result = await h.client.callTool({ name: 'search_wiki', arguments: { query: 'obyn greenfoot', limit: 10 } });
+    const titles = (result.structuredContent as { pages: Array<{ title: string }> }).pages.map((p) => p.title);
+    expect(titles).toEqual([
+      'Obyn Greenfoot (BTD6)',
+      'Obyn Greenfoot',
+      'Obyn Greenfoot (BTD6)/Gallery',
+      "Obyn's Gardening School",
+      'Obyn Greenfoot (BCS)',
+      'Obyn Greenfoot (BTDB2)',
+      'Obyn Greenfoot (Bloons Pop!)',
+    ]);
+    expect(textOf(result)).toContain('1. Obyn Greenfoot (BTD6): https://bloons.fandom.com/wiki/Obyn_Greenfoot_(BTD6)');
+  });
+});
+
 const MEADOW = [
   "This page holds tips for [[Monkey Meadow]] in '''every''' Mode.",
   '==Tips==',
