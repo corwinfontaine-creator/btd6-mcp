@@ -75,6 +75,28 @@ describe('search_wiki ranking', () => {
     ]);
     expect(textOf(result)).toContain('1. Obyn Greenfoot (BTD6): https://bloons.fandom.com/wiki/Obyn_Greenfoot_(BTD6)');
   });
+
+  it('ranks more hits than it lists, so the BTD6 page is found even when the wiki ranks it below the limit', async () => {
+    h = await connect({ wiki: new FixtureWiki(OBYN) });
+    const result = await h.client.callTool({ name: 'search_wiki', arguments: { query: 'Obyn Greenfoot', limit: 2 } });
+    const titles = (result.structuredContent as { pages: Array<{ title: string }> }).pages.map((p) => p.title);
+    expect(titles).toEqual(['Obyn Greenfoot (BTD6)', 'Obyn Greenfoot']);
+  });
+
+  it('puts pages tagged with another game spelled out after untagged ones', async () => {
+    h = await connect({
+      wiki: new FixtureWiki({
+        'Quincy (Bloons TD Battles)': 'Quincy in a battles game.',
+        'Quincy (Bloons Adventure Time TD)': 'Quincy in a crossover.',
+        'Quincy (Bloons Blitz)': 'Quincy in a puzzle game.',
+        'Quincy (Bloons TD 5)': 'Quincy in an older game.',
+        'Quincy Action Figure': 'A toy of Quincy.',
+      }),
+    });
+    const result = await h.client.callTool({ name: 'search_wiki', arguments: { query: 'Quincy', limit: 10 } });
+    const titles = (result.structuredContent as { pages: Array<{ title: string }> }).pages.map((p) => p.title);
+    expect(titles[0]).toBe('Quincy Action Figure');
+  });
 });
 
 const MEADOW = [
@@ -445,7 +467,7 @@ describe('search_wiki and read_wiki over BloonsWiki', () => {
       action: 'query',
       list: 'search',
       srsearch: 'CHIMPS strategy',
-      srlimit: '2',
+      srlimit: '20',
       format: 'json',
       formatversion: '2',
     });

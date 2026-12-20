@@ -150,8 +150,36 @@ function foldTitle(s: string): string {
   return s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
-/** A title's game tag that is not BTD6: "(BCS)", "(BTDB2)", "(Bloons Pop!)", "(BTD5)" and the like. */
-const OTHER_GAME = /\((?:BTD[1-5](?: [^)]*)?|BTDB\d?|BTDX|BCS|BMC|BATTD|Bloons Pop!|Bloons Monkey City|Bloons Card Storm)\)/i;
+/**
+ * A title's game tag that is not BTD6, abbreviated or spelled out: "(BCS)", "(BTDB2)", "(Bloons Pop!)",
+ * "(BTD5)", "(Bloons TD Battles)", "(Bloons Adventure Time TD)", "(Bloons Blitz)" and the like.
+ */
+const OTHER_GAME = new RegExp(
+  '\\((?:' +
+    [
+      'BTD[1-5](?: [^)]*)?',
+      'BTDB\\d?',
+      'BTDX',
+      'BCS',
+      'BMC\\d?',
+      'BATTD',
+      'SM\\d?',
+      'Bloons TD [1-5](?: [^)]*)?',
+      'Bloons Tower Defense [1-5](?: [^)]*)?',
+      'Bloons TD Battles(?: 2)?',
+      'Bloons Adventure Time TD',
+      'Bloons Monkey City',
+      'Bloons Card Storm',
+      'Bloons Pop!',
+      'Bloons Blitz',
+      'Bloons Super Monkey(?: 2)?',
+    ].join('|') +
+    ')\\)',
+  'i',
+);
+
+/** How many hits search_wiki asks the wiki for before ranking, so a BTD6 page past `limit` still makes the list. */
+const SEARCH_POOL = 20;
 
 /**
  * Orders search hits for a BTD6 player: the BTD6 page of the exact title, then the exact title,
@@ -180,7 +208,7 @@ export async function searchWiki(wiki: Wiki, input: Record<string, unknown>): Pr
   const limit = typeof input.limit === 'number' ? input.limit : 5;
   let pages;
   try {
-    pages = rankHits(query, await wiki.search(query, limit));
+    pages = rankHits(query, await wiki.search(query, Math.max(limit, SEARCH_POOL))).slice(0, limit);
   } catch (error) {
     return failed(error, 'search_wiki');
   }
