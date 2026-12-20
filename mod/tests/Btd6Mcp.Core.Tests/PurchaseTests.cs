@@ -225,56 +225,22 @@ public class PurchaseTests
         Assert.Equal(70, rig.World.MonkeyMoney);
     }
 
-    private const string Powers = """
+    private const string Instas = """
         {
           "screen": "in_match", "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
           "match": { "cash": 650 },
           "towerTypes": [ { "id": "DartMonkey", "name": "Dart Monkey", "cost": 200 } ],
-          "powers": [ { "id": "CashDrop", "name": "Cash Drop", "count": 2 }, { "id": "MonkeyBoost", "name": "Monkey Boost", "count": 0 } ],
           "instas": [ { "type": "DartMonkey", "tiers": "2-0-0", "count": 1 } ],
           "track": [ { "x1": -200, "y1": -10, "x2": 200, "y2": 10 } ]
         }
         """;
 
-    [Fact]
-    public void Use_power_primes_then_commits_and_consumes_exactly_one()
-    {
-        var rig = new CoreRig(Powers);
-
-        var r = rig.Run("use_power", """{"power":"cash drop","at":{"x":0,"y":50}}""");
-
-        Assert.True(r.Ok, r.Raw);
-        Assert.Equal(1, (int)r.Result!["remaining"]!);
-        Assert.Equal(new[] { "Prime", "Commit" }, rig.World.Actuated.Select(p => p.GetType().Name));
-    }
-
-    [Fact]
-    public void Use_power_with_none_owned_is_none_owned_and_primes_nothing()
-    {
-        var rig = new CoreRig(Powers);
-
-        var r = rig.Run("use_power", """{"power":"Monkey Boost"}""");
-
-        Assert.Equal("none_owned", (string?)r.Body["error"]!["details"]!["reason"]);
-        Assert.Empty(rig.World.Actuated);
-    }
-
-    [Fact]
-    public void A_commit_the_game_accepts_without_consuming_anything_is_reported_not_hidden()
-    {
-        var rig = new CoreRig(Powers.Replace("\"track\"", "\"scripts\": [{\"primitive\": \"Commit\", \"acceptOnly\": true}], \"track\""));
-
-        var r = rig.Run("use_power", """{"power":"CashDrop","at":{"x":0,"y":50}}""");
-
-        Assert.Equal("rejected_by_game", r.ErrorCode);
-        Assert.Equal(2, (int)r.Body["error"]!["details"]!["ownedBefore"]!);
-        Assert.Equal(2, (int)r.Body["error"]!["details"]!["ownedAfter"]!);
-    }
+    // use_power: PowerTests.
 
     [Fact]
     public void Place_insta_on_the_track_uses_nothing_and_cancels_the_prime()
     {
-        var rig = new CoreRig(Powers);
+        var rig = new CoreRig(Instas);
 
         var r = rig.Run("place_insta", """{"towerType":"DartMonkey","tiers":"2-0-0","at":{"x":0,"y":0}}""");
 
@@ -287,7 +253,7 @@ public class PurchaseTests
     [Fact]
     public void Place_insta_places_the_tower_at_its_tiers()
     {
-        var rig = new CoreRig(Powers);
+        var rig = new CoreRig(Instas);
 
         var r = rig.Run("place_insta", """{"towerType":"dart","tiers":"2-0-0","at":{"x":-40,"y":40}}""");
 

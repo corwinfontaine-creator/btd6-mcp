@@ -488,35 +488,106 @@ internal static class MatchPlans
 
     private static PlanSpec UsePower() => new("use_power", PlanKind.Action, InMatch,
         new[] { "lens.inventory", "lens.names", "prim.Prime.power", "prim.Commit" }, 5,
-        Ex(("power", "CashDrop"), ("at", Pos(0, 0))),
+        Ex(("power", "RoadSpikes"), ("at", Pos(-80, 0))),
         r =>
         {
             var power = r.String("power", required: true);
             var at = r.Position("at");
-            var onTower = r.Int("onTower", min: 0);
-            return ctx => UsePowerRun(ctx, power!, at, onTower);
+            return ctx => UsePowerRun(ctx, power!, at);
         }, stayOnRequiredScreen: true);
 
-    private static IEnumerable<Step> UsePowerRun(PlanContext ctx, string input, WorldPosition? at, int? onTower)
+    /// <summary>
+    /// A Power used the way the game's own UI uses it (research 10): the prime through its own
+    /// Power button, then the player's click, which the game commits the way the Power's input
+    /// class needs (<see cref="PowerInputs"/>). The game decides whether to use it, and whether
+    /// to take it off the Profile: the result says what it did (<c>consumed</c>), never what was asked.
+    /// </summary>
+    private static IEnumerable<Step> UsePowerRun(PlanContext ctx, string input, WorldPosition? at)
     {
         var id = ctx.ResolveName("power", input);
+        var cls = PowerInputs.ClassOf(id);
+        RequirePowerInput(ctx, id, cls);
+        CheckPowerArgs(id, cls, at);
         var before = Owned(ctx, id);
         if (before <= 0) throw Errors.Rejected(RejectionReasons.NoneOwned, $"No {id} is owned.", new JsonObject { ["owned"] = 0 });
 
         var receipt = new Ref<Receipt>();
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Prime(PrimeKinds.Power, id)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to prime {id}.");
-        // Powers without a position are committed at the origin: the game's own input mode ignores it.
-        // Long enough for GameWorld's own waits: the Ability's activation, and for Darkshift its move.
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt, CommitFrames)) yield return s;
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other,
+                $"The game did not prime {id}" + (receipt.Value.Raw is { } why ? $": {why}" : "") + ". Nothing was used.",
+                new JsonObject { ["power"] = id, ["input"] = cls, ["raw"] = receipt.Value.Raw });
+        // The player's click. An instant Power ignores where it lands (research 10 §2.2).
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0))), receipt, CommitFrames)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidPlacement, $"The game refused to use {id} there.");
+        {
+            // The runner closes the prime the game kept open. Whether anything was used is read, not assumed.
+            var left = Owned(ctx, id);
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other,
+                $"The game refused {id}" + (at is not null ? $" at {Show(at)}" : "") + (receipt.Value.Raw is { } why ? $": {why}" : "")
+                + (left == before ? ". Nothing was used." : $". The Profile went from {before} to {left}."),
+                new JsonObject { ["power"] = id, ["input"] = cls, ["raw"] = receipt.Value.Raw, ["ownedBefore"] = before, ["ownedAfter"] = left });
+        }
         ctx.PrimeClosed();
 
         var after = Owned(ctx, id);
-        CheckConsumedOne(id, before, after);
-        yield return new Step.Done(new JsonObject { ["power"] = id, ["used"] = 1, ["remaining"] = after });
+        // The game takes a Power off the Profile in its own success handler, and may not in a mode
+        // that does not spend the Profile (research 10 §2.4): one or none is reported, more is not hidden.
+        if (before - after is not (0 or 1))
+            throw Errors.Rejected(RejectionReasons.Other, $"The game used {id} but the Profile went from {before} to {after}, not down by one.",
+                new JsonObject { ["power"] = id, ["ownedBefore"] = before, ["ownedAfter"] = after });
+        var result = new JsonObject { ["power"] = id, ["input"] = cls, ["used"] = 1, ["consumed"] = before - after, ["remaining"] = after };
+        // Only what the game itself reports as where it went: never the point asked for, echoed.
+        if (cls == PowerInputClasses.Placement)
+        {
+            if (receipt.Value.TowerId is int tower) result["towerId"] = tower;
+            if (receipt.Value.At is { } placedAt) result["at"] = Pos(placedAt);
+            if (receipt.Value.TowerId is null || receipt.Value.At is null) result["readBack"] = false;
+        }
+        else if (cls == PowerInputClasses.Track)
+        {
+            if (receipt.Value.At is { } put) result["at"] = Pos(put);
+            else result["readBack"] = false;
+        }
+        yield return new Step.Done(result);
+    }
+
+    /// <summary>
+    /// Fails <c>unsupported</c> before anything is pressed when the capability of the Power's input
+    /// class is degraded; <c>details.unproven: true</c> marks a class built but not yet run live
+    /// (<see cref="PowerInputs.Unproven"/>).
+    /// </summary>
+    private static void RequirePowerInput(PlanContext ctx, string id, string inputClass)
+    {
+        var capability = PowerInputs.CapabilityOf(inputClass);
+        var caps = ctx.World.Probe();
+        if (inputClass == PowerInputClasses.Other)
+            throw new PlanFailedException(new ErrorBody(ErrorCodes.Unsupported,
+                $"use_power cannot use {id}: {PowerInputs.UnknownClass}.", false,
+                new JsonObject { ["capability"] = capability, ["reason"] = PowerInputs.UnknownClass, ["power"] = id, ["input"] = inputClass }));
+        if (caps.IsOk(capability)) return;
+        var error = Errors.Unsupported(capability, caps);
+        var details = (JsonObject)error.Details!;
+        details["power"] = id;
+        details["input"] = inputClass;
+        if (PowerInputs.IsUnprovenOnly(capability, caps))
+        {
+            details["unproven"] = true;
+            error = error with { Message = $"use_power cannot use {id} yet ({inputClass}): {details["reason"]}." };
+        }
+        throw new PlanFailedException(error);
+    }
+
+    /// <summary>The arguments a Power's input class takes, checked before anything is pressed.</summary>
+    private static void CheckPowerArgs(string id, string inputClass, WorldPosition? at)
+    {
+        var details = new JsonObject { ["power"] = id, ["input"] = inputClass };
+        if (inputClass == PowerInputClasses.Instant && at is not null)
+            throw Errors.RefusedByMod(RejectionReasons.Other, $"{id} takes no position: the game uses it wherever the click lands. Leave out at.", details);
+        if (inputClass == PowerInputClasses.Track && at is null)
+            throw Errors.RefusedByMod(RejectionReasons.Other, $"{id} goes on the Track: pass at, a point on the Track.", details);
+        if (inputClass == PowerInputClasses.Placement && at is null)
+            throw Errors.RefusedByMod(RejectionReasons.Other, $"{id} is placed like a Tower: pass at, where it should stand.", details);
     }
 
     private static int Owned(PlanContext ctx, string power) =>

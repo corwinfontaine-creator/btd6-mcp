@@ -1,6 +1,6 @@
 {
   "name": "edge-powers-instas-hero",
-  "description": "Powers, Insta Monkeys and Geraldo's shop go through the game's prime-then-commit input mode and consume exactly one owned item; a refused commit uses nothing and cancels the prime.",
+  "description": "Powers, Insta Monkeys and Geraldo's shop go through the game's prime-then-commit input mode; Insta Monkeys consume exactly one owned item. A Power commits the way its input class needs (research 10): Road Spikes only on the Track, the point not read back; a refused commit uses nothing and cancels the prime; a class not yet proven live (instant here) is unsupported and nothing is primed.",
   "world": {
     "screen": "in_match",
     "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
@@ -10,14 +10,21 @@
     "hero": { "type": "Geraldo", "towerId": 3, "level": 4,
               "panel": [ { "id": "Stance", "kind": "button", "label": "Stance", "available": false, "reason": "not_ready" } ] },
     "geraldoShop": [ { "id": "shop:ShootyTurret", "kind": "shop_item", "label": "Shooty Turret", "available": true, "price": 120 } ],
-    "powers": [ { "id": "CashDrop", "name": "Cash Drop", "count": 2 } ],
+    "powers": [ { "id": "CashDrop", "name": "Cash Drop", "count": 2 }, { "id": "RoadSpikes", "name": "Road Spikes", "count": 2 } ],
+    "enabled": [ "prim.PrimePower.track" ],
     "instas": [ { "type": "DartMonkey", "tiers": "2-0-0", "count": 1 } ],
     "track": [ { "x1": -200, "y1": -10, "x2": 200, "y2": 10 } ]
   },
   "steps": [
-    { "call": "run", "body": { "plan": "use_power", "args": { "power": "cash drop", "at": { "x": 0, "y": 60 } }, "waitMs": 25000 },
-      "expect": { "status": 200, "body": { "ok": true, "result": { "power": "CashDrop", "used": 1, "remaining": 1 } } },
+    { "call": "run", "body": { "plan": "use_power", "args": { "power": "road spikes", "at": { "x": -80, "y": 0 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "power": "RoadSpikes", "input": "track", "used": 1, "consumed": 1, "remaining": 1, "readBack": false, "at": null } } },
       "actuated": ["Prime", "Commit"] },
+    { "call": "run", "body": { "plan": "use_power", "args": { "power": "RoadSpikes", "at": { "x": 0, "y": 60 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "invalid_placement", "ownedBefore": 1, "ownedAfter": 1 } } } },
+      "actuated": ["Prime", "Commit", "CancelPrime"] },
+    { "call": "run", "body": { "plan": "use_power", "args": { "power": "cash drop" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.PrimePower.instant", "unproven": true } } } },
+      "actuated": [] },
     { "call": "run", "body": { "plan": "place_insta", "args": { "towerType": "Dart Monkey", "tiers": "2-0-0", "at": { "x": 0, "y": 0 } }, "waitMs": 25000 },
       "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "invalid_placement", "nearest": ["<any>", "<any>", "<any>"] } } } },
       "actuated": ["Prime", "Commit", "CancelPrime"] },

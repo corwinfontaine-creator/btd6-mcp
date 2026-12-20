@@ -103,6 +103,13 @@ public sealed class WorldSpec
     /// </summary>
     public List<string> Enabled { get; set; } = new();
 
+    /// <summary>
+    /// The player's real pointer is off the map (over the Powers menu or outside the window). Research
+    /// 10 §2.1: the game enters power mode for a primed Power only in <c>CheckPrimes</c>, while the real
+    /// pointer is over the map and outside the Powers menu, so a Power prime does not take.
+    /// </summary>
+    public bool PointerOffMap { get; set; }
+
     public double DefeatContinuePrice { get; set; } = 50;
     public int DefeatContinueLives { get; set; } = 1;
     public double SellRate { get; set; } = 0.7;
@@ -306,6 +313,12 @@ public sealed class PowerSpec
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public int Count { get; set; }
+
+    /// <summary>
+    /// For a Power placed like a Tower (<c>PowerModel.tower</c>, research 10 §3): the Tower Type id
+    /// of the Tower it places. Defaults to the Power id.
+    /// </summary>
+    public string? Tower { get; set; }
 }
 
 public sealed class InstaSpec

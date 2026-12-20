@@ -563,12 +563,27 @@ public sealed class FakeWorld : IGameWorld
                 if (control.Id == HeroPanelIds.LevelUp) LevelUpHero(m!.Round0 + 1);
                 return Ok(pc.TowerId);
             }
+            case Primitive.Prime { Kind: PrimeKinds.Power } pr:
+            {
+                if (!inMatch) return No(RejectionReasons.Other, "not in a match");
+                if (!_powers.TryGetValue(pr.Item, out var n) || n <= 0) return No(RejectionReasons.NoneOwned);
+                // Like GameWorld: the capability of the Power's input class (PowerInputs).
+                var capability = PowerInputs.CapabilityOf(PowerInputs.ClassOf(pr.Item));
+                var caps = Probe();
+                if (!caps.IsOk(capability)) return No(RejectionReasons.Other, "unsupported: " + caps.Entries[capability].DegradedReason);
+                if (_prime is not null || _abilityPrime is not null) return No(RejectionReasons.Other, "something is already primed");
+                // Research 10 §2.1: PrimePower only stores the Power; CheckPrimes enters power mode
+                // later, and only while the real pointer is over the map and outside the Powers
+                // menu. GameWorld then clears the stored Power, so nothing stays primed.
+                if (_spec.PointerOffMap) return No(RejectionReasons.UiChanged, "the game did not enter its power mode (the pointer is not over the map)");
+                _prime = (pr.Kind, pr.Item);
+                return Ok();
+            }
             case Primitive.Prime pr:
             {
                 if (!inMatch) return No(RejectionReasons.Other, "not in a match");
                 switch (pr.Kind)
                 {
-                    case PrimeKinds.Power when _powers.TryGetValue(pr.Item, out var n) && n > 0:
                     case PrimeKinds.Insta when _instas.TryGetValue(pr.Item, out var k) && k > 0:
                     // Like GameWorld's GetGeraldoItemWithName: the bare item name, not the panel control id.
                     case PrimeKinds.ShopItem when ShopControl(pr.Item) is { Available: true }:
@@ -586,9 +601,7 @@ public sealed class FakeWorld : IGameWorld
                 switch (prime.Kind)
                 {
                     case PrimeKinds.Power:
-                        _powers[prime.Item]--;
-                        _prime = null;
-                        return Ok();
+                        return CommitPower(id, prime.Item, cm);
                     case PrimeKinds.Insta:
                     {
                         if (!CanStand(cm.At)) return No(RejectionReasons.InvalidPlacement);
@@ -1004,6 +1017,52 @@ public sealed class FakeWorld : IGameWorld
         return a.ReadBack ? new Receipt(id, ReceiptStatus.Accepted, target?.Id, At: point) : new Receipt(id, ReceiptStatus.Accepted);
     }
 
+    /// <summary>
+    /// The click that commits a primed Power, as the game's own input judges it (research 10 §2-3,
+    /// a static read of 58.2; the live run of research 10 §5 refused every Power through the mod's
+    /// old commit, so none of this is proven live yet). Beliefs, per input class (<see cref="PowerInputs"/>):
+    /// <list type="bullet">
+    /// <item>instant (Monkey Boost, Cash Drop, Dart Time): the <c>CursorUp</c> power branch uses it
+    /// wherever the click is;</item>
+    /// <item>track (Road Spikes, Glue Trap, MOAB Mine): only on the Track (<c>TrackPower.CheckLocation</c>);
+    /// it places a projectile, not a Tower, and the point it took is not read back;</item>
+    /// <item>placement (Energising Totem): only where a Tower could stand (<c>CanPlaceTowerAt</c> in
+    /// <c>TryPlace</c>); it places a new Tower there, read back as the receipt's Tower and point.</item>
+    /// </list>
+    /// A refused click keeps the power mode open, as the game does, and uses nothing. The Profile
+    /// loses one only through <c>PowersMenu.PowerUseSuccess</c>, which skips <c>Btd6Player.ConsumePower</c>
+    /// when the menu's <c>dontUsePlayerInventory</c> flag is set (research 10 §2.4, Medium): this belief
+    /// takes Sandbox to be such a mode, so a Sandbox use leaves the owned count as it was.
+    /// </summary>
+    private Receipt CommitPower(string id, string power, Primitive.Commit cm)
+    {
+        Receipt No(string reason, string raw) => new(id, ReceiptStatus.Rejected, Reason: reason, Raw: raw);
+        Tower? placed = null;
+        switch (PowerInputs.ClassOf(power))
+        {
+            case PowerInputClasses.Instant:
+                break;
+            case PowerInputClasses.Track:
+                if (!OnTrack(cm.At)) return No(RejectionReasons.InvalidPlacement, "not a point on the Track, so the game kept its power mode open");
+                break;
+            case PowerInputClasses.Placement:
+                if (!CanStand(cm.At)) return No(RejectionReasons.InvalidPlacement, "it cannot stand there, so the game kept its placement mode open");
+                placed = AddTower(_spec.Powers.FirstOrDefault(p => p.Id == power)?.Tower ?? power, new int[3], cm.At, 0);
+                break;
+            default:
+                return No(RejectionReasons.Other, PowerInputs.UnknownClass);
+        }
+        if (_match!.Mode.Mode != SandboxMode) _powers[power]--;
+        _prime = null;
+        return placed is null ? new Receipt(id, ReceiptStatus.Accepted) : new Receipt(id, ReceiptStatus.Accepted, placed.Id, At: placed.At);
+    }
+
+    private const string SandboxMode = "Sandbox";
+
+    private bool OnTrack(WorldPosition at) =>
+        _spec.Track.Any(r => at.X >= Math.Min(r.X1, r.X2) && at.X <= Math.Max(r.X1, r.X2)
+                          && at.Y >= Math.Min(r.Y1, r.Y2) && at.Y <= Math.Max(r.Y1, r.Y2));
+
     private static double Distance(WorldPosition a, WorldPosition b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
 
     /// <summary>
@@ -1065,15 +1124,18 @@ public sealed class FakeWorld : IGameWorld
 
     /// <summary>
     /// What GameWorld degrades whatever the build, with its reasons: the skin buttons are not pinned
-    /// live (research 07, "The hero select Screen"), and position and tower-then-position Ability
-    /// Targets have not run live or are not mapped. A spec's <c>degraded</c> adds to these, and its
+    /// live (research 07, "The hero select Screen"), position and tower-then-position Ability
+    /// Targets have not run live or are not mapped, and no Power input class has run live
+    /// (research 10). A spec's <c>degraded</c> adds to these, and its
     /// <c>enabled</c> turns them on.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> DefaultDegraded = new Dictionary<string, string>
     {
         [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
         [CapabilityNames.PrimeAbility(AbilityTargets.Other)] = AbilityTargets.OtherUnmapped,
-    }.Concat(AbilityInputs.UnprovenCapabilities()).ToDictionary(kv => kv.Key, kv => kv.Value);
+        [CapabilityNames.PrimePower(PowerInputClasses.Other)] = PowerInputs.OtherUnmapped,
+    }.Concat(AbilityInputs.UnprovenCapabilities()).Concat(PowerInputs.UnprovenCapabilities())
+     .ToDictionary(kv => kv.Key, kv => kv.Value);
 
     public Capabilities Probe() => new(DefaultDegraded.Where(kv => !_spec.Enabled.Contains(kv.Key))
         .Concat(_spec.Degraded.Where(kv => !DefaultDegraded.ContainsKey(kv.Key)))
