@@ -5,7 +5,7 @@ Let Claude (or any MCP client) see and play **Bloons TD 6**. It can place and up
 It has two parts:
 
 - **A mod** (C#, MelonLoader + BTD6 Mod Helper) that runs inside the game. It serves a small HTTP API on `127.0.0.1` that only local programs holding its token can use.
-- **An MCP server** (TypeScript) that turns that API into 30 tools, such as `place_tower`, `upgrade_tower`, `play_round` and `screenshot`.
+- **An MCP server** (TypeScript) that turns that API into 32 tools, such as `place_tower`, `upgrade_tower`, `play_round` and `screenshot`, plus `search_wiki` and `read_wiki` for community strategy from the Bloons Wiki.
 
 Not affiliated with or endorsed by Ninja Kiwi. Bloons TD 6 is their game. This repo contains no game files, game data or decompiled code.
 
@@ -50,7 +50,7 @@ Every reply during a match is a **Turn Report**: cash, lives, round, and what ch
 
 | Group | Tools |
 |---|---|
-| Looking | `get_status`, `get_match`, `get_tower`, `list_tower_types`, `check_placement`, `get_map`, `screenshot`, `get_profile`, `get_current_events` |
+| Looking | `get_status`, `get_match`, `get_tower`, `list_tower_types`, `check_placement`, `get_map`, `screenshot`, `get_profile`, `get_current_events`, `search_wiki`, `read_wiki` |
 | Playing | `place_tower`, `upgrade_tower`, `sell_tower`, `set_targeting`, `use_ability`, `use_hero_panel`, `use_power`, `place_insta_monkey`, `play_round`, `start_round`, `wait_for`, `set_speed` |
 | Menus and purchases | `start_match`, `continue_save`, `choose_hero`, `restart_match`, `quit_to_menu`, `enter_freeplay`, `continue_after_defeat`, `purchase`, `dismiss_popup` |
 

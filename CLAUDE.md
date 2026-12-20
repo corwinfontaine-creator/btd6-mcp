@@ -6,7 +6,7 @@ A C# MelonLoader mod (`mod/`, GPL-3.0) serves a local HTTP bridge inside Bloons 
 
 - **Speak the glossary.** Names in code, tests, tool text and docs come from [GLOSSARY.md](GLOSSARY.md): Match, Tower, Tier, Cash, Profile, Screen, Turn Report and so on. When a new concept appears, add it there first with the domain-modeling discipline.
 - **Respect the ADRs** in [docs/adr/](docs/adr/). A change that contradicts one gets a new ADR that replaces it, and the old one is deleted.
-- **The design** is [docs/design/README.md](docs/design/README.md): the `IGameWorld` port, Plans, the bridge protocol, the 30 tools.
+- **The design** is [docs/design/README.md](docs/design/README.md): the `IGameWorld` port, Plans, the bridge protocol, the 32 tools.
 
 ## The Player Path rule
 
