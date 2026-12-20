@@ -297,7 +297,7 @@ internal static class MatchPlans
         if (!a.Ready)
             throw Errors.Rejected(RejectionReasons.NotReady, $"{a.Name} is cooling down ({a.CooldownRemainingSec:0.#} s).",
                 new JsonObject { ["cooldownRemainingSec"] = a.CooldownRemainingSec });
-        if (a.NeedsPosition && at is null)
+        if (a.Target != AbilityTargets.None && at is null)
             throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
 
         var receipt = new Ref<Receipt>();

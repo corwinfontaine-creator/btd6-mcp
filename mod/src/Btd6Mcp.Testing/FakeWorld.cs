@@ -128,7 +128,7 @@ public sealed class FakeWorld : IGameWorld
             _towers[t.Id] = new Tower
             {
                 Id = t.Id, Type = t.Type, Tiers = tiers, At = t.At, Targeting = t.Targeting,
-                Invested = t.Invested ?? TypeOf(t.Type)?.Cost ?? 0,
+                Invested = t.Invested ?? TypeOf(t.Type)?.Cost ?? 0, ParagonDegree = t.ParagonDegree,
             };
             _nextTower = Math.Max(_nextTower, t.Id + 1);
         }
@@ -267,7 +267,9 @@ public sealed class FakeWorld : IGameWorld
             AbilitiesOf(t).Select(a =>
             {
                 var cd = t.Cooldown.TryGetValue(a.Id, out var c) ? c : 0;
-                return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.NeedsPosition);
+                return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.Target,
+                    a.Target == AbilityTargets.Tower ? ValidTargets(a).Select(v => v.Id).ToList() : null,
+                    a.InputModeOrDefault);
             }).ToList(),
             SellValue(t), type?.CanTargetPoint ?? false, paragon, IsHero(t) ? _hero!.Level : null);
     }
@@ -891,6 +893,13 @@ public sealed class FakeWorld : IGameWorld
     }
 
     private TowerTypeSpec? TypeOf(string id) => _spec.TowerTypes.FirstOrDefault(t => t.Id == id);
+
+    /// <summary>
+    /// The belief about the game's valid targets for a Tower Ability Target: every Tower in the
+    /// Match, the owner included, except Paragons and the banned Tower Types.
+    /// </summary>
+    private IEnumerable<Tower> ValidTargets(AbilitySpec a) =>
+        _towers.Values.Where(t => t.ParagonDegree is null && !a.BannedTargetTypes.Contains(t.Type)).OrderBy(t => t.Id);
 
     private IEnumerable<AbilitySpec> AbilitiesOf(Tower t) => TypeOf(t.Type)?.Abilities ?? Enumerable.Empty<AbilitySpec>();
 

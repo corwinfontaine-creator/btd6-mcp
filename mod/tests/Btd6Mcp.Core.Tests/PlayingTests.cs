@@ -346,7 +346,7 @@ public class PlayingTests
           "match": { "cash": 650, "roundFrames": 100000 },
           "towerTypes": [ { "id": "MortarMonkey", "name": "Mortar Monkey", "cost": 600, "canTargetPoint": true,
                             "targeting": ["First", "Last", "Strong"],
-                            "abilities": [ { "id": "Bombardment", "name": "Artillery Bombardment", "cooldownSec": 2, "needsPosition": false } ] } ],
+                            "abilities": [ { "id": "Bombardment", "name": "Artillery Bombardment", "cooldownSec": 2 } ] } ],
           "towers": [ { "id": 4, "type": "MortarMonkey", "at": { "x": 0, "y": 60 } } ]
         }
         """;

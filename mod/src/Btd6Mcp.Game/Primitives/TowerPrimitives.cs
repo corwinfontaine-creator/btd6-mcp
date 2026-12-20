@@ -187,7 +187,7 @@ public sealed partial class GameWorld
                 }
         if (ability == null) return _receipts.Rejected(Frame, RejectionReasons.Other, "no Ability " + p.Ability + " on this Tower");
         if (!ability.IsReady || !ability.CanUseAbility()) return _receipts.Rejected(Frame, RejectionReasons.NotReady);
-        if (p.At != null || AbilityNeedsPosition(ability))
+        if (p.At != null || !string.IsNullOrEmpty(AbilityInputClass(ability)))
             return _receipts.Rejected(Frame, RejectionReasons.Other, "targeted abilities are not supported yet (research §4 Q4)");
 
         var towerId = p.TowerId;

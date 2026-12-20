@@ -43,7 +43,31 @@ public sealed record UpgradePathView(
     int? HeldBy = null);
 
 /// <summary>An Ability a Tower has.</summary>
-public sealed record AbilityView(string Id, string Name, bool Ready, double CooldownRemainingSec, bool NeedsPosition);
+/// <param name="Target">Its Ability Target: one of <see cref="AbilityTargets"/>.</param>
+/// <param name="ValidTargets">With <see cref="AbilityTargets.Tower"/>: the Tower Ids the game shows as valid targets,
+/// when the game exposed them; null otherwise.</param>
+/// <param name="InputMode">The game's own name for the targeting input mode (for example "OverclockInput"); null
+/// for an Ability with no Ability Target. Diagnostic: it names what is not mapped yet.</param>
+public sealed record AbilityView(string Id, string Name, bool Ready, double CooldownRemainingSec,
+    string Target = AbilityTargets.None,
+    IReadOnlyList<int>? ValidTargets = null,
+    string? InputMode = null);
+
+/// <summary>Values of <see cref="AbilityView.Target"/>: what the player picks after pressing the Ability.</summary>
+public static class AbilityTargets
+{
+    /// <summary>Nothing: the press fires it.</summary>
+    public const string None = "none";
+
+    /// <summary>A Tower (Overclock, Ultraboost, Take Aim, Blood Sacrifice).</summary>
+    public const string Tower = "tower";
+
+    /// <summary>A World Position (Darkshift, Mega Mine).</summary>
+    public const string Position = "position";
+
+    /// <summary>A Tower then a position, or several points: not mapped yet.</summary>
+    public const string Other = "other";
+}
 
 /// <summary>Paragon facts: the price to make one now, or the Paragon Degree once it is one.</summary>
 public sealed record ParagonView(bool Available, double? Price, int? Degree, string? Reason = null);

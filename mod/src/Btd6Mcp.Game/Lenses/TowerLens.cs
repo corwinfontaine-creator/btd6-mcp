@@ -56,12 +56,16 @@ public sealed partial class GameWorld
             foreach (var a in list.ToList())
             {
                 if (a == null || a.IsPassive) continue;
+                var inputMode = AbilityInputClass(a);
+                var target = AbilityTargetOf(inputMode);
                 abilities.Add(new AbilityView(
                     Id: AbilityIdOf(a),
                     Name: GameAccess.Localize(a.model?.displayName),
                     Ready: a.IsReady && a.CanUseAbility(),
                     CooldownRemainingSec: Math.Max(0, Math.Round(a.CooldownRemaining, 1)),
-                    NeedsPosition: AbilityNeedsPosition(a)));
+                    Target: target,
+                    ValidTargets: target == AbilityTargets.Tower ? ValidTargetsOf(a) : null,
+                    InputMode: string.IsNullOrEmpty(inputMode) ? null : inputMode));
             }
 
         return new TowerDetailView(
@@ -115,15 +119,60 @@ public sealed partial class GameWorld
     /// <summary>An Ability's id: its model's name, which is stable within a game build.</summary>
     internal static string AbilityIdOf(AbilityToSimulation a) => a.model?.name ?? a.ability.Id.Id.ToString();
 
-    internal static bool AbilityNeedsPosition(AbilityToSimulation a)
+    /// <summary>
+    /// The game's input class for the Ability's targeting mode, as its own button asks for it
+    /// (<c>GetCustomInputClass(true)</c>); null or empty when the press fires it, and null on any failure.
+    /// </summary>
+    internal static string? AbilityInputClass(AbilityToSimulation a)
     {
         try
         {
-            return !string.IsNullOrEmpty(a.GetCustomInputClass(false));
+            return a.GetCustomInputClass(true);
         }
         catch (Exception)
         {
-            return false;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The Ability Target an input class asks for. Class names are the <c>GetCustomInputClass</c>
+    /// literals of the 58.2 interop; only <c>OverclockInput</c> has run live. Anything not listed is
+    /// <see cref="AbilityTargets.Other"/>, so an unknown mode is named rather than guessed at.
+    /// </summary>
+    internal static string AbilityTargetOf(string? inputClass)
+    {
+        if (string.IsNullOrEmpty(inputClass)) return AbilityTargets.None;
+        return inputClass switch
+        {
+            "OverclockInput" or "BloodSacrificeInput" or "DoorGunnerInput" or "TechBotInput" or "TechBotUnlinkInput"
+                => AbilityTargets.Tower,
+            "RepositionTowerInput" or "DeployInput" or "SubTowerDeployInput" or "SelectPointInput"
+                => AbilityTargets.Position,
+            _ => AbilityTargets.Other,
+        };
+    }
+
+    /// <summary>
+    /// The Tower Ids the game will accept as the target, from the data its own targeting mode reads
+    /// (<c>OverclockInput.Init</c> calls <c>GetCustomInputData()</c>). Null when the data is not
+    /// Overclock's or anything fails: then only the list is missing, the Ability still works.
+    /// UNVERIFIED live: that reading it outside the targeting mode has no side effects.
+    /// </summary>
+    private static IReadOnlyList<int>? ValidTargetsOf(AbilityToSimulation a)
+    {
+        try
+        {
+            var data = a.GetCustomInputData()?.TryCast<OverclockCIData>();
+            if (data?.validTowerIds == null) return null;
+            var ids = new List<int>();
+            foreach (var id in data.validTowerIds.ToList()) ids.Add(id.Id);
+            ids.Sort();
+            return ids;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

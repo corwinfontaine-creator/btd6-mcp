@@ -177,7 +177,26 @@ public sealed class AbilitySpec
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public double CooldownSec { get; set; } = 30;
-    public bool NeedsPosition { get; set; }
+
+    /// <summary>Its Ability Target: one of <see cref="AbilityTargets"/>.</summary>
+    public string Target { get; set; } = AbilityTargets.None;
+
+    /// <summary>The game's input class; by default the one the interop names for <see cref="Target"/>.</summary>
+    public string? InputMode { get; set; }
+
+    /// <summary>
+    /// Tower Types the game refuses as a target (the belief: Sentries and Beast Handler pets are
+    /// banned by <c>IsBanned</c>). Paragons are always refused.
+    /// </summary>
+    public List<string> BannedTargetTypes { get; set; } = new();
+
+    public string? InputModeOrDefault => InputMode ?? Target switch
+    {
+        AbilityTargets.Tower => "OverclockInput",
+        AbilityTargets.Position => "RepositionTowerInput",
+        AbilityTargets.Other => "RedeployInput",
+        _ => null,
+    };
 }
 
 public sealed class TowerSpec
@@ -188,6 +207,9 @@ public sealed class TowerSpec
     public WorldPosition At { get; set; } = new(0, 0);
     public double? Invested { get; set; }
     public string Targeting { get; set; } = "First";
+
+    /// <summary>Set for a Tower that already is a Paragon.</summary>
+    public int? ParagonDegree { get; set; }
 }
 
 public sealed class RectSpec
