@@ -88,4 +88,29 @@ describe('read_wiki over FixtureWiki', () => {
       attribution: 'Bloons Wiki, CC BY-SA 3.0',
     });
   });
+
+  const HARD = [
+    'Monkey Meadow/Strategies, section 2 Hard: https://bloons.fandom.com/wiki/Monkey_Meadow/Strategies#Hard',
+    '## Hard',
+    'Hard needs more Towers.',
+    '### Magic Monkeys Only',
+    'Use a Wizard Monkey.',
+    NOTICE,
+  ].join('\n');
+
+  it('with a section number, gives that section and its subsections', async () => {
+    h = await connect({ wiki: new FixtureWiki({ 'Monkey Meadow/Strategies': MEADOW }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Meadow/Strategies', section: 2 } });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toBe(HARD);
+    expect(result.structuredContent).toMatchObject({ ok: true, section: { index: 2, heading: 'Hard' }, truncated: false });
+  });
+
+  it('finds a section by its heading in any case, or by its number as text', async () => {
+    h = await connect({ wiki: new FixtureWiki({ 'Monkey Meadow/Strategies': MEADOW }) });
+    const byHeading = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Meadow/Strategies', section: 'hARD' } });
+    expect(textOf(byHeading)).toBe(HARD);
+    const byText = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Meadow/Strategies', section: '2' } });
+    expect(textOf(byText)).toBe(HARD);
+  });
 });

@@ -33,6 +33,14 @@ export interface WikiOutline {
 export interface Wiki {
   search(query: string, limit: number): Promise<WikiHit[]>;
   outline(page: string): Promise<WikiOutline>;
+  /** The wikitext of section `index` (0 is the lead), with its subsections, as MediaWiki's section=N gives it. */
+  section(page: string, index: number): Promise<WikiPageText>;
+}
+
+export interface WikiPageText {
+  title: string;
+  url: string;
+  wikitext: string;
 }
 
 const HEADING = /^(={2,6})\s*(.+?)\s*\1\s*$/;
@@ -78,5 +86,16 @@ export class FixtureWiki implements Wiki {
       sections: sections.map(({ index, heading, level }) => ({ index, heading, level })),
       lead: lead!.text,
     };
+  }
+
+  async section(page: string, index: number): Promise<WikiPageText> {
+    const parts = splitSections(this.pages[page] ?? '');
+    const first = parts[index]!;
+    let wikitext = first.text;
+    for (const part of parts.slice(index + 1)) {
+      if (index === 0 || part.level <= first.level) break;
+      wikitext += part.text;
+    }
+    return { title: page, url: pageUrl(this.baseUrl, page), wikitext };
   }
 }
