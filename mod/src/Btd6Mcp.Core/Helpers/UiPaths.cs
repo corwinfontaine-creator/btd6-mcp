@@ -26,9 +26,11 @@ public static class PurchaseKinds
 /// <summary>
 /// DATA, not game content (ADR 0006 is not touched): the GameObject paths and menu names the
 /// Plans press, and the popup texts they expect. A layout change after a game update is a fix
-/// here, found by live conformance. <see cref="MainMenu"/> was verified live (research 07); the
-/// other menu names are pinned from primary sources (research 07, "Menu names") and are
-/// unverified-live. Every shop, hero and defeat button path is still a PLACEHOLDER: GameWorld
+/// here, found by live conformance. <see cref="MainMenu"/> was verified live, and the hero select
+/// Screen's tile path, select button path and labels were read live with <c>ui_inspect</c> (research
+/// 07), but pressing a tile by its Hero's id has not been replayed live yet; the other menu names are
+/// pinned from primary sources (research 07, "Menu names") and are unverified-live. Every shop, skin
+/// and defeat button path is still a PLACEHOLDER: GameWorld
 /// reports those capabilities degraded (<see cref="CapabilityNames"/>) until a live run pins them.
 /// FakeWorld serves exactly these paths.
 /// </summary>
@@ -90,9 +92,28 @@ public static class UiPaths
     /// <summary>The shop's buy button; its text is the price the game shows for the selected item.</summary>
     public static string BuyButton(string kind) => $"{MenuForScreen[Shop[kind].Screen]}/BuyButton";
 
-    public static string HeroButton(string hero) => $"HeroDetailsUI/HeroList/{hero}";
+    /// <summary>PressButton path prefix that names a hero select tile by its Hero's tower id.</summary>
+    public const string HeroTilePrefix = "hero:";
+
+    /// <summary>
+    /// A Hero's tile on the hero select Screen. A reserved path, not a GameObject path: every tile is
+    /// <c>.../SelectHero/Heroes/HeroBtn(Clone)</c> with a price for a label (live, 58.2), so GameWorld
+    /// finds the tile through the game's own <c>HeroUpgradeDetails.heroButtons</c> by
+    /// <c>HeroButton.HeroId</c> and presses that tile's own button.
+    /// </summary>
+    public static string HeroTile(string hero) => HeroTilePrefix + hero;
+
+    /// <summary>A skin button. A PLACEHOLDER: not pinned live, so <see cref="CapabilityNames.HeroSkin"/> is degraded.</summary>
     public static string HeroSkinButton(string skin) => $"HeroDetailsUI/Skins/{skin}";
-    public const string HeroConfirm = "HeroDetailsUI/SelectButton";
+
+    /// <summary>
+    /// The detail panel's select button for the Hero whose tile was pressed (live, 58.2), labelled
+    /// <see cref="HeroSelectLabel"/>. It is active only while that Hero is not the selected one: for the
+    /// selected Hero the ui lens lists no Button there and "Selected" is plain text.
+    /// </summary>
+    public const string HeroConfirm = "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero";
+
+    public const string HeroSelectLabel = "Select";
 
     public const string FreeplayButton = "VictoryScreen/FreePlayButton";
 
@@ -116,6 +137,28 @@ public static class UiPaths
     public static readonly IReadOnlyList<string> AccountDecisionPopups = new[] { "Modded Client" };
 
     public static bool IsAccountDecision(PopupView popup) => AccountDecisionPopups.Contains(popup.Title);
+
+    /// <summary>The title the mod gives the Profile level-up overlay's first page (/LevelUpCanvas/LevelUpScreen, button Next).</summary>
+    public const string LevelUpPage = "Level Up";
+
+    /// <summary>
+    /// Titles the mod gives the level-up overlay's pages that have no Button: a player clicks anywhere
+    /// on them (live, 58.2: "1 Monkey Knowledge Point!" after Next). GameWorld reports each with the one
+    /// button <see cref="TapThroughButton"/> and answers it with the page's own click handler
+    /// (<c>LevelUpKnowledgeScreen.OnClick</c>, <c>LevelUpMonkeyMoneyScreen.OnClick</c>), which needs
+    /// <see cref="CapabilityNames.LevelUpPages"/>.
+    /// </summary>
+    public const string KnowledgePointPage = "Monkey Knowledge Point";
+
+    /// <inheritdoc cref="KnowledgePointPage"/>
+    public const string MonkeyMoneyPage = "Level Up Monkey Money";
+
+    /// <summary>The button the mod names on a page a player clicks through.</summary>
+    public const string TapThroughButton = "Continue";
+
+    public static readonly IReadOnlyList<string> TapThroughPages = new[] { KnowledgePointPage, MonkeyMoneyPage };
+
+    public static bool IsTapThrough(PopupView popup) => TapThroughPages.Contains(popup.Title);
 
     /// <summary>The digits of a price label ("1,500" or "Buy 3") as a number; null if none.</summary>
     public static double? ParsePrice(string? text)

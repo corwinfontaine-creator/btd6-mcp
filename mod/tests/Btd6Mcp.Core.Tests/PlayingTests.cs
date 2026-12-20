@@ -409,4 +409,59 @@ public class PlayingTests
 
         Assert.Equal("mod_restarted", (string?)rig.Await("t1").Body["error"]!["details"]!["reason"]);
     }
+
+    // Two Bomb Shooters: #1 already holds the middle Tier 5; the game locks it for #2 (live, 58.2).
+    private const string TwoBombs = """
+        {
+          "screen": "in_match",
+          "mode": { "map": "Tutorial", "difficulty": "Hard", "mode": "Standard", "flaggable": false },
+          "match": { "cash": 100000, "lives": 100, "gameRound": 5, "gameEndRound": 99 },
+          "towerTypes": [ { "id": "BombShooter", "name": "Bomb Shooter", "cost": 565,
+                            "upgrades": [[380, 700, 1300, 3240, 59400], [300, 430, 1080, 10800, 28080], [215, 325, 865, 3240, 37800]] } ],
+          "towers": [ { "id": 1, "type": "BombShooter", "tiers": "0-5-0", "at": { "x": -40, "y": 20 } },
+                      { "id": 2, "type": "BombShooter", "tiers": "0-4-0", "at": { "x": 40, "y": 20 } } ]
+        }
+        """;
+
+    [Fact]
+    public void A_tier_5_another_tower_of_the_type_holds_is_reported_as_taken_by_it_not_as_locked()
+    {
+        var rig = new CoreRig(TwoBombs);
+
+        var reply = rig.Send("observe", """{"lenses":["tower"],"args":{"tower":2}}""");
+
+        var middle = reply.Body["data"]!["tower"]!["paths"]![1]!;
+        Assert.False((bool)middle["allowed"]!);
+        Assert.Equal("tier5_taken", (string?)middle["reason"]);
+        Assert.Equal(1, (int)middle["heldBy"]!);
+        var top = reply.Body["data"]!["tower"]!["paths"]![0]!;
+        Assert.Null(top["heldBy"]);
+    }
+
+    [Fact]
+    public void Upgrading_to_a_tier_5_another_tower_holds_is_refused_as_taken_and_charges_nothing()
+    {
+        var rig = new CoreRig(TwoBombs);
+
+        var r = rig.Run("upgrade_tower", """{"tower":2,"to":"0-5-0"}""");
+
+        Assert.Equal("rejected_by_game", r.ErrorCode);
+        Assert.Equal("tier5_taken", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Equal(1, (int)r.Body["error"]!["details"]!["heldBy"]!);
+        Assert.Equal("Stopped at 0-4-0: only one Bomb Shooter middle 5 per Match: Bomb Shooter #1 has it.", (string?)r.Body["error"]!["message"]);
+        Assert.Empty(rig.World.ActuatedActions);
+    }
+
+    [Fact]
+    public void A_taken_tier_5_the_game_reports_as_blocked_rather_than_locked_is_still_reported_as_taken()
+    {
+        // Which of IsUpgradeLocked and IsUpgradeBlocked refuses a taken Tier 5 is a belief (research 07).
+        var rig = new CoreRig(TwoBombs.Replace("\"screen\"", "\"tier5TakenReason\": \"tier_blocked\", \"screen\""));
+
+        var reply = rig.Send("observe", """{"lenses":["tower"],"args":{"tower":2}}""");
+
+        var middle = reply.Body["data"]!["tower"]!["paths"]![1]!;
+        Assert.Equal("tier5_taken", (string?)middle["reason"]);
+        Assert.Equal(1, (int)middle["heldBy"]!);
+    }
 }

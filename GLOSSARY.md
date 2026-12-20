@@ -71,7 +71,7 @@ One of a **Tower Type**'s three upgrade lines (top, middle, bottom), each with f
 _Avoid_: Branch, lane, crosspath (a crosspath is a combination of paths)
 
 **Tier**:
-How far a **Tower** has been upgraded along one **Upgrade Path**, from 0 to 5. A **Tower**'s tiers are written top-middle-bottom, as in 2-0-4.
+How far a **Tower** has been upgraded along one **Upgrade Path**, from 0 to 5. A **Tower**'s tiers are written top-middle-bottom, as in 2-0-4. In a **Match**, only one **Tower** of each **Tower Type** may reach Tier 5 on each **Upgrade Path**: a second one is refused as taken (`tier5_taken`), not as locked.
 _Avoid_: Level (reserved for **Heroes**)
 
 **Paragon**:
@@ -86,6 +86,14 @@ A special **Tower Type**, at most one per **Match**, that gains **Hero Levels** 
 **Hero Level**:
 A **Hero**'s progress from 1 to 20 within one **Match**.
 _Avoid_: Tier, rank
+
+**Selected Hero**:
+The **Hero** the **Profile** brings into new **Matches**, chosen on the hero select **Screen** and recorded in the **Profile** (the game's `ProfileModel.primaryHero`, a **Hero**'s tower id such as `Quincy`). That **Screen** shows its Select button only while the **Hero** it shows is not the selected one; for the selected one the button is gone and the word "Selected" is plain text. `get_profile` reports it, and `choose_hero` takes the **Profile**, not the button, as proof that a **Hero** is selected.
+_Avoid_: Active hero, equipped hero
+
+**Hero Tile**:
+One **Hero**'s button in the list on the hero select **Screen**; pressing it shows that **Hero**'s details and select button. The mod names a tile by the **Hero**'s id (`hero:<towerId>`), since every tile shares one GameObject path.
+_Avoid_: Hero button, hero card
 
 **Targeting**:
 The rule a **Tower** uses to pick which bloon to attack (First, Last, Close, Strong, or a type-specific rule).
@@ -111,6 +119,10 @@ _Avoid_: MM in prose, money, cash
 **Monkey Knowledge**:
 Permanent **Profile** bonuses bought with Knowledge Points.
 _Avoid_: MK in prose, skill tree, perks
+
+**Level-up Overlay**:
+The pages the game lays over a **Match** when the **Profile** ranks up: a Level Up page (button Next), then pages such as the Knowledge Point page that a player clicks anywhere to close. It is not a **Screen**: the **Screen** stays in_match, paused behind it. btd6-mcp reports each page as a popup and answers it only through `dismiss_popup`; a page with no button the mod can press is left to the user.
+_Avoid_: Level-up screen, rank-up popup
 
 **Unlock**:
 A **Tower Type**, **Upgrade**, **Hero** or **Map** the **Profile** has made available. Anything not yet unlocked is still described, marked as locked.

@@ -32,13 +32,15 @@ public sealed record TowerDetailView(
 /// <summary>One Upgrade Path of a Tower: its Tier and whether the next Tier can be bought now.</summary>
 /// <param name="Path">0 = top, 1 = middle, 2 = bottom.</param>
 /// <param name="Reason">When not allowed: one of <see cref="RejectionReasons"/>.</param>
+/// <param name="HeldBy">With <see cref="RejectionReasons.Tier5Taken"/>: the Tower Id of the Tower that holds that Tier 5.</param>
 public sealed record UpgradePathView(
     int Path,
     int Tier,
     string? NextName,
     double? NextPrice,
     bool Allowed,
-    string? Reason = null);
+    string? Reason = null,
+    int? HeldBy = null);
 
 /// <summary>An Ability a Tower has.</summary>
 public sealed record AbilityView(string Id, string Name, bool Ready, double CooldownRemainingSec, bool NeedsPosition);

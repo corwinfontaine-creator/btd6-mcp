@@ -1,0 +1,38 @@
+{
+  "name": "edge-profile-level-up",
+  "description": "The Profile levels up at the end of a Round (live, 58.2): the game pauses the Match behind a 'Level Up' page (button Next), then a Monkey Knowledge page with no Button that a player clicks through. The mod reports that page as the popup 'Monkey Knowledge Point' with the button Continue; start_round is unexpected_popup until dismiss_popup answers each page. When a press does not close the page (a scripted acceptOnly press), the wait_timeout carries it as details.popup with pressed. The Knowledge Point is granted at the level-up (a FakeWorld belief, unverified live).",
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Easy", "mode": "Standard", "flaggable": false },
+    "match": { "id": "m-1", "cash": 650, "lives": 200, "gameRound": 5, "roundFrames": 20, "roundCash": 100, "profileLevelUpAfterRound": 6 },
+    "scripts": [ { "primitive": "PressButton", "nth": 2, "acceptOnly": true } ],
+    "profile": { "knowledgePoints": 3 }
+  },
+  "steps": [
+    { "call": "run", "body": { "plan": "play_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "round": 6, "ended": "round_end" },
+        "screen": { "popup": { "title": "Level Up", "buttons": ["Next"] } } } } },
+    { "call": "run", "body": { "plan": "start_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unexpected_popup", "details": { "title": "Level Up", "buttons": ["Next"] } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "press_popup", "args": { "button": "Next" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "pressed": "Next", "title": "Level Up" },
+        "screen": { "popup": { "title": "Monkey Knowledge Point", "body": "1 Monkey Knowledge Point!", "buttons": ["Continue"] } } } },
+      "actuated": ["PressButton"] },
+    { "call": "run", "body": { "plan": "start_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unexpected_popup", "details": { "title": "Monkey Knowledge Point", "buttons": ["Continue"] } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "press_popup", "args": { "button": "Continue" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "wait_timeout",
+        "details": { "popup": { "title": "Monkey Knowledge Point", "buttons": ["Continue"], "pressed": "Continue" } } } } },
+      "actuated": ["PressButton"] },
+    { "call": "run", "body": { "plan": "press_popup", "args": { "button": "Continue" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "pressed": "Continue", "title": "Monkey Knowledge Point" }, "screen": { "popup": null } } },
+      "actuated": ["PressButton"] },
+    { "call": "observe", "body": { "lenses": ["profile"] },
+      "expect": { "status": 200, "body": { "ok": true, "data": { "profile": { "knowledgePoints": 4 } } } } },
+    { "call": "run", "body": { "plan": "start_round", "args": {}, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "round": 7, "started": true } } },
+      "actuated": ["StartRound"] }
+  ]
+}

@@ -154,9 +154,15 @@ internal static class MatchPlans
             var pv = d.Paths.First(x => x.Path == path);
             var cash = ctx.Board().Cash;
             if (!pv.Allowed)
+            {
+                var details = new JsonObject { ["price"] = pv.NextPrice, ["have"] = cash, ["reachedTiers"] = d.Tiers, ["spent"] = spent, ["path"] = path };
+                if (pv.HeldBy is { } holder) details["heldBy"] = holder;
                 throw Errors.Rejected(pv.Reason ?? RejectionReasons.Other,
-                    $"Stopped at {d.Tiers}: the next {PathName(path)} Tier is not available ({pv.Reason}).",
-                    new JsonObject { ["price"] = pv.NextPrice, ["have"] = cash, ["reachedTiers"] = d.Tiers, ["spent"] = spent, ["path"] = path });
+                    pv.HeldBy is { } by
+                        ? $"Stopped at {d.Tiers}: {TierFiveRule.Taken(pv.NextName ?? $"{PathName(path)} Tier 5", TowerTypeName(ctx, d.Type), by)}."
+                        : $"Stopped at {d.Tiers}: the next {PathName(path)} Tier is not available ({pv.Reason}).",
+                    details);
+            }
             var receipt = new Ref<Receipt>();
             foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Upgrade(id, path)), receipt)) yield return s;
             if (receipt.Value!.Status == ReceiptStatus.Rejected)
@@ -188,6 +194,12 @@ internal static class MatchPlans
             ["tower"] = newId, ["tiers"] = "paragon", ["degree"] = after.Paragon?.Degree, ["spent"] = cash - ctx.Board().Cash,
         });
     }
+
+    /// <summary>A Tower Type's display name from the tower_types lens, else its id.</summary>
+    private static string TowerTypeName(PlanContext ctx, string type) =>
+        (ctx.World.Probe().IsOk("lens." + Lenses.TowerTypes)
+            ? ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == type)?.Name
+            : null) ?? type;
 
     private static string PathName(int p) => p switch { 0 => "top", 1 => "middle", _ => "bottom" };
 

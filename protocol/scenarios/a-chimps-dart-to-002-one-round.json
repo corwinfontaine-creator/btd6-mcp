@@ -11,7 +11,7 @@
   },
   "steps": [
     { "call": "hello", "body": {},
-      "expect": { "status": 200, "body": { "protocol": "1.4", "session": "s-test" } } },
+      "expect": { "status": 200, "body": { "protocol": "1.7", "session": "s-test" } } },
     { "call": "run", "note": "slow: answers pending while loading",
       "body": { "plan": "start_match", "args": { "map": "Monkey Meadow", "difficulty": "Hard", "mode": "CHIMPS" }, "waitMs": 0 },
       "expect": { "status": 200, "body": { "ok": true, "pending": { "ticket": "t1", "progress": { "stage": "loading" } }, "screen": { "id": "loading", "loading": true } } },

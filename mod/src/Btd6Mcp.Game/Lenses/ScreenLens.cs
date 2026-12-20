@@ -7,6 +7,7 @@ using Il2CppAssets.Scripts.Unity.Menu;
 using Il2CppAssets.Scripts.Unity.Scenes;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
+using Il2CppAssets.Scripts.Unity.UI_New.LevelUp;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using Il2CppTMPro;
 using UnityEngine;
@@ -229,55 +230,94 @@ public sealed partial class GameWorld
         return result;
     }
 
-    /// <summary>The topmost open popup's GameObject, or null.</summary>
-    internal static GameObject? TopPopupObject()
+    /// <summary>The topmost open popup's GameObject (PopupScreen first, then a full-screen overlay), or null.</summary>
+    internal static GameObject? TopPopupObject() => TopPopupScreenObject() ?? OverlayNow()?.Go;
+
+    /// <summary>The topmost popup PopupScreen shows, or null.</summary>
+    private static GameObject? TopPopupScreenObject()
     {
         var screen = PopupScreen.instance;
-        if (screen == null) return OverlayObject();
+        if (screen == null) return null;
         GameObject? top = null;
         foreach (var p in screen.AllActivePopups().ToList())
             if (p != null && p.gameObject.activeInHierarchy)
                 top = p.gameObject;
-        return top ?? OverlayObject();
+        return top;
     }
 
     /// <summary>
-    /// Full-screen overlays the game shows outside PopupScreen that block a Match until a player taps
-    /// through them. Live, 58.2: an account rank-up mid-Match showed /LevelUpCanvas/LevelUpScreen with
-    /// one button (NextBtn), and every Action stalled while the mod still reported a plain Match.
+    /// A full-screen overlay outside PopupScreen that blocks a Match until a player answers it:
+    /// its root, the title the mod gives it, and, for a page with no Button, the page's own click
+    /// handler, which a player's click anywhere on it runs.
     /// </summary>
-    private static readonly (string Path, string Title)[] Overlays =
-    {
-        ("LevelUpCanvas/LevelUpScreen", "Level Up"),
-    };
+    internal sealed record Overlay(GameObject Go, string Title, Action? ClickThrough);
 
-    internal static GameObject? OverlayObject()
+    /// <summary>The Profile level-up overlay's canvas (live, 58.2).</summary>
+    private const string LevelUpCanvas = "LevelUpCanvas";
+
+    /// <summary>
+    /// The canvas the "1 Monkey Knowledge Point!" page lives on (live, 58.2): it is not under
+    /// /LevelUpCanvas but a canvas of its own, /LevelUpKnowledgeUnlockCanvas/LevelUpKnowledgeUnlockScreen,
+    /// with one full-screen Button named "Click".
+    /// </summary>
+    private const string KnowledgeUnlockCanvas = "LevelUpKnowledgeUnlockCanvas";
+
+    /// <summary>
+    /// The Profile level-up overlay, as the game shows it mid-Match (live, 58.2): a rank-up showed
+    /// /LevelUpCanvas/LevelUpScreen with one button (NextBtn); after Next, a "1 Monkey Knowledge
+    /// Point!" page with no Button that a player clicks anywhere to close, while the Match stays
+    /// paused behind it. Each page is a <c>GameMenu</c>: <c>LevelUpScreen</c>,
+    /// <c>LevelUpKnowledgeScreen</c> and <c>LevelUpMonkeyMoneyScreen</c> (the last two expose
+    /// <c>OnClick()</c>, the click-through handler; interop of 58.2), and <c>TowerUnlockScreen</c>.
+    /// A page of the canvas the mod knows no handler for is still reported, with the buttons it shows
+    /// (none, if it has none), so nothing is pressed on a guess.
+    /// </summary>
+    internal static Overlay? OverlayNow()
     {
-        foreach (var (path, _) in Overlays)
+        var unlock = GameObject.Find(KnowledgeUnlockCanvas);
+        if (unlock != null && unlock.activeInHierarchy)
         {
-            var go = GameObject.Find(path);
-            if (go != null && go.activeInHierarchy) return go;
+            var kpage = unlock.GetComponentInChildren<LevelUpKnowledgeScreen>(false);
+            if (kpage != null && kpage.gameObject.activeInHierarchy)
+                return new Overlay(kpage.gameObject, UiPaths.KnowledgePointPage, () => kpage.OnClick());
+            var screen = GameObject.Find(KnowledgeUnlockCanvas + "/LevelUpKnowledgeUnlockScreen");
+            if (screen != null && screen.activeInHierarchy)
+                return new Overlay(screen, UiPaths.KnowledgePointPage, null); // its "Click" Button answers it
         }
+        var canvas = GameObject.Find(LevelUpCanvas);
+        if (canvas == null || !canvas.activeInHierarchy) return null;
+        var knowledge = canvas.GetComponentInChildren<LevelUpKnowledgeScreen>(false);
+        if (knowledge != null && knowledge.gameObject.activeInHierarchy)
+            return new Overlay(knowledge.gameObject, UiPaths.KnowledgePointPage, () => knowledge.OnClick());
+        var money = canvas.GetComponentInChildren<LevelUpMonkeyMoneyScreen>(false);
+        if (money != null && money.gameObject.activeInHierarchy)
+            return new Overlay(money.gameObject, UiPaths.MonkeyMoneyPage, () => money.OnClick());
+        var levelUp = canvas.GetComponentInChildren<LevelUpScreen>(false);
+        if (levelUp != null && levelUp.gameObject.activeInHierarchy)
+            return new Overlay(levelUp.gameObject, UiPaths.LevelUpPage, null);
+        var seen = GameObject.Find(LevelUpCanvas + "/LevelUpScreen"); // the path seen live
+        if (seen != null && seen.activeInHierarchy)
+            return new Overlay(seen, UiPaths.LevelUpPage, null);
+        var page = canvas.GetComponentInChildren<GameMenu>(false);
+        if (page != null && page.gameObject.activeInHierarchy)
+            return new Overlay(page.gameObject, UiPaths.LevelUpPage, null);
         return null;
     }
 
     private static PopupView? ReadOverlay()
     {
-        foreach (var (path, title) in Overlays)
+        if (OverlayNow() is not { } overlay) return null;
+        var texts = new List<string>();
+        foreach (var t in overlay.Go.GetComponentsInChildren<TMP_Text>(false))
         {
-            var go = GameObject.Find(path);
-            if (go == null || !go.activeInHierarchy) continue;
-            var texts = new List<string>();
-            foreach (var t in go.GetComponentsInChildren<TMP_Text>(false))
-            {
-                var s = TextOf(t);
-                if (s.Length > 0) texts.Add(s);
-            }
-            var buttons = new List<string>();
-            foreach (var b in PopupButtons(go)) buttons.Add(LabelOf(b));
-            return new PopupView(title, string.Join("\n", texts), buttons);
+            var s = TextOf(t);
+            if (s.Length > 0) texts.Add(s);
         }
-        return null;
+        var buttons = new List<string>();
+        if (overlay.ClickThrough is not null) buttons.Add(UiPaths.TapThroughButton);
+        else
+            foreach (var b in PopupButtons(overlay.Go)) buttons.Add(LabelOf(b));
+        return new PopupView(overlay.Title, string.Join("\n", texts), buttons);
     }
 
     internal static string LabelOf(Button b)

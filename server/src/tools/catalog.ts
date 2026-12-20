@@ -131,7 +131,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'get_profile',
     title: 'Profile',
     description:
-      'Use when checking what the account owns or can afford in menus. Screen: any menu or Match. Returns Monkey Money, Knowledge Points, owned Monkey Knowledge, XP, Unlocks, owned Powers and Insta Monkeys, and whether the account is flagged. Read only.',
+      'Use when checking what the account owns or can afford in menus. Screen: any menu or Match. Returns Monkey Money, Knowledge Points, owned Monkey Knowledge, XP, Unlocks, the Selected Hero, owned Powers and Insta Monkeys, and whether the account is flagged. Read only.',
     input: z.object({
       sections: z
         .array(z.enum(['currency', 'knowledge', 'unlocks', 'inventory']).describe('One section of the Profile.'))
@@ -379,7 +379,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
   {
     name: 'choose_hero',
     title: 'Choose the Hero',
-    description: 'Use when setting the Hero for new Matches. Screen: the title screen or any menu. Returns the Hero now selected.',
+    description: 'Use when setting the Hero for new Matches. Screen: the title screen or any menu. Returns the Hero now selected, as the Profile records it.',
     input: z.object({
       hero: z.string().min(1).describe('Hero by id or display name ("Quincy").'),
       skin: z.string().optional().describe('An owned skin for that Hero; the current one when omitted.'),

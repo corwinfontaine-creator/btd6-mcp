@@ -169,7 +169,7 @@ public sealed class Dispatcher
                     return Snapshot(null, null, Errors.WrongScreen(expected, screen, ScreenRoutes.SuggestFor(expected, screen)).Error);
                 }
             }
-            var obs = _raw.Observe(set);
+            var obs = TierFiveRule.Observe(_raw, set);
             var data = new JsonObject();
             foreach (var l in lenses)
             {

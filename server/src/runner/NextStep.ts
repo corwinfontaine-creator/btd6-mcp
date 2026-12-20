@@ -69,11 +69,21 @@ function rejected(details: Record<string, unknown>, tool: string): string {
       return 'This Mode allows no more of that Tower Type.';
     case 'tier_blocked':
       return 'The other Upgrade Paths block that Tier; get_tower shows which paths are open.';
+    case 'tier5_taken':
+      return 'Only one Tower of a Tower Type may hold each Tier 5 in a Match; get_tower shows which Upgrade Paths are still open.';
     case 'ui_changed':
+      // dismiss_popup on a page with no button: the mod knows no handler, so the user clicks through it.
+      if (tool === 'dismiss_popup' && Array.isArray(details.buttons) && details.buttons.length === 0) return answerPopup([], '');
       return 'The game layout changed and the mod needs an update; nothing was pressed.';
     default:
       return '';
   }
+}
+
+/** How to answer a popup: dismiss_popup with one of its buttons, or the user's click when it shows none. */
+function answerPopup(buttons: string[], lead: string): string {
+  if (buttons.length === 0) return 'It shows no button the mod can press: ask the user to click through it in the game, then call get_status.';
+  return `${lead} dismiss_popup with one of: ${buttons.join(', ')}.`;
 }
 
 /** An account-decision popup: the user picks the button, then dismiss_popup says so. */
@@ -91,7 +101,7 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
     case 'unexpected_popup': {
       const buttons = list(d.buttons ?? screen?.popup?.buttons).map(String);
       if (d.accountDecision === true) return `It is a decision about the player's account: ${askUser(buttons)}`;
-      return `Read it, then call dismiss_popup with one of: ${buttons.join(', ')}.`;
+      return answerPopup(buttons, 'Read it, then call');
     }
     case 'busy':
       return 'Another Action is still running; wait for it (wait_for) and retry.';
@@ -125,8 +135,16 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
       return 'This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.';
     case 'unsupported_by_mod':
       return 'Update the btd6-mcp mod to use this tool.';
-    case 'wait_timeout':
-      return 'Nothing was undone; call wait_for to keep waiting.';
+    case 'wait_timeout': {
+      // The mod names a popup or full-screen overlay open over the game: it pauses the game.
+      const popup = d.popup as { buttons?: unknown; accountDecision?: unknown; pressed?: unknown } | undefined;
+      if (popup === undefined) return 'Nothing was undone; call wait_for to keep waiting.';
+      const buttons = list(popup.buttons).map(String);
+      // dismiss_popup's own press did not close it: pressing again would loop, so the user clicks through.
+      if (typeof popup.pressed === 'string') return `Nothing was undone. Pressing ${popup.pressed} did not close it: ask the user to click through it in the game, then call get_status.`;
+      if (popup.accountDecision === true) return `Nothing was undone. It is a decision about the player's account: ${askUser(buttons)}`;
+      return `Nothing was undone. ${answerPopup(buttons, 'Answer the popup first: call')}`;
+    }
     case 'cancelled':
       switch (d.reason) {
         case 'match_restarted':

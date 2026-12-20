@@ -77,6 +77,18 @@ public sealed class WorldSpec
     public HeroSpec? Hero { get; set; }
 
     /// <summary>
+    /// The reason the tower lens gives for a Tier 5 another Tower of the type holds: <c>locked</c> (the
+    /// game's <c>IsUpgradeLocked</c>, seen live in 58.2) or <c>tier_blocked</c> (<c>IsUpgradeBlocked</c>).
+    /// </summary>
+    public string Tier5TakenReason { get; set; } = "locked";
+
+    /// <summary>
+    /// The Hero the Profile has selected for new Matches (<c>ProfileModel.primaryHero</c>). The hero
+    /// screen shows no select button while it shows this Hero (live, 58.2).
+    /// </summary>
+    public string? SelectedHero { get; set; }
+
+    /// <summary>
     /// The Geraldo shop stock the game holds for the player. The real game keeps one whatever
     /// the Hero (found live in 58.2 with Quincy), so it shows in the Hero Panel only for Geraldo.
     /// </summary>
@@ -137,6 +149,13 @@ public sealed class MatchSpec
     public bool FastForward { get; set; }
     public bool AutoStart { get; set; }
     public bool Flaggable { get; set; }
+
+    /// <summary>
+    /// The Round (1-based, as shown) at whose end the Profile levels up: the game pauses the Match
+    /// behind a "Level Up" page (button Next), then a Monkey Knowledge page with no Button that a
+    /// player clicks through (live, 58.2). Answered, it adds one Knowledge Point.
+    /// </summary>
+    public int? ProfileLevelUpAfterRound { get; set; }
 }
 
 public sealed class TowerTypeSpec

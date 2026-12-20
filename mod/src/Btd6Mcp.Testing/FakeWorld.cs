@@ -43,6 +43,9 @@ public sealed class FakeWorld : IGameWorld
     {
         public PopupView View = new("", "", Array.Empty<string>());
         public Action<string>? OnPress;
+
+        /// <summary>The game pauses the Match behind it (the Profile level-up overlay).</summary>
+        public bool PausesMatch;
     }
 
     private sealed class MatchState
@@ -117,6 +120,7 @@ public sealed class FakeWorld : IGameWorld
         _kp = spec.Profile.KnowledgePoints;
         _xp = spec.Profile.Xp;
         _hero = spec.Hero;
+        SelectedHero = spec.SelectedHero;
         if (spec.Match is { } m && spec.Mode is { } mode) _match = NewMatchState(m, mode);
         foreach (var t in spec.Towers)
         {
@@ -177,7 +181,7 @@ public sealed class FakeWorld : IGameWorld
             _afterLoad = null;
             done();
         }
-        if (_match is { Running: true } m && ScreenRoutes.MatchScreens.Contains(_screen) && _screen == ScreenIds.InMatch)
+        if (_match is { Running: true } m && ScreenRoutes.MatchScreens.Contains(_screen) && _screen == ScreenIds.InMatch && _popup is not { PausesMatch: true })
         {
             m.RoundLeft -= m.Fast ? 3 : 1;
             if (m.RoundLeft <= 0) EndRound(m);
@@ -191,7 +195,9 @@ public sealed class FakeWorld : IGameWorld
 
     public Observation Observe(LensSet lenses)
     {
-        var want = lenses.Lenses.ToHashSet();
+        // Like GameWorld, a lens Probe reports degraded is not read.
+        var probe = Probe();
+        var want = lenses.Lenses.Where(l => probe.IsOk("lens." + l)).ToHashSet();
         var inMatchScreen = ScreenRoutes.MatchScreens.Contains(_screen) && _match is not null;
         Dictionary<string, Receipt>? receipts = null;
         if (lenses.Receipts is { } ids)
@@ -327,7 +333,9 @@ public sealed class FakeWorld : IGameWorld
         _instas.Select(kv => { var parts = kv.Key.Split(':'); return new OwnedInsta(parts[0], parts[1], kv.Value); }).ToList());
 
     private ProfileView Profile() => new(_mm, _kp, _xp, _ownedKnowledge.OrderBy(x => x).ToList(),
-        _unlockedTowers.OrderBy(x => x).ToList(), _unlockedHeroes.OrderBy(x => x).ToList(), _spec.Profile.AccountFlagged);
+        _unlockedTowers.OrderBy(x => x).ToList(), _unlockedHeroes.OrderBy(x => x).ToList(), _spec.Profile.AccountFlagged,
+        // Like GameWorld, the Selected Hero is not read while Probe reports it degraded.
+        Probe().IsOk(CapabilityNames.SelectedHero) ? SelectedHero : null);
 
     private IReadOnlyList<NameEntry> Names(string kind) => kind switch
     {
@@ -367,14 +375,25 @@ public sealed class FakeWorld : IGameWorld
             list.Add(new UiButton(UiPaths.BuyButton(sel.Kind), Price(_shelfPrice[item.Id]), CanBuy(item)));
         if (_screen == ScreenIds.HeroSelect)
         {
-            list.AddRange(_spec.TowerTypes.Where(t => t.Kind == TowerTypeKinds.Hero).Select(t => new UiButton(UiPaths.HeroButton(t.Id), t.Name, !t.Locked)));
-            list.Add(new UiButton(UiPaths.HeroConfirm, "Select", true));
+            // Like the game (live, 58.2): every tile has the same path and a price or its own name for a label.
+            list.AddRange(_spec.TowerTypes.Where(t => t.Kind == TowerTypeKinds.Hero)
+                .Select(t => new UiButton(HeroTileObject, t.Locked ? Price(t.Cost) : "HeroBtn(Clone)", true)));
+            // The select button is active only while the shown Hero is not the selected one (live, 58.2):
+            // for the selected one HeroSelectCosts lists no Button and "Selected" is plain text.
+            if (DisplayedHero is { } shown && shown != SelectedHero)
+                list.Add(new UiButton(UiPaths.HeroConfirm, UiPaths.HeroSelectLabel, true));
         }
         if (_screen == ScreenIds.Victory) list.Add(new UiButton(UiPaths.FreeplayButton, "Free Play", true));
         if (_screen == ScreenIds.Defeat)
             list.Add(new UiButton(UiPaths.DefeatContinueButton, Price(_spec.DefeatContinuePrice), _mm >= _spec.DefeatContinuePrice));
         return list;
     }
+
+    /// <summary>The GameObject path every hero select tile shares (live, 58.2).</summary>
+    public const string HeroTileObject = "/Canvas/HeroDetailsScreen/LeftSideGroup/VerticalGroup/HeroSelectButtons/SelectHero/Heroes/HeroBtn(Clone)";
+
+    /// <summary>The Hero the hero screen's detail panel shows: the last tile pressed, else the selected Hero.</summary>
+    private string? DisplayedHero => _pendingHero ?? SelectedHero;
 
     private static string Price(double p) => p.ToString("#,0", CultureInfo.InvariantCulture);
 
@@ -594,6 +613,8 @@ public sealed class FakeWorld : IGameWorld
                     _afterTransition = null;
                     return new Receipt(id, ReceiptStatus.Pending);
                 }
+                // The hero screen opens on the selected Hero's details.
+                if (target == ScreenIds.HeroSelect) _pendingHero = null;
                 TransitionTo(target);
                 return Ok();
             }
@@ -685,15 +706,14 @@ public sealed class FakeWorld : IGameWorld
         }
         if (_screen == ScreenIds.HeroSelect)
         {
-            var hero = _spec.TowerTypes.FirstOrDefault(t => t.Kind == TowerTypeKinds.Hero && UiPaths.HeroButton(t.Id) == path);
+            var hero = _spec.TowerTypes.FirstOrDefault(t => t.Kind == TowerTypeKinds.Hero && UiPaths.HeroTile(t.Id) == path);
             if (hero is not null)
             {
                 if (hero.Locked) return No(RejectionReasons.Locked);
                 _pendingHero = hero.Id;
                 return Ok();
             }
-            if (path.StartsWith(UiPaths.HeroSkinButton(""), StringComparison.Ordinal)) return Ok();
-            if (path == UiPaths.HeroConfirm) { SelectedHero = _pendingHero ?? SelectedHero; return Ok(); }
+            if (path == UiPaths.HeroConfirm && DisplayedHero is { } shown && shown != SelectedHero) { SelectedHero = shown; return Ok(); }
         }
         if (_screen == ScreenIds.Title && path == UiPaths.TitleStart)
         {
@@ -814,6 +834,7 @@ public sealed class FakeWorld : IGameWorld
         _journal.Append(GameEvents.RoundEnded, round);
         m.Round0++;
         if (_hero is { TowerId: not null }) LevelUpHero(round);
+        if (m.Spec.ProfileLevelUpAfterRound == round) LevelUpProfile();
         if (m.Round0 > m.End0 && !m.Freeplay)
         {
             _journal.Append(GameEvents.Victory, round);
@@ -821,6 +842,28 @@ public sealed class FakeWorld : IGameWorld
             return;
         }
         if (m.AutoStart) StartRound(m);
+    }
+
+    /// <summary>
+    /// The Profile's level-up overlay, as the game shows it mid-Match: the Level Up page answered with
+    /// Next, then the Monkey Knowledge page. The mod reports that page with the one button Continue,
+    /// since the game's page has no Button (live, 58.2); the Match is paused behind both. The
+    /// Knowledge Point is granted at the level-up and the page only shows it (unverified live,
+    /// research 07).
+    /// </summary>
+    private void LevelUpProfile()
+    {
+        _kp++;
+        _popup = new Popup
+        {
+            View = new PopupView(UiPaths.LevelUpPage, "Rank up!", new[] { "Next" }),
+            PausesMatch = true,
+            OnPress = _ => _popup = new Popup
+            {
+                View = new PopupView(UiPaths.KnowledgePointPage, "1 Monkey Knowledge Point!", new[] { UiPaths.TapThroughButton }),
+                PausesMatch = true,
+            },
+        };
     }
 
     private void LevelUpHero(int round)
@@ -867,12 +910,16 @@ public sealed class FakeWorld : IGameWorld
     }
 
     /// <summary>The game's crosspath rule, mimicked: at most two paths upgraded, at most one past Tier 2.</summary>
-    private static string? Blocked(Tower t, int path)
+    private string? Blocked(Tower t, int path)
     {
         if (t.ParagonDegree is not null || t.Tiers[path] >= 5) return RejectionReasons.TierBlocked;
         var next = (int[])t.Tiers.Clone();
         next[path]++;
         if (next.Count(x => x > 0) > 2 || next.Count(x => x > 2) > 1) return RejectionReasons.TierBlocked;
+        // Like the game (live, 58.2): one Tier 5 per Upgrade Path per Tower Type per Match, reported
+        // the same as a Profile lock (IsUpgradeLocked), or as blocked when the spec says so.
+        if (next[path] == 5 && _towers.Values.Any(o => o.Id != t.Id && o.Type == t.Type && o.Tiers[path] == 5))
+            return _spec.Tier5TakenReason;
         return null;
     }
 
@@ -880,7 +927,17 @@ public sealed class FakeWorld : IGameWorld
 
     // ---------------- Probe ----------------
 
-    public Capabilities Probe() => new(_spec.Degraded.ToDictionary(kv => kv.Key, kv => CapabilityStatus.Degraded(kv.Value)));
+    /// <summary>
+    /// What GameWorld always degrades, whatever the spec: the skin buttons are not pinned live
+    /// (research 07, "The hero select Screen"). A spec's <c>degraded</c> adds to these.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> AlwaysDegraded = new Dictionary<string, string>
+    {
+        [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
+    };
+
+    public Capabilities Probe() => new(AlwaysDegraded.Concat(_spec.Degraded.Where(kv => !AlwaysDegraded.ContainsKey(kv.Key)))
+        .ToDictionary(kv => kv.Key, kv => CapabilityStatus.Degraded(kv.Value)));
 
     // ---------------- scenario world operations ----------------
 

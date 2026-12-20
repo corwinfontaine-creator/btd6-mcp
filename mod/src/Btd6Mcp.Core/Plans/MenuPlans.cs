@@ -260,7 +260,7 @@ internal static class MenuPlans
     // ---------------- choose_hero ----------------
 
     private static PlanSpec ChooseHero() => new("choose_hero", PlanKind.Action, ScreenRoutes.MenuPlanScreens,
-        new[] { "lens.names", "lens.tower_types", "prim.OpenMenu", "prim.PressButton" }, 30,
+        new[] { "lens.names", "lens.tower_types", "lens.ui", "prim.OpenMenu", "prim.PressButton" }, 30,
         Ex(("hero", "Quincy")),
         r =>
         {
@@ -273,16 +273,84 @@ internal static class MenuPlans
     {
         foreach (var s in LeaveTitle(ctx)) yield return s;
         var hero = ctx.ResolveName("hero", input);
-        var type = ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == hero);
-        if (type is { Locked: true })
-            throw Errors.Rejected(RejectionReasons.Locked, $"{type.Name} is not unlocked; purchase it first.");
+        var name = ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == hero)?.Name ?? hero;
         ctx.Require(CapabilityNames.HeroSelect);
+        if (skin is not null) ctx.Require(CapabilityNames.HeroSkin);
         foreach (var s in RouteTo(ctx, ScreenIds.HeroSelect)) yield return s;
-        foreach (var s in Press(ctx, UiPaths.HeroButton(hero))) yield return s;
+
+        // The game world refuses a locked Hero's tile (GameWorld asks the Profile, as the tower_types lens does).
+        var tilePath = UiPaths.HeroTile(hero);
+        var tile = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PressButton(tilePath)), tile)) yield return s;
+        if (tile.Value!.Status == ReceiptStatus.Rejected)
+            throw tile.Value.Reason == RejectionReasons.Locked
+                ? Errors.Rejected(RejectionReasons.Locked, $"{name} is not unlocked; purchase it first.",
+                    new JsonObject { ["path"] = tilePath, ["raw"] = tile.Value.Raw })
+                : PressRejected(tilePath, tile.Value);
         if (skin is not null) foreach (var s in Press(ctx, UiPaths.HeroSkinButton(skin))) yield return s;
+
+        // The Profile says which Hero is selected (live, 58.2: the select button goes inactive for the
+        // selected Hero, and "Selected" is plain text, so the button cannot prove it). A degraded
+        // profile lens, or a degraded Selected Hero read, leaves only the button.
+        var profile = ctx.Observe(Lenses.Profile).Profile;
+        var profileReadable = profile is not null && ctx.World.Probe().IsOk(CapabilityNames.SelectedHero);
+        if (profile?.SelectedHero == hero)
+        {
+            if (done) yield return new Step.Done(HeroChosen(hero, skin, alreadySelected: true, HeroConfirmedBy.Profile));
+            yield break;
+        }
+
+        // A Hero that is not the selected one shows the select button, labelled "Select".
+        var shown = new Ref<Observation>();
+        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => HeroConfirmLabel(o) is not null, shown,
+                     HeroPanelFrames, profileReadable
+                         ? $"the Select button for {name}"
+                         : $"the Select button for {name}; the Profile's Selected Hero cannot be read, so whether {name} already is the Selected Hero is unknown"))
+            yield return s;
+        var label = HeroConfirmLabel(shown.Value!)!;
+        if (!IsLabel(label, UiPaths.HeroSelectLabel))
+            throw Errors.Rejected(RejectionReasons.UiChanged,
+                $"The hero select button reads \"{label}\", not \"{UiPaths.HeroSelectLabel}\"; it was not pressed.",
+                new JsonObject { ["path"] = UiPaths.HeroConfirm, ["label"] = label });
         foreach (var s in Press(ctx, UiPaths.HeroConfirm)) yield return s;
-        if (done) yield return new Step.Done(new JsonObject { ["hero"] = hero, ["skin"] = skin });
+
+        // Proof: the Profile's Selected Hero becomes this one. When it cannot be read, the select button
+        // going away is the only sign, and a weaker one (it would also go if the panel closed).
+        var confirmedBy = profileReadable ? HeroConfirmedBy.Profile : HeroConfirmedBy.SelectButtonGone;
+        var selected = new Ref<Observation>();
+        foreach (var s in confirmedBy == HeroConfirmedBy.Profile
+                     ? ctx.WaitFor(new LensSet(new[] { Lenses.Profile }), o => o.Profile?.SelectedHero == hero, selected,
+                         HeroPanelFrames, $"the Profile's Selected Hero to become {name}")
+                     : ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => HeroConfirmLabel(o) is null, selected,
+                         HeroPanelFrames, $"the Select button to go away after selecting {name}"))
+            yield return s;
+        if (done) yield return new Step.Done(HeroChosen(hero, skin, alreadySelected: false, confirmedBy));
     }
+
+    /// <summary>How <c>choose_hero</c> knew the Hero was selected: <c>result.confirmedBy</c> on the wire.</summary>
+    internal static class HeroConfirmedBy
+    {
+        /// <summary>The Profile's Selected Hero is the Hero (<c>ProfileModel.primaryHero</c>).</summary>
+        public const string Profile = "profile";
+
+        /// <summary>The Profile's Selected Hero could not be read; the select button went away after the press. Weaker.</summary>
+        public const string SelectButtonGone = "select_button_gone";
+    }
+
+    private static JsonObject HeroChosen(string hero, string? skin, bool alreadySelected, string confirmedBy) => new()
+    {
+        ["hero"] = hero, ["skin"] = skin, ["alreadySelected"] = alreadySelected, ["confirmedBy"] = confirmedBy,
+    };
+
+    /// <summary>About 1 s: the hero detail panel rebinds within a frame or two of a tile press.</summary>
+    private const int HeroPanelFrames = 60;
+
+    /// <summary>The hero select button's label, or null while it is not on the Screen (or not active).</summary>
+    private static string? HeroConfirmLabel(Observation o) =>
+        o.Ui?.Buttons.FirstOrDefault(b => b.Path == UiPaths.HeroConfirm)?.Text;
+
+    private static bool IsLabel(string? text, string label) =>
+        text is not null && string.Equals(text.Trim(), label, StringComparison.OrdinalIgnoreCase);
 
     // ---------------- restart / quit / freeplay ----------------
 
@@ -341,6 +409,8 @@ internal static class MenuPlans
     /// account (<see cref="UiPaths.AccountDecisionPopups"/>) is pressed only with
     /// <c>userDecision: true</c>, the caller's word that the user chose that button; without it the
     /// answer is confirmation_required and nothing is pressed. No other Plan presses one.
+    /// A page a player clicks through (<see cref="UiPaths.TapThroughPages"/>) needs
+    /// <see cref="CapabilityNames.LevelUpPages"/>; a popup with no button at all is refused unpressed.
     /// </summary>
     private static IEnumerable<Step> PressPopupRun(PlanContext ctx, string input, bool userDecision)
     {
@@ -348,10 +418,15 @@ internal static class MenuPlans
                     ?? throw Errors.Rejected(RejectionReasons.Other, "No popup is open.");
         if (UiPaths.IsAccountDecision(popup) && !userDecision)
             throw Errors.AccountDecisionRequired(popup);
+        if (popup.Buttons.Count == 0)
+            throw Errors.Rejected(RejectionReasons.UiChanged,
+                $"\"{popup.Title}\" shows no button the mod can press, and the mod knows no handler for it; nothing was pressed. A player clicks through it in the game.",
+                new JsonObject { ["title"] = popup.Title, ["buttons"] = new JsonArray() });
+        if (UiPaths.IsTapThrough(popup)) ctx.Require(CapabilityNames.LevelUpPages);
         var label = PlanContext.ResolveIn("popup_button", input, popup.Buttons.Select(b => new NameEntry(b, b)).ToList());
         foreach (var s in PressPopupButton(ctx, UiPaths.PopupButton(label))) yield return s;
         var obs = new Ref<Observation>();
-        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not { } now || now.Title != popup.Title || now.Body != popup.Body, obs, PopupClosingFrames, "the popup to close"))
+        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Screen }), o => o.Screen.Popup is not { } now || now.Title != popup.Title || now.Body != popup.Body, obs, PopupClosingFrames, "the popup to close", pressed: label))
             yield return s;
         yield return new Step.Done(new JsonObject { ["pressed"] = label, ["title"] = popup.Title });
     }

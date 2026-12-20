@@ -145,12 +145,12 @@ HTTP status covers transport and protocol only: `401 unauthorized`, `400 bad_req
 | `busy` | An exclusive Action or Purchase Plan is running | `ticket`, `plan` | yes |
 | `refused_flaggable_mode` | ActionGate (ADR 0005) | `mode`, `readsAllowed: true` | no |
 | `unknown_name` | NameResolver found none or several | `kind`, `suggestions[]` | no |
-| `rejected_by_game` | The game's own check said no on the **Player Path** | `reason ∈ cannot_afford \| invalid_placement \| locked \| not_ready \| none_owned \| tower_limit \| tier_blocked \| ui_changed \| other`, plus `price`/`have`, `nearest[]` (placement), `reachedTiers` (upgrade), `raw` | no |
+| `rejected_by_game` | The game's own check said no on the **Player Path** | `reason ∈ cannot_afford \| invalid_placement \| locked \| not_ready \| none_owned \| tower_limit \| tier_blocked \| tier5_taken \| ui_changed \| other`, plus `price`/`have`, `nearest[]` (placement), `reachedTiers` and `heldBy` (upgrade; `heldBy` is the Tower holding a taken Tier 5), `raw` | no |
 | `confirmation_required` | Purchase phase 1: the normal first answer. Also `press_popup` on an **Account Decision** without `userDecision: true`: ask the user which button, then call again | `quote: {quoteId, item, price, currency, balance, balanceAfter, expiresInSec}`; or `{title, buttons[], reason: "account_decision"}` | no |
 | `quote_expired` / `price_changed` | Phase 2 found an old quote or a different price; nothing bought | `quote` (a fresh one) | no |
 | `save_exists` | `start_match` on a **Map** with a saved **Match** and `onSave: "refuse"` | `map`, `round` | no |
 | `unsupported` | A capability the Plan needs is `degraded` | `capability`, `reason` | no |
-| `wait_timeout` | A Plan's own deadline passed; the game is untouched, calling again resumes | `round`, `lives`, `cash` | yes |
+| `wait_timeout` | A Plan's own deadline passed; the game is untouched, calling again resumes | `round`, `lives`, `cash`, `popup?` (`{title, body, buttons[]}` of a popup or full-screen overlay open over the game, which pauses it; the message names its `dismiss_popup` call) | yes |
 | `cancelled` | `match_restarted`, `match_quit`, `mod_restarted` or `client` | `reason` | no |
 | `game_exception` | An exception inside a step; the Plan ends, the next one runs | `type`, `frame` | no |
 
@@ -192,9 +192,9 @@ TS NextStep turns this into a sentence: "You are on the main menu. Call start_ma
 | `check_placement` | Can this **Tower Type** stand here and at what cost; nearest valid spots if not | `towerType`, `at` | ro | P `check_placement` (Read; PlacementAdvisor) |
 | `get_map` | **Placement Areas** and **Track** as **World Positions** | `simplify?` | ro | R `map` |
 | `screenshot` | The game view with a **World Position** grid | `gridStep = 20`, `longEdge?` | ro | P `capture` (Read) → Vision |
-| `get_profile` | **Monkey Money**, Knowledge Points, owned **Monkey Knowledge**, XP, **Unlocks**, owned **Powers** and **Insta Monkeys**, `accountFlagged` | `sections?` | ro | R `profile`, `inventory` |
+| `get_profile` | **Monkey Money**, Knowledge Points, owned **Monkey Knowledge**, XP, **Unlocks**, the **Selected Hero**, owned **Powers** and **Insta Monkeys**, `accountFlagged` | `sections?` | ro | R `profile`, `inventory` |
 | `get_current_events` | Current races, bosses, CT, Odyssey and daily challenges | `kinds?` | ro, openWorld | Node only: OpenData |
-| `search_wiki` | **Bloons Wiki** page titles and URLs for a query, credited (CC BY-SA 3.0) and marked as community-written data | `query`, `limit = 5` (1-10) | ro, openWorld | Node only: Wiki |
+| `search_wiki` | **Bloons Wiki** page titles and URLs for a query, credited (CC BY-SA 3.0) and marked as community-written data. The wiki's top 20 hits are reordered for BTD6, then cut to `limit`: the exact title's `(BTD6)` page, the exact title, other `(BTD6)` pages, untagged pages, then pages tagged for another game, abbreviated or spelled out (`(BCS)`, `(BTDB2)`, `(Bloons Pop!)`, `(Bloons TD Battles)`, ...) | `query`, `limit = 5` (1-10) | ro, openWorld | Node only: Wiki |
 | `read_wiki` | A **Bloons Wiki** page's lead and numbered sections, or one section (by number or heading) as plain text, capped at 12,000 characters with the sections to read next | `page`, `section?` | ro, openWorld | Node only: Wiki |
 
 Wiki answers, decided while building them: section numbers are MediaWiki's flat `index` (1, 2, 3 in page order), not dotted numbers like 2.1, and `section` starts at 1 (the lead comes with the outline). A heading used twice reads the first match and names the others by number. The 12,000-character cap covers a whole outline answer: the lead is cut first, and a long section list is trimmed with a note. Every answer that carries wiki text names the page URL and ends with the credit and data notice; error answers carry no wiki text, so they have neither (a missing section still puts the page URL in `structuredContent`). The notice says "outdated for the game version being played", not "58.2": the wiki tools work without the game running, so the server does not know the version there, and `get_status` names it.
@@ -222,13 +222,13 @@ Wiki answers, decided while building them: section numbers are MediaWiki's flat 
 |---|---|---|---|---|
 | `start_match` | From the title screen or any menu **Screen**: choose the **Hero**, then **Map**, **Difficulty**, **Mode**, and start | `map`, `difficulty`, `mode = "Standard"`, `hero?`, `onSave: "refuse" \| "overwrite" = "refuse"` | — | P |
 | `continue_save` | Continue the saved **Match** on a **Map** | `map` | — | P |
-| `choose_hero` | Set the **Hero** for new **Matches** on the hero screen | `hero`, `skin?` | — | P |
+| `choose_hero` | Set the **Hero** for new **Matches** on the hero screen, confirmed by the **Profile**'s **Selected Hero** | `hero`, `skin?` | — | P |
 | `restart_match` | Restart (a new **Match**) | — | D | P `restart` |
 | `quit_to_menu` | Leave the **Match** for the main menu | — | D | P `quit` |
 | `enter_freeplay` | Continue into **Freeplay** from the victory **Screen** | — | — | P `freeplay` |
 | `continue_after_defeat` | The defeat **Screen**'s **Monkey Money** continue: a **Purchase**, two phases | `confirm`, `quoteId?` | D | P `defeat_continue` (Purchase) |
 | `purchase` | Monkey Knowledge, a **Hero**, an upgrade or **Tower Type** unlock with XP, a **Power** or **Insta Monkey** pack, through the game's own buy flow. First call quotes, second commits | `item: {kind, id, quantity?}`, `confirm` (required), `quoteId?` | D; `requiresUserInteraction` when the setting is on | P `purchase` (Purchase) |
-| `dismiss_popup` | Press a named button on a popup an error reported. An **Account Decision** (the Modded Client popup) needs `userDecision: true`, set only after the user chose the button | `button`, `userDecision?` | — | P `press_popup` |
+| `dismiss_popup` | Press a named button on a popup an error reported. An **Account Decision** (the Modded Client popup) needs `userDecision: true`, set only after the user chose the button. A full-screen page a player clicks through (the **Profile** level-up's Monkey Knowledge page) is reported with the button Continue, answered by the page's own click handler; a popup showing no button the mod can press is refused unpressed | `button`, `userDecision?` | — | P `press_popup` |
 | `ui_inspect` *(only with `BTD6_MCP_DEBUG=1`)* | List the buttons on the current **Screen**, to pin research §4 Q18-21 | `path?` | ro | R `ui` |
 
 That is 32 tools (33 with the debug one). Names group by verb (`get_*`, `place_*`, `use_*`) so the list scans quickly. "Loadout" in the v1 scope is treated as the **Hero** choice (plus skin) until research 04 §3.4 defines it.
