@@ -198,6 +198,21 @@ public class MenuTests
     }
 
     [Fact]
+    public void A_locked_heros_tile_is_refused_by_the_game_world_and_nothing_is_selected()
+    {
+        var rig = new CoreRig(Menu);
+
+        var r = rig.Run("choose_hero", """{"hero":"Gwendolin"}""");
+
+        Assert.Equal("rejected_by_game", r.ErrorCode);
+        Assert.Equal("locked", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Equal("hero:Gwendolin", (string?)r.Body["error"]!["details"]!["path"]);
+        Assert.Contains("Gwendolin is not unlocked", (string?)r.Body["error"]!["message"]);
+        Assert.Equal(new[] { "hero:Gwendolin" }, rig.World.Pressed);
+        Assert.Null(rig.World.SelectedHero);
+    }
+
+    [Fact]
     public void Choose_hero_presses_the_heros_tile_by_id_then_the_games_select_button()
     {
         var rig = new CoreRig(Menu);
@@ -224,8 +239,8 @@ public class MenuTests
     [Fact]
     public void Choose_hero_with_a_skin_is_unsupported_while_skin_buttons_are_not_pinned_and_presses_nothing()
     {
-        var rig = new CoreRig(Menu.Replace("\"screen\"",
-            "\"degraded\": {\"prim.PressButton.hero_skin\": \"not pinned\"}, \"screen\""));
+        // FakeWorld degrades hero_skin by default, as GameWorld does until a live run pins the skin buttons.
+        var rig = new CoreRig(Menu);
 
         var r = rig.Run("choose_hero", """{"hero":"Quincy","skin":"Cyber Quincy"}""");
 

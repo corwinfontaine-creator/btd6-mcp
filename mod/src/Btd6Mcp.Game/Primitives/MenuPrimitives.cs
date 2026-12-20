@@ -70,12 +70,16 @@ public sealed partial class GameWorld
         foreach (var kind in UiPaths.Shop.Keys)
             yield return Spec(CapabilityNames.Shop(kind),
                 Need.Unmapped($"the {kind} shop's item and buy-button paths are not pinned from a primary source or a live run; research 07, Menu names"));
-        // Hero tiles through the game's own HeroUpgradeDetails.heroButtons; the select button by its path (live, 58.2).
+        // Hero tiles through the game's own HeroUpgradeDetails.heroButtons; the select button by its path
+        // (its path and labels seen live in 58.2; pressing a tile by HeroId is unverified-live, research 07).
         yield return Spec(CapabilityNames.HeroSelect,
+            Need.OfStatic(typeof(UnityEngine.Object), nameof(UnityEngine.Object.FindObjectOfType)),
             Need.Of<HeroUpgradeDetails>(nameof(HeroUpgradeDetails.heroButtons)),
             Need.Of<HeroButton>(nameof(HeroButton.HeroId)),
             Need.Of<HeroButton>(nameof(HeroButton.OnClick), 0),
+            Need.Of<Il2CppAssets.Scripts.Unity.Player.Btd6Player>(nameof(Il2CppAssets.Scripts.Unity.Player.Btd6Player.HasUnlockedHero), 2),
             Need.Of<Button>(nameof(Button.onClick)),
+            Need.Of<Button>(nameof(Button.IsInteractable), 0),
             Need.Of<GameObject>(nameof(GameObject.Find), 1));
         yield return Spec(CapabilityNames.HeroSkin,
             Need.Unmapped("the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names"));
@@ -229,11 +233,17 @@ public sealed partial class GameWorld
     /// <summary>
     /// A Hero's tile on the hero select Screen. Every tile shares one GameObject path (live, 58.2), so
     /// the tile is found through the game's own <c>HeroUpgradeDetails.heroButtons</c> by
-    /// <c>HeroButton.HeroId</c>, and its own button's <c>onClick</c> runs, as a player's click does
-    /// (<c>HeroButton.OnClick()</c> when the tile has no Button). The game then shows that Hero's details.
+    /// <c>HeroButton.HeroId</c>, and the Button on the tile itself runs its <c>onClick</c>, as a
+    /// player's click does (<c>HeroButton.OnClick()</c> when the tile has none; a child Button could be
+    /// another control, so none is pressed). The game then shows that Hero's details. A Hero the Profile
+    /// has not unlocked is refused as locked, by the same <c>HasUnlockedHero</c> the tower_types lens
+    /// reads, as FakeWorld does; what the game does when a locked tile is pressed is unverified-live.
     /// </summary>
     private Receipt PressHeroTile(string heroId)
     {
+        var player = Player();
+        if (player != null && !player.HasUnlockedHero(heroId, false))
+            return _receipts.Rejected(Frame, RejectionReasons.Locked, heroId + " is not unlocked");
         var details = UnityEngine.Object.FindObjectOfType<HeroUpgradeDetails>();
         if (details == null || !details.gameObject.activeInHierarchy)
             return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the hero select Screen is not open");
@@ -244,7 +254,7 @@ public sealed partial class GameWorld
             if (tile == null || tile.HeroId != heroId) continue;
             if (!tile.gameObject.activeInHierarchy)
                 return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the tile of " + heroId + " is not shown");
-            var button = tile.GetComponent<Button>() ?? tile.GetComponentInChildren<Button>();
+            var button = tile.GetComponent<Button>();
             if (button == null)
             {
                 tile.OnClick();

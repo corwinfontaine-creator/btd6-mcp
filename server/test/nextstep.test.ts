@@ -132,7 +132,7 @@ const ROWS: Row[] = [
     tool: 'upgrade_tower',
     args: { tower: 2, to: '0-5-0' },
     reply: inMatch({
-      error: error('rejected_by_game', 'Stopped at 0-4-0: only one MOAB Eliminator per Match, and Tower #1 has it.', {
+      error: error('rejected_by_game', 'Stopped at 0-4-0: only one MOAB Eliminator per Match: Bomb Shooter #1 has it.', {
         reason: 'tier5_taken',
         reachedTiers: '0-4-0',
         price: 28080,
@@ -140,7 +140,7 @@ const ROWS: Row[] = [
         heldBy: 1,
       }),
     }),
-    text: 'The game refused (tier5_taken): Stopped at 0-4-0: only one MOAB Eliminator per Match, and Tower #1 has it. The Tower reached 0-4-0. Board: round 6, lives 1, cash 650. Only one Tower of a Tower Type may hold each Tier 5 in a Match; upgrade another Upgrade Path instead.',
+    text: 'The game refused (tier5_taken): Stopped at 0-4-0: only one MOAB Eliminator per Match: Bomb Shooter #1 has it. The Tower reached 0-4-0. Board: round 6, lives 1, cash 650. Only one Tower of a Tower Type may hold each Tier 5 in a Match; get_tower shows which Upgrade Paths are still open.',
   },
   {
     name: 'a saved Match on the Map',

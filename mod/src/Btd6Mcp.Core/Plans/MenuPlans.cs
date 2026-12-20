@@ -273,13 +273,20 @@ internal static class MenuPlans
     {
         foreach (var s in LeaveTitle(ctx)) yield return s;
         var hero = ctx.ResolveName("hero", input);
-        var type = ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == hero);
-        if (type is { Locked: true })
-            throw Errors.Rejected(RejectionReasons.Locked, $"{type.Name} is not unlocked; purchase it first.");
+        var name = ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == hero)?.Name ?? hero;
         ctx.Require(CapabilityNames.HeroSelect);
         if (skin is not null) ctx.Require(CapabilityNames.HeroSkin);
         foreach (var s in RouteTo(ctx, ScreenIds.HeroSelect)) yield return s;
-        foreach (var s in Press(ctx, UiPaths.HeroTile(hero))) yield return s;
+
+        // The game world refuses a locked Hero's tile (GameWorld asks the Profile, as the tower_types lens does).
+        var tilePath = UiPaths.HeroTile(hero);
+        var tile = new Ref<Receipt>();
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PressButton(tilePath)), tile)) yield return s;
+        if (tile.Value!.Status == ReceiptStatus.Rejected)
+            throw tile.Value.Reason == RejectionReasons.Locked
+                ? Errors.Rejected(RejectionReasons.Locked, $"{name} is not unlocked; purchase it first.",
+                    new JsonObject { ["path"] = tilePath, ["raw"] = tile.Value.Raw })
+                : PressRejected(tilePath, tile.Value);
         if (skin is not null) foreach (var s in Press(ctx, UiPaths.HeroSkinButton(skin))) yield return s;
 
         // The detail panel now shows the pressed Hero: "Select", or "Selected" when it already is the one.

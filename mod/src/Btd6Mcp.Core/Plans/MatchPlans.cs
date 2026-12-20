@@ -159,7 +159,7 @@ internal static class MatchPlans
                 if (pv.HeldBy is { } holder) details["heldBy"] = holder;
                 throw Errors.Rejected(pv.Reason ?? RejectionReasons.Other,
                     pv.HeldBy is { } by
-                        ? $"Stopped at {d.Tiers}: only one {pv.NextName ?? $"{PathName(path)} Tier 5"} per Match, and Tower #{by} has it."
+                        ? $"Stopped at {d.Tiers}: {TierFiveRule.Taken(pv.NextName ?? $"{PathName(path)} Tier 5", TowerTypeName(ctx, d.Type), by)}."
                         : $"Stopped at {d.Tiers}: the next {PathName(path)} Tier is not available ({pv.Reason}).",
                     details);
             }
@@ -194,6 +194,12 @@ internal static class MatchPlans
             ["tower"] = newId, ["tiers"] = "paragon", ["degree"] = after.Paragon?.Degree, ["spent"] = cash - ctx.Board().Cash,
         });
     }
+
+    /// <summary>A Tower Type's display name from the tower_types lens, else its id.</summary>
+    private static string TowerTypeName(PlanContext ctx, string type) =>
+        (ctx.World.Probe().IsOk("lens." + Lenses.TowerTypes)
+            ? ctx.Observe(Lenses.TowerTypes).TowerTypes?.FirstOrDefault(t => t.Id == type)?.Name
+            : null) ?? type;
 
     private static string PathName(int p) => p switch { 0 => "top", 1 => "middle", _ => "bottom" };
 

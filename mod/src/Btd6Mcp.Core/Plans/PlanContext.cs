@@ -54,7 +54,7 @@ public sealed class PlanContext
     /// </summary>
     public Observation Observe(LensSet lenses)
     {
-        var obs = World.Observe(lenses);
+        var obs = TierFiveRule.Observe(World, lenses);
         var screen = obs.Screen;
         if (screen.Popup is not null && !ExpectPopup && !Spec.AllowsPopup)
             throw Errors.UnexpectedPopup(screen.Popup);
@@ -151,7 +151,7 @@ public sealed class PlanContext
     public TowerDetailView Tower(int id)
     {
         var obs = Observe(new LensSet(new[] { Lenses.Tower, Lenses.Board }, Tower: id));
-        if (obs.Tower is not null) return TierFiveRule.Classify(obs.Tower, obs.Board?.Towers);
+        if (obs.Tower is not null) return obs.Tower;
         throw Errors.UnknownName("tower", id.ToString(System.Globalization.CultureInfo.InvariantCulture),
             (obs.Board?.Towers ?? Array.Empty<TowerView>()).Select(t => t.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }

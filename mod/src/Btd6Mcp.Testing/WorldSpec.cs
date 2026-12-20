@@ -76,6 +76,12 @@ public sealed class WorldSpec
     public List<ShelfSpec> Shelf { get; set; } = new();
     public HeroSpec? Hero { get; set; }
 
+    /// <summary>
+    /// The reason the tower lens gives for a Tier 5 another Tower of the type holds: <c>locked</c> (the
+    /// game's <c>IsUpgradeLocked</c>, seen live in 58.2) or <c>tier_blocked</c> (<c>IsUpgradeBlocked</c>).
+    /// </summary>
+    public string Tier5TakenReason { get; set; } = "locked";
+
     /// <summary>The Hero the Profile has selected for new Matches; the hero screen shows it as "Selected".</summary>
     public string? SelectedHero { get; set; }
 

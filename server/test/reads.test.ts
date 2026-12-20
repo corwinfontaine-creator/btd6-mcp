@@ -79,7 +79,7 @@ describe('read tools', () => {
     });
     const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 2 } });
     expect(textOf(result)).toContain(
-      "middle 4 → 5 'MOAB Eliminator' 28,080 (tier5_taken: only one MOAB Eliminator per Match, and Bomb Shooter #1 has it);",
+      "middle 4 → 5 'MOAB Eliminator' 28,080 (tier5_taken: only one MOAB Eliminator per Match: Bomb Shooter #1 has it);",
     );
   });
 

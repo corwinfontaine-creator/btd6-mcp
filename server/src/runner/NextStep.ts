@@ -70,7 +70,7 @@ function rejected(details: Record<string, unknown>, tool: string): string {
     case 'tier_blocked':
       return 'The other Upgrade Paths block that Tier; get_tower shows which paths are open.';
     case 'tier5_taken':
-      return 'Only one Tower of a Tower Type may hold each Tier 5 in a Match; upgrade another Upgrade Path instead.';
+      return 'Only one Tower of a Tower Type may hold each Tier 5 in a Match; get_tower shows which Upgrade Paths are still open.';
     case 'ui_changed':
       return 'The game layout changed and the mod needs an update; nothing was pressed.';
     default:

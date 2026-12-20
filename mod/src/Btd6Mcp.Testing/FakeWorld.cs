@@ -884,10 +884,10 @@ public sealed class FakeWorld : IGameWorld
         var next = (int[])t.Tiers.Clone();
         next[path]++;
         if (next.Count(x => x > 0) > 2 || next.Count(x => x > 2) > 1) return RejectionReasons.TierBlocked;
-        // Like the game's IsUpgradeLocked (live, 58.2): one Tier 5 per Upgrade Path per Tower Type per
-        // Match, reported as locked, the same as a Profile lock.
+        // Like the game (live, 58.2): one Tier 5 per Upgrade Path per Tower Type per Match, reported
+        // the same as a Profile lock (IsUpgradeLocked), or as blocked when the spec says so.
         if (next[path] == 5 && _towers.Values.Any(o => o.Id != t.Id && o.Type == t.Type && o.Tiers[path] == 5))
-            return RejectionReasons.Locked;
+            return _spec.Tier5TakenReason;
         return null;
     }
 
@@ -895,7 +895,17 @@ public sealed class FakeWorld : IGameWorld
 
     // ---------------- Probe ----------------
 
-    public Capabilities Probe() => new(_spec.Degraded.ToDictionary(kv => kv.Key, kv => CapabilityStatus.Degraded(kv.Value)));
+    /// <summary>
+    /// What GameWorld always degrades, whatever the spec: the skin buttons are not pinned live
+    /// (research 07, "The hero select Screen"). A spec's <c>degraded</c> adds to these.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> AlwaysDegraded = new Dictionary<string, string>
+    {
+        [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
+    };
+
+    public Capabilities Probe() => new(AlwaysDegraded.Concat(_spec.Degraded.Where(kv => !AlwaysDegraded.ContainsKey(kv.Key)))
+        .ToDictionary(kv => kv.Key, kv => CapabilityStatus.Degraded(kv.Value)));
 
     // ---------------- scenario world operations ----------------
 

@@ -448,6 +448,20 @@ public class PlayingTests
         Assert.Equal("rejected_by_game", r.ErrorCode);
         Assert.Equal("tier5_taken", (string?)r.Body["error"]!["details"]!["reason"]);
         Assert.Equal(1, (int)r.Body["error"]!["details"]!["heldBy"]!);
+        Assert.Equal("Stopped at 0-4-0: only one Bomb Shooter middle 5 per Match: Bomb Shooter #1 has it.", (string?)r.Body["error"]!["message"]);
         Assert.Empty(rig.World.ActuatedActions);
+    }
+
+    [Fact]
+    public void A_taken_tier_5_the_game_reports_as_blocked_rather_than_locked_is_still_reported_as_taken()
+    {
+        // Which of IsUpgradeLocked and IsUpgradeBlocked refuses a taken Tier 5 is a belief (research 07).
+        var rig = new CoreRig(TwoBombs.Replace("\"screen\"", "\"tier5TakenReason\": \"tier_blocked\", \"screen\""));
+
+        var reply = rig.Send("observe", """{"lenses":["tower"],"args":{"tower":2}}""");
+
+        var middle = reply.Body["data"]!["tower"]!["paths"]![1]!;
+        Assert.Equal("tier5_taken", (string?)middle["reason"]);
+        Assert.Equal(1, (int)middle["heldBy"]!);
     }
 }

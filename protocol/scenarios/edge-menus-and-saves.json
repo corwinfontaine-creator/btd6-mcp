@@ -1,6 +1,6 @@
 {
   "name": "edge-menus-and-saves",
-  "description": "start_match refuses to overwrite a saved Match unless onSave is overwrite; continue_save resumes it; choose_hero routes to the hero Screen and refuses a locked Hero; a menu Plan inside a Match is wrong_screen suggesting quit.",
+  "description": "start_match refuses to overwrite a saved Match unless onSave is overwrite; continue_save resumes it; choose_hero routes to the hero Screen, where the game world refuses a locked Hero's tile; a menu Plan inside a Match is wrong_screen suggesting quit.",
   "tags": ["live"],
   "world": {
     "screen": "main_menu",
@@ -12,11 +12,11 @@
   },
   "steps": [
     { "call": "run", "body": { "plan": "choose_hero", "args": { "hero": "gwen" }, "waitMs": 25000 },
-      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "locked" } } } },
-      "actuated": [] },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "locked", "path": "hero:Gwendolin" } } } },
+      "actuated": ["OpenMenu", "PressButton"] },
     { "call": "run", "body": { "plan": "choose_hero", "args": { "hero": "quincy" }, "waitMs": 25000 },
       "expect": { "status": 200, "body": { "ok": true, "result": { "hero": "Quincy" }, "screen": { "id": "hero_select" } } },
-      "actuated": ["OpenMenu", "PressButton", "PressButton"] },
+      "actuated": ["PressButton", "PressButton"] },
     { "call": "run", "body": { "plan": "start_match", "args": { "map": "Monkey Meadow", "difficulty": "Easy" }, "waitMs": 25000 },
       "expect": { "status": 200, "body": { "ok": false, "error": { "code": "save_exists", "details": { "map": "Tutorial", "round": 23 } } } },
       "actuated": [] },

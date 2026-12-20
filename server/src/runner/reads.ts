@@ -13,6 +13,11 @@ function arr(v: unknown): Rec[] {
   return Array.isArray(v) ? (v as Rec[]) : [];
 }
 
+/** The wording of a taken Tier 5, the same as Core's TierFiveRule.Taken (the upgrade_tower refusal). */
+export function tier5Taken(tier5Name: string, towerTypeName: string, heldBy: number): string {
+  return `only one ${tier5Name} per Match: ${towerTypeName} #${heldBy} has it`;
+}
+
 function tower(data: Rec): string[] {
   const t = rec(data.tower);
   if (!t.id) return ['No such Tower.'];
@@ -27,7 +32,7 @@ function tower(data: Rec): string[] {
     // One Tier 5 per Upgrade Path per Tower Type per Match: name the Tower that holds it.
     const why =
       p.reason === 'tier5_taken' && p.heldBy !== undefined && p.heldBy !== null
-        ? `tier5_taken: only one ${p.nextName ?? `${name} Tier 5`} per Match, and ${spaced(String(t.type))} #${p.heldBy} has it`
+        ? `tier5_taken: ${tier5Taken(String(p.nextName ?? `${name} Tier 5`), spaced(String(t.type)), Number(p.heldBy))}`
         : (p.reason ?? 'blocked');
     return `${name} ${p.tier} → ${Number(p.tier) + 1}${label} ${num(Number(p.nextPrice))}${p.allowed ? '' : ` (${why})`}`;
   });

@@ -87,6 +87,14 @@ A special **Tower Type**, at most one per **Match**, that gains **Hero Levels** 
 A **Hero**'s progress from 1 to 20 within one **Match**.
 _Avoid_: Tier, rank
 
+**Selected Hero**:
+The **Hero** the **Profile** brings into new **Matches**, chosen on the hero select **Screen**. That **Screen**'s select button reads "Selected" while the **Hero** it shows already is the selected one.
+_Avoid_: Active hero, equipped hero
+
+**Hero Tile**:
+One **Hero**'s button in the list on the hero select **Screen**; pressing it shows that **Hero**'s details and select button. The mod names a tile by the **Hero**'s id (`hero:<towerId>`), since every tile shares one GameObject path.
+_Avoid_: Hero button, hero card
+
 **Targeting**:
 The rule a **Tower** uses to pick which bloon to attack (First, Last, Close, Strong, or a type-specific rule).
 _Avoid_: Target priority, AI mode

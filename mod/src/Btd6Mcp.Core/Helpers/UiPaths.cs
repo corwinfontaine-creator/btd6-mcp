@@ -26,9 +26,11 @@ public static class PurchaseKinds
 /// <summary>
 /// DATA, not game content (ADR 0006 is not touched): the GameObject paths and menu names the
 /// Plans press, and the popup texts they expect. A layout change after a game update is a fix
-/// here, found by live conformance. <see cref="MainMenu"/> and the hero select buttons were verified
-/// live (research 07); the other menu names are pinned from primary sources (research 07, "Menu
-/// names") and are unverified-live. Every shop, skin and defeat button path is still a PLACEHOLDER: GameWorld
+/// here, found by live conformance. <see cref="MainMenu"/> was verified live, and the hero select
+/// Screen's tile path, select button path and labels were read live with <c>ui_inspect</c> (research
+/// 07), but pressing a tile by its Hero's id has not been replayed live yet; the other menu names are
+/// pinned from primary sources (research 07, "Menu names") and are unverified-live. Every shop, skin
+/// and defeat button path is still a PLACEHOLDER: GameWorld
 /// reports those capabilities degraded (<see cref="CapabilityNames"/>) until a live run pins them.
 /// FakeWorld serves exactly these paths.
 /// </summary>
