@@ -1,5 +1,5 @@
 /** Text for the read tools' lens data (observe routes). */
-import { num, pos, spaced } from './words.js';
+import { num, pos, spaced, standing } from './words.js';
 
 type Rec = Record<string, unknown>;
 
@@ -16,7 +16,7 @@ function arr(v: unknown): Rec[] {
 function tower(data: Rec): string[] {
   const t = rec(data.tower);
   if (!t.id) return ['No such Tower.'];
-  const parts = [`${spaced(String(t.type))} #${t.id} ${t.tiers} at ${pos(rec(t.at) as { x: number; y: number })}.`];
+  const parts = [`${spaced(String(t.type))} #${t.id} ${standing(t)} at ${pos(rec(t.at) as { x: number; y: number })}.`];
   const options = (Array.isArray(t.targetingOptions) ? t.targetingOptions : []).map(String);
   parts.push(`Targeting ${t.targeting}${options.length > 0 ? ` (options: ${options.join(', ')})` : ''}${t.canTargetPoint ? '; takes a target point' : ''}.`);
   parts.push(`Sell ${num(Number(t.sell ?? 0))}.`);
@@ -26,7 +26,8 @@ function tower(data: Rec): string[] {
     const label = p.nextName ? ` '${p.nextName}'` : '';
     return `${name} ${p.tier} → ${Number(p.tier) + 1}${label} ${num(Number(p.nextPrice))}${p.allowed ? '' : ` (${p.reason ?? 'blocked'})`}`;
   });
-  if (paths.length > 0) parts.push(`Upgrades: ${paths.join('; ')}.`);
+  // A Hero has no Upgrade Paths, whatever the lens sends.
+  if (paths.length > 0 && typeof t.level !== 'number') parts.push(`Upgrades: ${paths.join('; ')}.`);
   const abilities = arr(t.abilities).map(
     (a) => `${a.name ?? a.id} ${a.ready ? 'ready' : `in ${num(Number(a.cooldownRemainingSec ?? 0))} s`}${a.needsPosition ? ' (needs at)' : ''}`,
   );

@@ -89,3 +89,10 @@ Not yet verified live, and degraded until it is:
 - Powers and Insta Monkeys (prime, then commit);
 - Hero Panels;
 - recovery from a stuck menu.
+
+## Heroes in live play, 2026-12-19 (protocol 1.3, BTD6 58.2, Hard CHIMPS, Quincy level 16)
+
+- **A Hero's Tower model carries its Hero Level as the top Tier.** Read as Tiers, Quincy at level 16 came out as `16-0-0`, with a "top 16 → 17" upgrade costing 0. From protocol 1.4 a Hero reports Tiers `0-0-0`, a `level`, no Upgrade Paths and no next prices.
+- **The game answers Hero Panel reads for every Hero.** `GetGeraldoShopInventory` returned Geraldo's whole stock and `UpdateTsmThemeInfo` returned `ZephyrStance` for Quincy, who has neither (Geraldo was not even unlocked). `ZephyrStance` is the `TSMThemeZephyrSense` toggle of the `ZephyrSenseToggle` tower behaviour, not a Quincy control. The shop is now listed only for Geraldo, and selection-menu entries only for a Hero whose model names a theme of its own (`towerSelectionMenuThemeId`, not the default). That second gate is not yet verified live.
+- **`level_up` works for every Hero:** it bought Quincy 16 → 17 for 6,590 Cash.
+- **Ability ids are model names** (`AbilityModel_StormOfArrowsAbility`); `use_ability` now also returns the display name `get_tower` shows.

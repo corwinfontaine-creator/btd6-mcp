@@ -234,6 +234,20 @@ public class PlayingTests
     }
 
     [Fact]
+    public void Waiting_for_a_round_end_when_no_round_is_running_answers_at_once()
+    {
+        // Live, 58.2: a short Round ended before wait_for arrived (a fresh MCP server had no seq to
+        // send), and the wait hung until its 600 s deadline. Between Rounds there is nothing to wait for.
+        var rig = Rig();
+        Assert.True(rig.Run("play_round").Ok);
+
+        var r = rig.Run("await", """{"until":"round_end"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("no_round_running", (string?)r.Result!["ended"]);
+    }
+
+    [Fact]
     public void Sell_reports_the_refund()
     {
         var rig = Rig(World.Replace("\"track\"", "\"towers\": [{\"id\": 7, \"type\": \"DartMonkey\", \"at\": {\"x\": -40, \"y\": 20}, \"invested\": 255}], \"track\""));

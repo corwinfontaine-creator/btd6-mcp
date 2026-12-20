@@ -25,7 +25,7 @@ public class DispatcherBasicsTests
         var reply = rig.Send("hello", "{}");
 
         Assert.Equal(200, reply.Status);
-        Assert.Equal("1.3", (string?)reply.Body["protocol"]);
+        Assert.Equal("1.4", (string?)reply.Body["protocol"]);
         Assert.Equal("s-test", (string?)reply.Body["session"]);
         var plans = reply.Body["plans"]!.AsArray();
         Assert.Contains(plans, p => (string?)p!["name"] == "place_tower" && (string?)p["kind"] == "action");

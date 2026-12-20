@@ -29,6 +29,19 @@ const tack8 = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 const quincy = (level: number, o: Record<string, unknown> = {}) => ({ type: 'Quincy', towerId: 3, level, ...o });
+/** The Hero as a Tower on the board: a Hero Level, no Tiers and no upgrade prices (C# TowerView.Level). */
+const quincy5882 = (level: number, o: Record<string, unknown> = {}) => ({
+  id: 5882,
+  type: 'Quincy',
+  tiers: '0-0-0',
+  level,
+  at: { x: 0, y: 60 },
+  targeting: 'First',
+  next: [null, null, null],
+  sell: 378,
+  abilitiesReady: [],
+  ...o,
+});
 
 interface Row {
   name: string;
@@ -102,6 +115,18 @@ const ROWS: Row[] = [
     text: 'Round 12 done. Lives 97 (lost 3). Cash 100 → 130. Round 13 next. Dart Monkey #7 is now 1-0-0. Gone: Tack Shooter #8.',
   },
   {
+    name: 'waiting when no Round is running says so instead of claiming a Round started',
+    before: { cash: 2000, round: 88, towers: [dart7()] },
+    tool: 'wait_for',
+    args: { until: 'round_end' },
+    plan: 'await',
+    after: inMatch({
+      result: { round: 87, ended: 'no_round_running' },
+      board: { cash: 2000, round: 88, towers: [dart7()] },
+    }),
+    text: 'No Round is running: Round 87 was the last to finish. Call play_round or start_round to start Round 88.',
+  },
+  {
     name: 'victory ends the Round Report without a next Round',
     before: { cash: 5000, lives: 5, round: 100, towers: [dart7({ next: [null, null, null] })] },
     tool: 'play_round',
@@ -118,6 +143,18 @@ const ROWS: Row[] = [
     plan: 'restart',
     after: inMatch({ matchId: 'm-8b2c', result: { restarted: true }, board: { cash: 650, round: 6, towers: [] } }),
     text: 'Restarted. Match m-8b2c: Monkey Meadow, Hard, CHIMPS. Round 6 of 100 next. Cash 650, Lives 1. No Towers.',
+  },
+  {
+    name: 'an Ability is named as get_tower names it, not by its model id',
+    before: { cash: 650, towers: [quincy5882(17)], hero: quincy(17, { towerId: 5882 }) },
+    tool: 'use_ability',
+    args: { tower: 5882, ability: 'storm' },
+    plan: 'use_ability',
+    after: inMatch({
+      result: { tower: 5882, ability: 'AbilityModel_StormOfArrowsAbility', name: 'Storm of Arrows' },
+      board: { cash: 650, towers: [quincy5882(17)], hero: quincy(17, { towerId: 5882 }) },
+    }),
+    text: 'Used Storm of Arrows of Quincy #5882.',
   },
   {
     name: 'nothing changed: only the outcome',
@@ -159,6 +196,16 @@ describe('Narrator diff table', () => {
       'Match m-7f3a: Monkey Meadow, Hard, CHIMPS. Round 6 of 100 running. Cash 700, Lives 1. Towers: Dart Monkey #7 0-0-0 at (-40, 20), Tack Shooter #8 0-0-0 at (30, -10). Hero Quincy level 2. Since the last report: New: Tack Shooter #8 at (30, -10).',
     );
     expect(second.structuredContent).toMatchObject({ board: { cash: 700 }, match: { id: 'm-7f3a' } });
+  });
+
+  it('get_match shows the Hero with its Hero Level, never Tiers', async () => {
+    fake = new FakeBridge();
+    h = await connect({ bridge: fake });
+    fake.expect({ endpoint: 'observe', reply: inMatch({ board: { towers: [dart7(), quincy5882(17)], hero: quincy(17, { towerId: 5882 }) } }) });
+    const result = await h.client.callTool({ name: 'get_match', arguments: {} });
+    expect(textOf(result)).toBe(
+      'Match m-7f3a: Monkey Meadow, Hard, CHIMPS. Round 6 of 100 next. Cash 650, Lives 1. Towers: Dart Monkey #7 0-0-0 at (-40, 20), Quincy #5882 level 17 at (0, 60). Hero Quincy level 17.',
+    );
   });
 
   it('keeps boards per Match id: a report in another Match does not reset this one', async () => {

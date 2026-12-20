@@ -236,15 +236,16 @@ public sealed class FakeWorld : IGameWorld
     }
 
     private TowerView TowerView(Tower t) => new(t.Id, t.Type, Tiers(t), t.At, t.Targeting,
-        Enumerable.Range(0, 3).Select(p => NextPrice(t, p) is { } price && Blocked(t, p) is null ? (double?)price : null).ToList(),
+        Enumerable.Range(0, 3).Select(p => !IsHero(t) && NextPrice(t, p) is { } price && Blocked(t, p) is null ? (double?)price : null).ToList(),
         SellValue(t),
         AbilitiesOf(t).Where(a => !t.Cooldown.TryGetValue(a.Id, out var c) || c <= 0).Select(a => a.Id).ToList(),
-        t.ParagonDegree);
+        t.ParagonDegree,
+        IsHero(t) ? _hero!.Level : null);
 
     private TowerDetailView Detail(Tower t)
     {
         var type = TypeOf(t.Type);
-        var paths = Enumerable.Range(0, 3).Select(p =>
+        var paths = Enumerable.Range(0, IsHero(t) ? 0 : 3).Select(p =>
         {
             var price = NextPrice(t, p);
             var blocked = Blocked(t, p);
@@ -264,7 +265,7 @@ public sealed class FakeWorld : IGameWorld
                 var cd = t.Cooldown.TryGetValue(a.Id, out var c) ? c : 0;
                 return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.NeedsPosition);
             }).ToList(),
-            SellValue(t), type?.CanTargetPoint ?? false, paragon);
+            SellValue(t), type?.CanTargetPoint ?? false, paragon, IsHero(t) ? _hero!.Level : null);
     }
 
     private static string PathLabel(int p) => p switch { 0 => "top", 1 => "middle", _ => "bottom" };
@@ -294,10 +295,32 @@ public sealed class FakeWorld : IGameWorld
 
     /// <summary>The Hero Panel shop control selling the Geraldo item with this bare name.</summary>
     private HeroPanelControl? ShopControl(string itemName) =>
-        _hero?.Panel.FirstOrDefault(x => x.Kind == HeroPanelKinds.ShopItem && x.Id == HeroPanelIds.ShopItem(itemName));
+        _hero is null ? null : HeroPanel().FirstOrDefault(x => x.Kind == HeroPanelKinds.ShopItem && x.Id == HeroPanelIds.ShopItem(itemName));
+
+    private double? LevelUpPrice() => _hero!.Level >= 20 ? null : _hero.LevelUpPrice;
 
     private HeroView HeroView(bool withPanel) =>
-        new(_hero!.Type, _hero.TowerId, _hero.Level, _hero.Level >= 20 ? null : _hero.LevelUpPrice, withPanel ? _hero.Panel : null);
+        new(_hero!.Type, _hero.TowerId, _hero.Level, LevelUpPrice(), withPanel ? HeroPanel() : null);
+
+    /// <summary>
+    /// The Hero Panel as GameWorld builds it: <c>level_up</c> for every Hero, Geraldo's shop
+    /// only for Geraldo, then the Hero's own controls.
+    /// </summary>
+    private List<HeroPanelControl> HeroPanel()
+    {
+        var panel = new List<HeroPanelControl>();
+        var cash = _match?.Cash ?? 0;
+        if (LevelUpPrice() is double p)
+            panel.Add(new HeroPanelControl(HeroPanelIds.LevelUp, HeroPanelKinds.Button, "Level up", p <= cash, p,
+                p <= cash ? null : RejectionReasons.CannotAfford));
+        else
+            panel.Add(new HeroPanelControl(HeroPanelIds.LevelUp, HeroPanelKinds.Button, "Level up", false, null, RejectionReasons.TierBlocked));
+        if (_hero!.Type == HeroTypes.Geraldo) panel.AddRange(_spec.GeraldoShop);
+        panel.AddRange(_hero.Panel);
+        return panel;
+    }
+
+    private bool IsHero(Tower t) => _hero is not null && _hero.TowerId == t.Id;
 
     private InventoryView Inventory() => new(
         _powers.Select(kv => new OwnedPower(kv.Key, kv.Value)).ToList(),
@@ -478,7 +501,7 @@ public sealed class FakeWorld : IGameWorld
             case Primitive.PanelControl pc:
             {
                 if (!inMatch || _hero?.TowerId != pc.TowerId) return No(RejectionReasons.Other, "no hero");
-                var control = _hero.Panel.FirstOrDefault(x => x.Id == pc.Control);
+                var control = HeroPanel().FirstOrDefault(x => x.Id == pc.Control);
                 if (control is null) return No(RejectionReasons.UiChanged);
                 // Like GameWorld: a Geraldo item is placed only through Prime then Commit (ADR 0004).
                 if (control.Kind == HeroPanelKinds.ShopItem) return No(RejectionReasons.Other, "unknown Hero Panel control " + pc.Control);
@@ -488,6 +511,7 @@ public sealed class FakeWorld : IGameWorld
                     if (m!.Cash < price) return No(RejectionReasons.CannotAfford);
                     m.Cash -= price;
                 }
+                if (control.Id == HeroPanelIds.LevelUp) LevelUpHero(m!.Round0 + 1);
                 return Ok(pc.TowerId);
             }
             case Primitive.Prime pr:
@@ -789,11 +813,7 @@ public sealed class FakeWorld : IGameWorld
         m.Cash += m.Spec.RoundCash;
         _journal.Append(GameEvents.RoundEnded, round);
         m.Round0++;
-        if (_hero is { TowerId: not null } h && h.Level < 20)
-        {
-            h.Level++;
-            _journal.Append(GameEvents.HeroLevelled, round, new JsonObject { ["level"] = h.Level });
-        }
+        if (_hero is { TowerId: not null }) LevelUpHero(round);
         if (m.Round0 > m.End0 && !m.Freeplay)
         {
             _journal.Append(GameEvents.Victory, round);
@@ -801,6 +821,13 @@ public sealed class FakeWorld : IGameWorld
             return;
         }
         if (m.AutoStart) StartRound(m);
+    }
+
+    private void LevelUpHero(int round)
+    {
+        if (_hero is not { } h || h.Level >= 20) return;
+        h.Level++;
+        _journal.Append(GameEvents.HeroLevelled, round, new JsonObject { ["level"] = h.Level });
     }
 
     private void TransitionTo(string screen)

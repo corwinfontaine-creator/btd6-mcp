@@ -9,7 +9,7 @@
  */
 import { z } from 'zod';
 
-export const PROTOCOL_VERSION = '1.3';
+export const PROTOCOL_VERSION = '1.4';
 export const PROTOCOL_HEADER = 'X-Btd6Mcp-Protocol';
 export const DEFAULT_PORT = 7643;
 export const MAX_WAIT_MS = 25_000;
@@ -146,6 +146,8 @@ export const TowerView = z.looseObject({
   sell: z.number(),
   abilitiesReady: z.array(z.string()),
   paragonDegree: opt(z.number().int()),
+  /** The Hero Level; set only for the Hero, which has no Tiers (its tiers are "0-0-0"). */
+  level: opt(z.number().int()),
 });
 export type TowerView = z.infer<typeof TowerView>;
 

@@ -10,7 +10,9 @@ namespace Btd6Mcp.Game.World;
 /// <summary>
 /// The <c>hero</c> lens: the Hero Level, the Cash price of the next one, and the Hero Panel as a
 /// generic list of controls, with ids shaped as <see cref="HeroPanelIds"/> says. All read live;
-/// no hero data is hardcoded (ADR 0006).
+/// no hero data is hardcoded (ADR 0006). The game answers some of these reads for every Hero
+/// (a Geraldo shop stock and selection-menu entries showed for Quincy in 58.2), so each source
+/// is listed only for the Hero that owns it.
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -24,6 +26,7 @@ public sealed partial class GameWorld
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.GetCorvusSpellStatus), 2),
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.GetGeraldoShopInventory), 1),
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.UpdateTsmThemeInfo), 1),
+            Need.Of<Il2CppAssets.Scripts.Models.Towers.TowerModel>(nameof(Il2CppAssets.Scripts.Models.Towers.TowerModel.towerSelectionMenuThemeId)),
             Need.Of<CorvusManager>(nameof(CorvusManager.LookupSpellByType), 1),
             Need.Of<GeraldoShopInventory>(nameof(GeraldoShopInventory.GetModifiedCost), 2),
             Need.Of<GeraldoShopInventory>(nameof(GeraldoShopInventory.StockItems)));
@@ -67,7 +70,7 @@ public sealed partial class GameWorld
             panel.Add(new HeroPanelControl(HeroPanelIds.LevelUp, HeroPanelKinds.Button, "Level up", false, null, RejectionReasons.TierBlocked));
 
         AddCorvusSpells(panel, bridge, input);
-        AddGeraldoShop(panel, bridge, input, cash, tts);
+        if (tts.Def.baseId == HeroTypes.Geraldo) AddGeraldoShop(panel, bridge, input, cash, tts);
         AddSelectionMenuButtons(panel, bridge, tts);
         return panel;
     }
@@ -108,10 +111,14 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// Buttons the Tower's selection menu theme exposes (Rosalia modes, stance toggles and the like),
-    /// from the game's own <c>UpdateTsmThemeInfo</c>. Unverified: research §4 Q21.
+    /// from the game's own <c>UpdateTsmThemeInfo</c>. Listed only when the Hero's own model names a
+    /// selection menu theme of its own (<c>towerSelectionMenuThemeId</c>): in 58.2 the game answered
+    /// <c>ZephyrStance</c>, the <c>TSMThemeZephyrSense</c> toggle of the <c>ZephyrSenseToggle</c>
+    /// behaviour, for Quincy, who has the default theme. Unverified: research §4 Q21.
     /// </summary>
     private static void AddSelectionMenuButtons(List<HeroPanelControl> panel, UnityToSimulation bridge, TowerToSimulation tts)
     {
+        if (!HasOwnSelectionMenuTheme(tts)) return;
         Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppAssets.Scripts.Models.TowerSelectionMenuTheme.TSMInfoModel>? info;
         try
         {
@@ -127,5 +134,11 @@ public sealed partial class GameWorld
             if (string.IsNullOrEmpty(entry.Key)) continue;
             panel.Add(new HeroPanelControl(HeroPanelIds.UiPrefix + entry.Key, HeroPanelKinds.Mode, GameAccess.Localize(entry.Key), true));
         }
+    }
+
+    private static bool HasOwnSelectionMenuTheme(TowerToSimulation tts)
+    {
+        var theme = tts.Def.towerSelectionMenuThemeId;
+        return !string.IsNullOrEmpty(theme) && !theme.EndsWith("Default", StringComparison.OrdinalIgnoreCase);
     }
 }

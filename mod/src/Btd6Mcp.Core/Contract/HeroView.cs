@@ -25,6 +25,13 @@ public sealed record HeroPanelControl(
     double? Price = null,
     string? Reason = null);
 
+/// <summary>Hero Tower Type ids the Hero Panel depends on.</summary>
+public static class HeroTypes
+{
+    /// <summary>The only Hero with a shop; the game holds a shop stock for every player whatever the Hero.</summary>
+    public const string Geraldo = "Geraldo";
+}
+
 /// <summary>Values of <see cref="HeroPanelControl.Kind"/>.</summary>
 public static class HeroPanelKinds
 {

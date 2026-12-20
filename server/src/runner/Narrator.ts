@@ -7,7 +7,7 @@
  */
 import type { BoardView, Envelope, ErrorBody, Hello, TowerView } from '../protocol/types.js';
 import { hint } from './NextStep.js';
-import { PATH_NAMES, PURCHASE_KINDS, article, currency, num, place, pos, spaced } from './words.js';
+import { PATH_NAMES, PURCHASE_KINDS, article, currency, num, place, pos, spaced, standing } from './words.js';
 
 export interface Call {
   tool: string;
@@ -89,7 +89,7 @@ function intro(env: Envelope, b: BoardView): string[] {
   if (env.screen.id === 'defeat') parts.push('Defeat.');
   parts.push(roundLine(env, b, true));
   parts.push(`Cash ${num(b.cash)}, Lives ${num(b.lives)}.`);
-  parts.push(b.towers.length === 0 ? 'No Towers.' : `Towers: ${b.towers.map((t) => `${towerName(t)} ${t.tiers} at ${pos(t.at)}`).join(', ')}.`);
+  parts.push(b.towers.length === 0 ? 'No Towers.' : `Towers: ${b.towers.map((t) => `${towerName(t)} ${standing(t)} at ${pos(t.at)}`).join(', ')}.`);
   if (b.hero) parts.push(`Hero ${spaced(b.hero.type)} level ${b.hero.level}.`);
   return parts;
 }
@@ -142,7 +142,7 @@ function explainedCash(result: Result): number | undefined {
 
 function deltas(call: Call, env: Envelope, result: Result, prev: BoardView, b: BoardView): string[] {
   const parts: string[] = [];
-  const roundReport = ROUND_TOOLS.has(call.tool) && typeof result.ended === 'string';
+  const roundReport = ROUND_TOOLS.has(call.tool) && typeof result.ended === 'string' && result.ended !== 'no_round_running';
   if (roundReport) {
     const lost = n(result.livesLost) ?? prev.lives - b.lives;
     parts.push(`Lives ${num(b.lives)} (lost ${num(lost)}).`);
@@ -265,8 +265,11 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
     }
     case 'use_ability': {
       const t = byId(n(args.tower));
-      const ability = s(result.ability) ?? s(args.ability);
-      return [`Used ${ability ? spaced(ability) : 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}.`];
+      // The display name get_tower shows; the id is the game's model name.
+      const name = s(result.name);
+      const id = s(result.ability) ?? s(args.ability);
+      const ability = name ?? (id ? spaced(id) : undefined);
+      return [`Used ${ability ?? 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}.`];
     }
     case 'use_hero_panel':
       return [`Used ${spaced(s(result.control) ?? s(args.control) ?? 'the control')}${args.item ? ` (${spaced(String(args.item))})` : ''}.`];
@@ -278,6 +281,8 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       if (result.ended === 'victory') return [`Victory: Round ${round} done, the Match is won.`];
       if (result.ended === 'defeat') return [`Defeat on Round ${round}.`];
       if (result.ended === 'round_end') return [`Round ${round} done.`];
+      if (result.ended === 'no_round_running')
+        return [`No Round is running: Round ${round} was the last to finish. Call play_round or start_round to start Round ${b?.round ?? (round ?? 0) + 1}.`];
       if (b) return [`Round ${b.round} started.`];
       return [];
     }

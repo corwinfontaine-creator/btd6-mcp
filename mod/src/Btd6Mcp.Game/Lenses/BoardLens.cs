@@ -72,9 +72,12 @@ public sealed partial class GameWorld
 
     private static TowerView TowerViewOf(TowerToSimulation tts)
     {
+        // A Hero has a Hero Level, not Tiers: the game keeps it in the model's top Tier (live, 58.2).
+        var hero = tts.hero;
         var next = new double?[3];
-        for (var path = 0; path < 3; path++)
-            next[path] = NextUpgradePrice(tts, path);
+        if (hero == null)
+            for (var path = 0; path < 3; path++)
+                next[path] = NextUpgradePrice(tts, path);
 
         var ready = new List<string>();
         var abilities = tts.Abilities;
@@ -86,13 +89,14 @@ public sealed partial class GameWorld
         return new TowerView(
             Id: tts.Id.Id,
             Type: tts.Def.baseId,
-            Tiers: GameAccess.TiersOf(tts),
+            Tiers: hero == null ? GameAccess.TiersOf(tts) : HeroTiers,
             At: GameAccess.PositionOf(tts),
             Targeting: TargetingOf(tts),
             Next: next,
             Sell: Math.Floor(tts.sellFor),
             AbilitiesReady: ready,
-            ParagonDegree: tts.IsParagon ? ParagonDegreeOf(tts) : null);
+            ParagonDegree: tts.IsParagon ? ParagonDegreeOf(tts) : null,
+            Level: hero?.level);
     }
 
     /// <summary>

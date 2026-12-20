@@ -79,6 +79,32 @@ describe('read tools', () => {
     );
   });
 
+  it('get_tower on a Hero gives its Hero Level and no Tiers or Upgrade Paths', async () => {
+    await start();
+    fake.expect({
+      endpoint: 'observe',
+      reply: withData(inMatch(), {
+        tower: {
+          id: 5882,
+          type: 'Quincy',
+          tiers: '0-0-0',
+          level: 17,
+          at: { x: 0, y: 60 },
+          targeting: 'First',
+          targetingOptions: ['First', 'Last'],
+          paths: [],
+          abilities: [{ id: 'AbilityModel_StormOfArrowsAbility', name: 'Storm of Arrows', ready: true, cooldownRemainingSec: 0, needsPosition: false }],
+          sell: 378,
+        },
+        hero: { type: 'Quincy', towerId: 5882, level: 17, levelUpPrice: 7520, panel: [{ id: 'level_up', kind: 'button', label: 'Level up', available: false, price: 7520, reason: 'cannot_afford' }] },
+      }),
+    });
+    const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 5882 } });
+    expect(textOf(result)).toMatch(
+      /^Quincy #5882 level 17 at \(0, 60\)\. Targeting First \(options: First, Last\)\. Sell 378\. Abilities: Storm of Arrows ready\. Hero Level 17, next level 7,520\. Hero Panel: level_up \(button: Level up, 7,520, unavailable: cannot_afford\)\. /,
+    );
+  });
+
   it('list_tower_types can leave out locked ones', async () => {
     await start();
     const types = [
