@@ -39,7 +39,7 @@ function tower(data: Rec): string[] {
   // A Hero has no Upgrade Paths, whatever the lens sends.
   if (paths.length > 0 && typeof t.level !== 'number') parts.push(`Upgrades: ${paths.join('; ')}.`);
   const abilities = arr(t.abilities).map(
-    (a) => `${a.name ?? a.id} ${a.ready ? 'ready' : `in ${num(Number(a.cooldownRemainingSec ?? 0))} s`}${a.needsPosition ? ' (needs at)' : ''}`,
+    (a) => `${a.name ?? a.id} ${a.ready ? 'ready' : `in ${num(Number(a.cooldownRemainingSec ?? 0))} s`}${abilityTarget(a)}`,
   );
   parts.push(abilities.length > 0 ? `Abilities: ${abilities.join('; ')}.` : 'No Abilities.');
   const paragon = rec(t.paragon);
@@ -145,5 +145,21 @@ export function readLead(tool: string, data: Rec, args: Rec): string[] {
       return ui(data);
     default:
       return [];
+  }
+}
+
+/** What an Ability needs after the press (its Ability Target), as get_tower says it. */
+function abilityTarget(a: Record<string, unknown>): string {
+  switch (a.target) {
+    case 'tower': {
+      const valid = Array.isArray(a.validTargets) ? a.validTargets.map((id) => `#${id}`) : [];
+      return valid.length > 0 ? ` (needs a Tower: ${valid.join(', ')})` : ' (needs a Tower: pass onTower)';
+    }
+    case 'position':
+      return ' (needs a position: pass at)';
+    case 'other':
+      return ` (target not supported yet${typeof a.inputMode === 'string' ? `: ${a.inputMode}` : ''})`;
+    default:
+      return '';
   }
 }

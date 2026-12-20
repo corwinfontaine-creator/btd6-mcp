@@ -62,6 +62,7 @@ export const REJECTION_REASONS = [
   'tower_limit',
   'tier_blocked',
   'tier5_taken',
+  'invalid_target',
   'ui_changed',
   'other',
 ] as const;

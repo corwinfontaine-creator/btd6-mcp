@@ -229,6 +229,13 @@ const ROWS: Row[] = [
     text: 'The game refused (not_ready): Not ready. Board: round 6, lives 1, cash 650. It is not ready yet; get_tower shows the cooldown.',
   },
   {
+    name: 'an Ability Target the game refused',
+    tool: 'use_ability',
+    args: { tower: 3, onTower: 9 },
+    reply: inMatch({ error: error('rejected_by_game', 'The game refused Overclock on Tower #9.', { reason: 'invalid_target', tower: 3, validTargets: [3, 5] }) }),
+    text: 'The game refused (invalid_target): The game refused Overclock on Tower #9. Board: round 6, lives 1, cash 650. Pick a valid target (#3, #5); get_tower with tower 3 lists them.',
+  },
+  {
     name: 'a popup button that would not press',
     tool: 'dismiss_popup',
     args: { button: 'Continue', userDecision: true },

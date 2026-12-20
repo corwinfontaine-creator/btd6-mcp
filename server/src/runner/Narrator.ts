@@ -269,7 +269,11 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       const name = s(result.name);
       const id = s(result.ability) ?? s(args.ability);
       const ability = name ?? (id ? spaced(id) : undefined);
-      return [`Used ${ability ?? 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}.`];
+      // The Tower it went on: the one the game buffed, as the result names it.
+      const onId = n(result.onTower) ?? n(args.onTower);
+      const on = onId === undefined ? undefined : byId(onId);
+      const target = onId !== undefined ? ` on ${on ? towerName(on) : `Tower #${onId}`}` : result.at || args.at ? ` at ${pos((result.at ?? args.at) as { x: number; y: number })}` : '';
+      return [`Used ${ability ?? 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}${target}.`];
     }
     case 'use_hero_panel':
       return [`Used ${spaced(s(result.control) ?? s(args.control) ?? 'the control')}${args.item ? ` (${spaced(String(args.item))})` : ''}.`];

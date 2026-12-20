@@ -13,8 +13,14 @@
       "description": "Ability id or name from get_tower; omit when the Tower has only one.",
       "type": "string"
     },
+    "onTower": {
+      "description": "Tower Id of the target, for Abilities that need a Tower (get_tower lists the valid ones), such as Overclock.",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
     "at": {
-      "description": "World Position, for Abilities that need one.",
+      "description": "World Position, for Abilities that need a position; for one that needs a Tower, the Tower under it.",
       "type": "object",
       "properties": {
         "x": {

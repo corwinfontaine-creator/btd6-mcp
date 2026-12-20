@@ -241,11 +241,12 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'use_ability',
     title: 'Use an Ability',
     description:
-      'Use when activating a ready Ability of a Tower. Screen: in a Match. Returns whether it fired and the Turn Report.',
+      'Use when activating a ready Ability of a Tower. Screen: in a Match. If get_tower says the Ability needs a Tower, pass onTower; if it needs a position, pass at. Returns whether it fired and the Turn Report.',
     input: z.object({
       tower,
       ability: z.string().optional().describe('Ability id or name from get_tower; omit when the Tower has only one.'),
-      at: at.optional().describe('World Position, for Abilities that need one.'),
+      onTower: tower.optional().describe('Tower Id of the target, for Abilities that need a Tower (get_tower lists the valid ones), such as Overclock.'),
+      at: at.optional().describe('World Position, for Abilities that need a position; for one that needs a Tower, the Tower under it.'),
     }),
     annotation: '-',
     route: { kind: 'run', plan: 'use_ability' },

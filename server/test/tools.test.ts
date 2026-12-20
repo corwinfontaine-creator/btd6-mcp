@@ -60,7 +60,7 @@ const KEY_PARAMS: Record<string, string[]> = {
   upgrade_tower: ['tower', 'to'],
   sell_tower: ['tower'],
   set_targeting: ['tower', 'targeting', 'at'],
-  use_ability: ['tower', 'ability', 'at'],
+  use_ability: ['tower', 'ability', 'onTower', 'at'],
   use_hero_panel: ['control', 'item', 'at', 'onTower'],
   use_power: ['power', 'at', 'onTower'],
   place_insta_monkey: ['towerType', 'tiers', 'at'],
