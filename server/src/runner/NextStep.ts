@@ -84,8 +84,14 @@ function rejected(details: Record<string, unknown>, tool: string): string {
     case 'tier5_taken':
       return 'Only one Tower of a Tower Type may hold each Tier 5 in a Match; get_tower shows which Upgrade Paths are still open.';
     case 'ui_changed':
-      // Research 10 section 2.1: the game enters power mode only while the real pointer is over the map.
-      if (tool === 'use_power') return 'Ask the user to move the mouse over the map in the game window, then retry.';
+      if (tool === 'use_power') {
+        // The mod's own words say which: no Power button (the Powers menu is closed), or, research 10
+        // section 2.1, a prime that did not take (the game enters power mode only while the real
+        // pointer is over the map). Anything else (the game models the Power differently) needs a mod update.
+        const raw = typeof details.raw === 'string' ? details.raw : '';
+        if (raw.includes('open the Powers menu')) return 'Ask the user to open the Powers menu in the game, then retry.';
+        if (raw.includes('pointer')) return 'Ask the user to move the mouse over the map in the game window, then retry.';
+      }
       // dismiss_popup on a page with no button: the mod knows no handler, so the user clicks through it.
       if (tool === 'dismiss_popup' && Array.isArray(details.buttons) && details.buttons.length === 0) return answerPopup([], '');
       return 'The game layout changed and the mod needs an update; nothing was pressed.';

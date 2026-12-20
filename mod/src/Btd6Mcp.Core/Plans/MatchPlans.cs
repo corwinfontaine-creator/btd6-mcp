@@ -542,11 +542,12 @@ internal static class MatchPlans
 
         var after = Owned(ctx, id);
         // The game takes a Power off the Profile in its own success handler, and may not in a mode
-        // that does not spend the Profile (research 10 §2.4): one or none is reported, more is not hidden.
-        if (before - after is not (0 or 1))
-            throw Errors.Rejected(RejectionReasons.Other, $"The game used {id} but the Profile went from {before} to {after}, not down by one.",
-                new JsonObject { ["power"] = id, ["ownedBefore"] = before, ["ownedAfter"] = after });
+        // that does not spend the Profile (research 10 §2.4): one or none is expected. The game did
+        // use it, so any other change is reported with the success, never as a refusal that
+        // would invite a retry spending another.
         var result = new JsonObject { ["power"] = id, ["input"] = cls, ["used"] = 1, ["consumed"] = before - after, ["remaining"] = after };
+        if (before - after is not (0 or 1))
+            result["anomaly"] = $"The Profile went from {before} to {after}, not down by one or unchanged.";
         // Only what the game itself reports as where it went: never the point asked for, echoed.
         if (cls == PowerInputClasses.Placement)
         {

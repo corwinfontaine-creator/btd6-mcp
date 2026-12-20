@@ -229,6 +229,18 @@ const ROWS: Row[] = [
     text: 'Used Monkey Boost. The game did not take it off the Profile (3 left).',
   },
   {
+    name: 'a Power used with an odd Profile change reports the change with the use',
+    before: { cash: 650, towers: [dart7()] },
+    tool: 'use_power',
+    args: { power: 'MonkeyBoost' },
+    plan: 'use_power',
+    after: inMatch({
+      result: { power: 'MonkeyBoost', input: 'instant', used: 1, consumed: 2, remaining: 1, anomaly: 'The Profile went from 3 to 1, not down by one or unchanged.' },
+      board: { cash: 650, towers: [dart7()] },
+    }),
+    text: 'Used Monkey Boost. 1 left. The Profile went from 3 to 1, not down by one or unchanged.',
+  },
+  {
     name: 'nothing changed: only the outcome',
     before: { cash: 650, towers: [dart7()] },
     tool: 'set_speed',

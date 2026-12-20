@@ -301,7 +301,9 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       const left = n(result.remaining);
       // The game takes a Power off the Profile itself, and some modes (Sandbox) may not.
       const profile = result.consumed === 0 ? ` The game did not take it off the Profile${left !== undefined ? ` (${num(left)} left)` : ''}.` : left !== undefined ? ` ${num(left)} left.` : '';
-      return [`Used ${name}${where}${caveat}.${profile}`];
+      // A Profile change the mod did not expect, reported with the use (never as a refusal).
+      const anomaly = s(result.anomaly) ? ` ${s(result.anomaly)}` : '';
+      return [`Used ${name}${where}${caveat}.${profile}${anomaly}`];
     }
     case 'play_round':
     case 'wait_for': {

@@ -322,9 +322,32 @@ const ROWS: Row[] = [
     reply: inMatch({
       error: error('rejected_by_game', 'The game did not prime RoadSpikes: the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu. Nothing was used.', {
         reason: 'ui_changed', power: 'RoadSpikes', input: 'track',
+        raw: 'the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu',
       }),
     }),
     text: 'The game refused (ui_changed): The game did not prime RoadSpikes: the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu. Nothing was used. Board: round 6, lives 1, cash 650. Ask the user to move the mouse over the map in the game window, then retry.',
+  },
+  {
+    name: 'a Power with no button to press asks for the Powers menu, not the mouse',
+    tool: 'use_power',
+    args: { power: 'MonkeyBoost' },
+    reply: inMatch({
+      error: error('rejected_by_game', 'The game did not prime MonkeyBoost: no Power button for MonkeyBoost (open the Powers menu first). Nothing was used.', {
+        reason: 'ui_changed', power: 'MonkeyBoost', input: 'instant', raw: 'no Power button for MonkeyBoost (open the Powers menu first)',
+      }),
+    }),
+    text: 'The game refused (ui_changed): The game did not prime MonkeyBoost: no Power button for MonkeyBoost (open the Powers menu first). Nothing was used. Board: round 6, lives 1, cash 650. Ask the user to open the Powers menu in the game, then retry.',
+  },
+  {
+    name: 'a Power the game models differently from the mod is a mod update, not the user',
+    tool: 'use_power',
+    args: { power: 'EnergisingTotem', at: { x: 130, y: 90 } },
+    reply: inMatch({
+      error: error('rejected_by_game', "The game did not prime EnergisingTotem: the game's EnergisingTotem places no Tower, not what the mod maps (placement). Nothing was used.", {
+        reason: 'ui_changed', power: 'EnergisingTotem', input: 'placement', raw: "the game's EnergisingTotem places no Tower, not what the mod maps (placement)",
+      }),
+    }),
+    text: "The game refused (ui_changed): The game did not prime EnergisingTotem: the game's EnergisingTotem places no Tower, not what the mod maps (placement). Nothing was used. Board: round 6, lives 1, cash 650. The game layout changed and the mod needs an update; nothing was pressed.",
   },
   {
     name: 'a popup button that would not press',
