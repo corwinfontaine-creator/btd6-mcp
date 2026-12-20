@@ -180,6 +180,10 @@ describe('read_wiki turns wikitext into plain text', () => {
         '|-',
         '| style="color:red" | Boomerang Monkey',
         '| $325',
+        '|-',
+        '|',
+        '[[Ice Monkey]]',
+        '| $500',
         '|}',
         'Done.',
       ].join('\n'),
@@ -194,6 +198,7 @@ describe('read_wiki turns wikitext into plain text', () => {
         'Tower | Cost',
         'Dart Monkey | $200',
         'Boomerang Monkey | $325',
+        'Ice Monkey | $500',
         'Done.',
       ].join('\n'),
     );

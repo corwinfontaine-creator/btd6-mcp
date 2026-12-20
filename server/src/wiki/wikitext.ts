@@ -73,7 +73,7 @@ export function plainText(wikitext: string): string {
       else if (line.startsWith('|-')) flush();
       else if (line.startsWith('!')) row.push(...line.slice(1).split(/!!|\|\|/).map(cell));
       else if (line.startsWith('|')) row.push(...line.slice(1).split('||').map(cell));
-      else if (line && row.length > 0) row[row.length - 1] += ` ${line}`;
+      else if (line && row.length > 0) row[row.length - 1] = `${row[row.length - 1]} ${line}`.trim();
       else if (line) lines.push(line);
       continue;
     }
