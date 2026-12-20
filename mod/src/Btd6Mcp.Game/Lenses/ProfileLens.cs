@@ -21,7 +21,9 @@ public sealed partial class GameWorld
             Need.Of<ProfileModel>(nameof(ProfileModel.xp)),
             Need.Of<ProfileModel>(nameof(ProfileModel.acquiredKnowledge)),
             Need.Of<ProfileModel>(nameof(ProfileModel.unlockedTowers)),
-            Need.Of<ProfileModel>(nameof(ProfileModel.unlockedHeroes)));
+            Need.Of<ProfileModel>(nameof(ProfileModel.unlockedHeroes)),
+            // The Selected Hero's tower id. ReadProfile reads it, so without it the whole lens is degraded.
+            Need.Of<ProfileModel>(nameof(ProfileModel.primaryHero)));
         yield return Spec(ProbeRunner.Lens(Lenses.Inventory),
             Need.Of<ProfileModel>(nameof(ProfileModel.powersData)),
             Need.Of<ProfileModel>(nameof(ProfileModel.instaTowers)),
@@ -41,7 +43,8 @@ public sealed partial class GameWorld
             OwnedKnowledge: Strings(profile.acquiredKnowledge),
             UnlockedTowers: Strings(profile.unlockedTowers),
             UnlockedHeroes: Strings(profile.unlockedHeroes),
-            AccountFlagged: GameAccess.AccountFlagged ?? false);
+            AccountFlagged: GameAccess.AccountFlagged ?? false,
+            SelectedHero: string.IsNullOrEmpty(profile.primaryHero) ? null : profile.primaryHero);
     }
 
     private InventoryView? ReadInventory()

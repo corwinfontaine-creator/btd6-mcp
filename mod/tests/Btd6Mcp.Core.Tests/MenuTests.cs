@@ -215,17 +215,51 @@ public class MenuTests
     [Fact]
     public void Choose_hero_presses_the_heros_tile_by_id_then_the_games_select_button()
     {
-        var rig = new CoreRig(Menu);
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Gwendolin\", \"screen\""));
 
         var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
 
         Assert.True(r.Ok, r.Raw);
         Assert.Equal(new[] { "hero:Quincy", "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero" }, rig.World.Pressed);
         Assert.Equal("Quincy", rig.World.SelectedHero);
+        Assert.Equal("profile", (string?)r.Result!["confirmedBy"]);
+        Assert.False((bool)r.Result["alreadySelected"]!);
     }
 
     [Fact]
-    public void Choose_hero_does_not_press_select_when_the_game_already_shows_the_hero_as_selected()
+    public void The_hero_screen_hides_the_select_button_for_the_selected_hero_as_the_game_does()
+    {
+        // Live, 58.2: once a Hero is the selected one, HeroSelectCosts lists no Button; "Selected" is plain text.
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", \"screen\""));
+        Assert.True(rig.Run("choose_hero", """{"hero":"Quincy"}""").Ok);
+
+        var ui = rig.Observe("ui").Body["data"]!["ui"]!["buttons"]!.AsArray();
+
+        Assert.DoesNotContain(ui, b => (string?)b!["path"] == "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero");
+    }
+
+    [Fact]
+    public void Choosing_a_hero_selects_it_and_its_select_button_goes_away_as_seen_live()
+    {
+        var rig = new CoreRig(Menu);
+
+        Assert.True(rig.Run("choose_hero", """{"hero":"Quincy"}""").Ok);
+
+        var ui = rig.Observe("ui").Body["data"]!["ui"]!["buttons"]!.AsArray();
+        Assert.DoesNotContain(ui, b => (string?)b!["path"] == "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero");
+        Assert.Equal("Quincy", (string?)rig.Observe("profile").Body["data"]!["profile"]!["selectedHero"]);
+    }
+
+    [Fact]
+    public void The_profile_lens_reports_the_selected_hero()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", \"screen\""));
+
+        Assert.Equal("Quincy", (string?)rig.Observe("profile").Body["data"]!["profile"]!["selectedHero"]);
+    }
+
+    [Fact]
+    public void Choose_hero_does_not_press_select_when_the_profile_already_has_the_hero_selected()
     {
         var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", \"screen\""));
 
@@ -234,6 +268,47 @@ public class MenuTests
         Assert.True(r.Ok, r.Raw);
         Assert.Equal(new[] { "hero:Quincy" }, rig.World.Pressed);
         Assert.Equal("Quincy", rig.World.SelectedHero);
+        Assert.True((bool)r.Result!["alreadySelected"]!);
+        Assert.Equal("profile", (string?)r.Result["confirmedBy"]);
+    }
+
+    [Fact]
+    public void Choose_hero_times_out_when_the_game_takes_the_press_but_the_profile_never_selects_the_hero()
+    {
+        // The second press is the select button: the game accepts it and nothing changes.
+        var rig = new CoreRig(Menu.Replace("\"screen\"",
+            "\"scripts\": [ { \"primitive\": \"PressButton\", \"nth\": 2, \"acceptOnly\": true } ], \"screen\""));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.Equal("wait_timeout", r.ErrorCode);
+        Assert.Contains("Profile", (string?)r.Body["error"]!["message"]);
+        Assert.Null(rig.World.SelectedHero);
+    }
+
+    [Fact]
+    public void Without_the_profile_lens_choose_hero_confirms_by_the_select_button_going_away()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"degraded\": { \"lens.profile\": \"ProfileModel.primaryHero not found\" }, \"screen\""));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(new[] { "hero:Quincy", "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero" }, rig.World.Pressed);
+        Assert.Equal("Quincy", rig.World.SelectedHero);
+        Assert.Equal("select_button_gone", (string?)r.Result!["confirmedBy"]);
+    }
+
+    [Fact]
+    public void Without_the_profile_lens_a_hero_showing_no_select_button_is_not_claimed_as_selected()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", \"degraded\": { \"lens.profile\": \"ProfileModel.primaryHero not found\" }, \"screen\""));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.Equal("wait_timeout", r.ErrorCode);
+        Assert.Contains("Select button", (string?)r.Body["error"]!["message"]);
+        Assert.Equal(new[] { "hero:Quincy" }, rig.World.Pressed);
     }
 
     [Fact]

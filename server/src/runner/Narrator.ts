@@ -308,8 +308,14 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       return ['Entered Freeplay.'];
     case 'quit_to_menu':
       return [`Left the Match; now ${place(env.screen.id)}.`];
-    case 'choose_hero':
-      return [`Hero for new Matches: ${spaced(s(result.hero) ?? s(args.hero) ?? '?')}.`];
+    case 'choose_hero': {
+      const hero = spaced(s(result.hero) ?? s(args.hero) ?? '?');
+      if (result.alreadySelected === true) return [`Hero for new Matches: ${hero}, already the Selected Hero.`];
+      return [
+        `Hero for new Matches: ${hero}.`,
+        result.confirmedBy === 'select_button_gone' ? 'Only the select button closing confirmed it: the Profile could not be read.' : '',
+      ];
+    }
     case 'dismiss_popup':
       return [`Pressed '${s(args.button)}'.`];
     case 'purchase': {

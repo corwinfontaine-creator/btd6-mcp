@@ -88,7 +88,7 @@ A **Hero**'s progress from 1 to 20 within one **Match**.
 _Avoid_: Tier, rank
 
 **Selected Hero**:
-The **Hero** the **Profile** brings into new **Matches**, chosen on the hero select **Screen**. That **Screen**'s select button reads "Selected" while the **Hero** it shows already is the selected one.
+The **Hero** the **Profile** brings into new **Matches**, chosen on the hero select **Screen** and recorded in the **Profile** (the game's `ProfileModel.primaryHero`, a **Hero**'s tower id such as `Quincy`). That **Screen** shows its Select button only while the **Hero** it shows is not the selected one; for the selected one the button is gone and the word "Selected" is plain text. `get_profile` reports it, and `choose_hero` takes the **Profile**, not the button, as proof that a **Hero** is selected.
 _Avoid_: Active hero, equipped hero
 
 **Hero Tile**:

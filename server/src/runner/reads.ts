@@ -114,6 +114,7 @@ function profile(data: Rec, args: Rec): string[] {
     const towers = (Array.isArray(p.unlockedTowers) ? p.unlockedTowers : []).map(String);
     const heroes = (Array.isArray(p.unlockedHeroes) ? p.unlockedHeroes : []).map(String);
     parts.push(`Unlocked Tower Types: ${towers.map(spaced).join(', ') || 'none'}. Unlocked Heroes: ${heroes.map(spaced).join(', ') || 'none'}.`);
+    if (typeof p.selectedHero === 'string' && p.selectedHero) parts.push(`Selected Hero: ${spaced(p.selectedHero)}.`);
   }
   if (sections.includes('inventory')) {
     const powers = arr(inv.powers).map((x) => `${spaced(String(x.id))} ×${x.count}`);

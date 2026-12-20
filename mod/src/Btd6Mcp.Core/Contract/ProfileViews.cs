@@ -12,6 +12,10 @@ public sealed record OwnedPower(string Id, int Count);
 public sealed record OwnedInsta(string TowerType, string Tiers, int Count);
 
 /// <summary>The Profile, read only (the <c>profile</c> lens). Nothing writes it (ADR 0004).</summary>
+/// <param name="SelectedHero">
+/// The Selected Hero's tower id (<c>ProfileModel.primaryHero</c>, for example "Quincy"); null when the
+/// game has none or it cannot be read.
+/// </param>
 public sealed record ProfileView(
     double MonkeyMoney,
     int KnowledgePoints,
@@ -19,4 +23,5 @@ public sealed record ProfileView(
     IReadOnlyList<string> OwnedKnowledge,
     IReadOnlyList<string> UnlockedTowers,
     IReadOnlyList<string> UnlockedHeroes,
-    bool AccountFlagged);
+    bool AccountFlagged,
+    string? SelectedHero = null);

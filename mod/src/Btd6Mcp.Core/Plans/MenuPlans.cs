@@ -289,31 +289,63 @@ internal static class MenuPlans
                 : PressRejected(tilePath, tile.Value);
         if (skin is not null) foreach (var s in Press(ctx, UiPaths.HeroSkinButton(skin))) yield return s;
 
-        // The detail panel now shows the pressed Hero: "Select", or "Selected" when it already is the one.
+        // The Profile says which Hero is selected (live, 58.2: the select button goes inactive for the
+        // selected Hero, and "Selected" is plain text, so the button cannot prove it). A degraded
+        // profile lens reads as null.
+        var profile = ctx.Observe(Lenses.Profile).Profile;
+        var profileReadable = profile is not null;
+        if (profile?.SelectedHero == hero)
+        {
+            if (done) yield return new Step.Done(HeroChosen(hero, skin, alreadySelected: true, HeroConfirmedBy.Profile));
+            yield break;
+        }
+
+        // A Hero that is not the selected one shows the select button, labelled "Select".
         var shown = new Ref<Observation>();
         foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => HeroConfirmLabel(o) is not null, shown,
-                     HeroPanelFrames, "the hero select button"))
+                     HeroPanelFrames, profileReadable
+                         ? $"the Select button for {name}"
+                         : $"the Select button for {name}; the Profile cannot be read, so whether {name} already is the Selected Hero is unknown"))
             yield return s;
         var label = HeroConfirmLabel(shown.Value!)!;
-        if (IsLabel(label, UiPaths.HeroSelectLabel))
-        {
-            foreach (var s in Press(ctx, UiPaths.HeroConfirm)) yield return s;
-            var selected = new Ref<Observation>();
-            foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => IsLabel(HeroConfirmLabel(o), UiPaths.HeroSelectedLabel), selected,
-                         HeroPanelFrames, "the game to show the Hero as selected"))
-                yield return s;
-        }
-        else if (!IsLabel(label, UiPaths.HeroSelectedLabel))
+        if (!IsLabel(label, UiPaths.HeroSelectLabel))
             throw Errors.Rejected(RejectionReasons.UiChanged,
                 $"The hero select button reads \"{label}\", not \"{UiPaths.HeroSelectLabel}\"; it was not pressed.",
                 new JsonObject { ["path"] = UiPaths.HeroConfirm, ["label"] = label });
-        if (done) yield return new Step.Done(new JsonObject { ["hero"] = hero, ["skin"] = skin });
+        foreach (var s in Press(ctx, UiPaths.HeroConfirm)) yield return s;
+
+        // Proof: the Profile's Selected Hero becomes this one. When it cannot be read, the select button
+        // going away is the only sign, and a weaker one (it would also go if the panel closed).
+        var confirmedBy = profileReadable ? HeroConfirmedBy.Profile : HeroConfirmedBy.SelectButtonGone;
+        var selected = new Ref<Observation>();
+        foreach (var s in confirmedBy == HeroConfirmedBy.Profile
+                     ? ctx.WaitFor(new LensSet(new[] { Lenses.Profile }), o => o.Profile?.SelectedHero == hero, selected,
+                         HeroPanelFrames, $"the Profile's Selected Hero to become {name}")
+                     : ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => HeroConfirmLabel(o) is null, selected,
+                         HeroPanelFrames, $"the Select button to go away after selecting {name}"))
+            yield return s;
+        if (done) yield return new Step.Done(HeroChosen(hero, skin, alreadySelected: false, confirmedBy));
     }
+
+    /// <summary>How <c>choose_hero</c> knew the Hero was selected: <c>result.confirmedBy</c> on the wire.</summary>
+    internal static class HeroConfirmedBy
+    {
+        /// <summary>The Profile's Selected Hero is the Hero (<c>ProfileModel.primaryHero</c>).</summary>
+        public const string Profile = "profile";
+
+        /// <summary>The Profile could not be read; the select button went away after the press. Weaker.</summary>
+        public const string SelectButtonGone = "select_button_gone";
+    }
+
+    private static JsonObject HeroChosen(string hero, string? skin, bool alreadySelected, string confirmedBy) => new()
+    {
+        ["hero"] = hero, ["skin"] = skin, ["alreadySelected"] = alreadySelected, ["confirmedBy"] = confirmedBy,
+    };
 
     /// <summary>About 1 s: the hero detail panel rebinds within a frame or two of a tile press.</summary>
     private const int HeroPanelFrames = 60;
 
-    /// <summary>The hero select button's label, or null while it is not on the Screen.</summary>
+    /// <summary>The hero select button's label, or null while it is not on the Screen (or not active).</summary>
     private static string? HeroConfirmLabel(Observation o) =>
         o.Ui?.Buttons.FirstOrDefault(b => b.Path == UiPaths.HeroConfirm)?.Text;
 

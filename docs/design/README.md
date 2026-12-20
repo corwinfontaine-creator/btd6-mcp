@@ -192,7 +192,7 @@ TS NextStep turns this into a sentence: "You are on the main menu. Call start_ma
 | `check_placement` | Can this **Tower Type** stand here and at what cost; nearest valid spots if not | `towerType`, `at` | ro | P `check_placement` (Read; PlacementAdvisor) |
 | `get_map` | **Placement Areas** and **Track** as **World Positions** | `simplify?` | ro | R `map` |
 | `screenshot` | The game view with a **World Position** grid | `gridStep = 20`, `longEdge?` | ro | P `capture` (Read) → Vision |
-| `get_profile` | **Monkey Money**, Knowledge Points, owned **Monkey Knowledge**, XP, **Unlocks**, owned **Powers** and **Insta Monkeys**, `accountFlagged` | `sections?` | ro | R `profile`, `inventory` |
+| `get_profile` | **Monkey Money**, Knowledge Points, owned **Monkey Knowledge**, XP, **Unlocks**, the **Selected Hero**, owned **Powers** and **Insta Monkeys**, `accountFlagged` | `sections?` | ro | R `profile`, `inventory` |
 | `get_current_events` | Current races, bosses, CT, Odyssey and daily challenges | `kinds?` | ro, openWorld | Node only: OpenData |
 | `search_wiki` | **Bloons Wiki** page titles and URLs for a query, credited (CC BY-SA 3.0) and marked as community-written data. The wiki's top 20 hits are reordered for BTD6, then cut to `limit`: the exact title's `(BTD6)` page, the exact title, other `(BTD6)` pages, untagged pages, then pages tagged for another game, abbreviated or spelled out (`(BCS)`, `(BTDB2)`, `(Bloons Pop!)`, `(Bloons TD Battles)`, ...) | `query`, `limit = 5` (1-10) | ro, openWorld | Node only: Wiki |
 | `read_wiki` | A **Bloons Wiki** page's lead and numbered sections, or one section (by number or heading) as plain text, capped at 12,000 characters with the sections to read next | `page`, `section?` | ro, openWorld | Node only: Wiki |
@@ -222,7 +222,7 @@ Wiki answers, decided while building them: section numbers are MediaWiki's flat 
 |---|---|---|---|---|
 | `start_match` | From the title screen or any menu **Screen**: choose the **Hero**, then **Map**, **Difficulty**, **Mode**, and start | `map`, `difficulty`, `mode = "Standard"`, `hero?`, `onSave: "refuse" \| "overwrite" = "refuse"` | — | P |
 | `continue_save` | Continue the saved **Match** on a **Map** | `map` | — | P |
-| `choose_hero` | Set the **Hero** for new **Matches** on the hero screen | `hero`, `skin?` | — | P |
+| `choose_hero` | Set the **Hero** for new **Matches** on the hero screen, confirmed by the **Profile**'s **Selected Hero** | `hero`, `skin?` | — | P |
 | `restart_match` | Restart (a new **Match**) | — | D | P `restart` |
 | `quit_to_menu` | Leave the **Match** for the main menu | — | D | P `quit` |
 | `enter_freeplay` | Continue into **Freeplay** from the victory **Screen** | — | — | P `freeplay` |
