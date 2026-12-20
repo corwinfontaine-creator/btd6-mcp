@@ -225,6 +225,73 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
   {
     "annotations": {
       "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Search the Bloons Wiki",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "limit": {
+          "default": 5,
+          "description": "How many pages to list (1-10).",
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "query": {
+          "description": "Words to search for, such as "CHIMPS strategy" or "Monkey Meadow".",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+    "name": "search_wiki",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Read a Bloons Wiki page",
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "page": {
+          "description": "The page title exactly as search_wiki listed it, such as "C.H.I.M.P.S./Strategies".",
+          "minLength": 1,
+          "type": "string",
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer",
+            },
+            {
+              "minLength": 1,
+              "type": "string",
+            },
+          ],
+          "description": "A section number from the page's section list, or its heading text (any case). Omit to list the sections.",
+        },
+      },
+      "required": [
+        "page",
+      ],
+      "type": "object",
+    },
+    "name": "read_wiki",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
       "title": "Place a Tower",
