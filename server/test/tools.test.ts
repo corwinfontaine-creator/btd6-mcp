@@ -17,6 +17,8 @@ const DESIGN_TOOLS: Array<[string, 'ro' | 'D' | '-']> = [
   ['screenshot', 'ro'],
   ['get_profile', 'ro'],
   ['get_current_events', 'ro'],
+  ['search_wiki', 'ro'],
+  ['read_wiki', 'ro'],
   ['place_tower', '-'],
   ['upgrade_tower', '-'],
   ['sell_tower', 'D'],
@@ -40,6 +42,9 @@ const DESIGN_TOOLS: Array<[string, 'ro' | 'D' | '-']> = [
   ['dismiss_popup', '-'],
 ];
 
+// Tools that reach outside the game and this machine.
+const OPEN_WORLD = new Set(['get_current_events', 'search_wiki', 'read_wiki']);
+
 // design §3 "Key params".
 const KEY_PARAMS: Record<string, string[]> = {
   get_tower: ['tower'],
@@ -49,6 +54,8 @@ const KEY_PARAMS: Record<string, string[]> = {
   screenshot: ['gridStep', 'longEdge'],
   get_profile: ['sections'],
   get_current_events: ['kinds'],
+  search_wiki: ['query', 'limit'],
+  read_wiki: ['page', 'section'],
   place_tower: ['towerType', 'at'],
   upgrade_tower: ['tower', 'to'],
   sell_tower: ['tower'],
@@ -85,16 +92,16 @@ let h: Harness;
 afterEach(async () => h?.close());
 
 describe('tool list', () => {
-  it('lists every tool of design §3 by name, in order, without the debug tool (30; the design prose says 29, its tables list 30)', async () => {
+  it('lists every tool of design §3 by name, in order, without the debug tool (32)', async () => {
     h = await connect();
     const { tools } = await h.client.listTools();
     expect(tools.map((t) => t.name)).toEqual(DESIGN_TOOLS.map(([name]) => name));
   });
 
-  it('adds ui_inspect as the 31st tool only with BTD6_MCP_DEBUG', async () => {
+  it('adds ui_inspect as the 33rd tool only with BTD6_MCP_DEBUG', async () => {
     h = await connect({ settings: { debug: true } });
     const { tools } = await h.client.listTools();
-    expect(tools).toHaveLength(31);
+    expect(tools).toHaveLength(33);
     expect(tools.at(-1)?.name).toBe('ui_inspect');
     expect(tools.at(-1)?.annotations?.readOnlyHint).toBe(true);
   });
@@ -106,7 +113,7 @@ describe('tool list', () => {
       const a = tools.find((t) => t.name === name)?.annotations;
       expect.soft(a?.readOnlyHint ?? false, `${name} readOnlyHint`).toBe(ann === 'ro');
       expect.soft(a?.destructiveHint ?? false, `${name} destructiveHint`).toBe(ann === 'D');
-      expect.soft(a?.openWorldHint ?? false, `${name} openWorldHint`).toBe(name === 'get_current_events');
+      expect.soft(a?.openWorldHint ?? false, `${name} openWorldHint`).toBe(OPEN_WORLD.has(name));
     }
   });
 

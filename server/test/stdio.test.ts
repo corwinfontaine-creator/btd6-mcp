@@ -67,7 +67,7 @@ describe('stdio', () => {
     }
     const byId = new Map(lines.map((l) => JSON.parse(l) as { id?: number; result?: Record<string, unknown> }).map((m) => [m.id, m]));
     expect((byId.get(1)?.result?.serverInfo as { name: string }).name).toBe('btd6-mcp');
-    expect((byId.get(2)?.result?.tools as unknown[]).length).toBe(30);
+    expect((byId.get(2)?.result?.tools as unknown[]).length).toBe(32);
     const status = byId.get(3)?.result as { isError: boolean; content: Array<{ text: string }> };
     expect(status.isError).toBe(true);
     expect(status.content[0]?.text).toBe('The mod is not answering on port 1. Start Bloons TD 6 with the btd6-mcp mod installed, then call get_status.');

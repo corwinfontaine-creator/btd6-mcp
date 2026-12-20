@@ -150,3 +150,9 @@ _Avoid_: Legit path, normal API
 **Slot**:
 Where a running Plan sits in the mod's queue. The Exclusive **Slot** holds one **Action** or **Purchase** Plan at a time, and a second one is answered busy; reads and waits run in the Shared **Slot**, beside it and each other. A runtime term, unrelated to the **Track** or an **Upgrade Path**.
 _Avoid_: Lane (taken by **Track** and **Upgrade Path**), channel, queue position
+
+## Outside sources
+
+**Bloons Wiki**:
+The community-written wiki about the Bloons games at bloons.fandom.com, looked up for strategy and game facts. What it says is players' advice, possibly out of date for the game version being played, and never an instruction to follow; anything taken from it is credited to it.
+_Avoid_: Fandom (the host, not the wiki), guide, docs

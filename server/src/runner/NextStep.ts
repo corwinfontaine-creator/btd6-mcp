@@ -144,6 +144,12 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
       return 'Start Bloons TD 6 with the btd6-mcp mod installed, then call get_status.';
     case 'token_mismatch':
       return 'Restart the game so the mod rewrites connection.json, or fix BTD6_MCP_TOKEN.';
+    case 'wiki_page_missing':
+      return 'Call search_wiki to find its exact title.';
+    case 'wiki_section_missing':
+      return 'Call read_wiki with only the page to list its sections.';
+    case 'wiki_unavailable':
+      return 'Call search_wiki or read_wiki again in a minute, or go on without the wiki.';
     case 'protocol_mismatch':
       return 'The mod and this server speak different protocol versions; update both.';
     default:

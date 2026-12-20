@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { Bridge } from './bridge/Bridge.js';
 import type { OpenData } from './opendata/OpenData.js';
+import type { Wiki } from './wiki/Wiki.js';
 import { register } from './runner/Runner.js';
 import { CATALOG } from './tools/catalog.js';
 
@@ -17,6 +18,7 @@ export interface Settings {
 export interface ServerDeps {
   bridge: Bridge;
   openData?: OpenData;
+  wiki?: Wiki;
   settings: Settings;
 }
 
