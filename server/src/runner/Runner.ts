@@ -199,13 +199,10 @@ async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: Serve
       return toResult({ text: text.join(' '), structured: { ok: true, ...report }, isError: false });
     }
 
-    if (spec.route.kind === 'node' && spec.route.handler === 'wiki_search') {
+    if (spec.route.kind === 'node' && (spec.route.handler === 'wiki_search' || spec.route.handler === 'wiki_read')) {
       if (!deps.wiki) return toResult(failure('internal', 'No wiki is configured.', spec.name));
-      return toResult(await searchWiki(deps.wiki, input));
-    }
-    if (spec.route.kind === 'node' && spec.route.handler === 'wiki_read') {
-      if (!deps.wiki) return toResult(failure('internal', 'No wiki is configured.', spec.name));
-      return toResult(await readWiki(deps.wiki, input));
+      const answer = spec.route.handler === 'wiki_search' ? searchWiki : readWiki;
+      return toResult(await answer(deps.wiki, input));
     }
 
     const hello = await bridge.hello();
