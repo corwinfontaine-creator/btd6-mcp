@@ -19,7 +19,7 @@ import { Narrator, type Call, type Report } from './Narrator.js';
 import { hint } from './NextStep.js';
 import { mapData, readLead } from './reads.js';
 import { WaitCursor } from './WaitCursor.js';
-import { searchWiki } from '../wiki/answers.js';
+import { readWiki, searchWiki } from '../wiki/answers.js';
 
 const ANNOTATIONS = {
   ro: { readOnlyHint: true, destructiveHint: false },
@@ -202,6 +202,10 @@ async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: Serve
     if (spec.route.kind === 'node' && spec.route.handler === 'wiki_search') {
       if (!deps.wiki) return toResult(failure('internal', 'No wiki is configured.', spec.name));
       return toResult(await searchWiki(deps.wiki, input));
+    }
+    if (spec.route.kind === 'node' && spec.route.handler === 'wiki_read') {
+      if (!deps.wiki) return toResult(failure('internal', 'No wiki is configured.', spec.name));
+      return toResult(await readWiki(deps.wiki, input));
     }
 
     const hello = await bridge.hello();

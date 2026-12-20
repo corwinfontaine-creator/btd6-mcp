@@ -47,3 +47,45 @@ describe('search_wiki over FixtureWiki', () => {
     });
   });
 });
+
+const MEADOW = [
+  'This page holds tips for Monkey Meadow.',
+  '==Tips==',
+  'Start with a Dart Monkey.',
+  '==Hard==',
+  'Hard needs more Towers.',
+  '===Magic Monkeys Only===',
+  'Use a Wizard Monkey.',
+  '',
+].join('\n');
+
+describe('read_wiki over FixtureWiki', () => {
+  it('without a section, gives the lead text and the numbered sections', async () => {
+    h = await connect({ wiki: new FixtureWiki({ 'Monkey Meadow/Strategies': MEADOW }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Meadow/Strategies' } });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toBe(
+      [
+        'Monkey Meadow/Strategies: https://bloons.fandom.com/wiki/Monkey_Meadow/Strategies',
+        'This page holds tips for Monkey Meadow.',
+        '',
+        'Sections (read one with read_wiki and its number or heading):',
+        '1 Tips',
+        '2 Hard',
+        '  3 Magic Monkeys Only',
+        NOTICE,
+      ].join('\n'),
+    );
+    expect(result.structuredContent).toMatchObject({
+      ok: true,
+      title: 'Monkey Meadow/Strategies',
+      url: 'https://bloons.fandom.com/wiki/Monkey_Meadow/Strategies',
+      sections: [
+        { index: 1, heading: 'Tips', level: 2 },
+        { index: 2, heading: 'Hard', level: 2 },
+        { index: 3, heading: 'Magic Monkeys Only', level: 3 },
+      ],
+      attribution: 'Bloons Wiki, CC BY-SA 3.0',
+    });
+  });
+});

@@ -13,6 +13,21 @@ export interface WikiAnswer {
   isError: boolean;
 }
 
+export async function readWiki(wiki: Wiki, input: Record<string, unknown>): Promise<WikiAnswer> {
+  const outline = await wiki.outline(String(input.page ?? ''));
+  const list = outline.sections.map((s) => `${'  '.repeat(Math.max(0, s.level - 2))}${s.index} ${s.heading}`);
+  const text = [
+    `${outline.title}: ${outline.url}`,
+    outline.lead.trim(),
+    '',
+    'Sections (read one with read_wiki and its number or heading):',
+    ...list,
+    NOTICE,
+  ].join('\n');
+  const { lead: _lead, ...rest } = outline;
+  return { text, structured: { ok: true, ...rest, attribution: ATTRIBUTION }, isError: false };
+}
+
 export async function searchWiki(wiki: Wiki, input: Record<string, unknown>): Promise<WikiAnswer> {
   const query = String(input.query ?? '');
   const limit = typeof input.limit === 'number' ? input.limit : 5;
