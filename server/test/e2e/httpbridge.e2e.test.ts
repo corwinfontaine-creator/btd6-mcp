@@ -239,9 +239,12 @@ describe('design examples end to end over HTTP', () => {
     const h = await mcpOver(host.gameDir);
     try {
       const status = await h.client.callTool({ name: 'get_status', arguments: {} });
-      // FakeWorld degrades the hero skin buttons as GameWorld does (not pinned live), so get_status names them.
+      // FakeWorld degrades what GameWorld always degrades (the hero skin buttons, not pinned live; position
+      // and tower-then-position Ability Targets, not run live or not mapped), so get_status names them.
       expect(textOf(status)).toBe(
-        "In a Match: race 'Bloon Sprint'. Actions are NOT allowed (Flaggable Mode). Reads work. Degraded: prim.PressButton.hero_skin (the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names).",
+        "In a Match: race 'Bloon Sprint'. Actions are NOT allowed (Flaggable Mode). Reads work. Degraded: prim.PressButton.hero_skin (the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names); " +
+          'prim.PrimeAbility.other (tower-then-position and multi-point Ability Targets (RedeployInput, AmbushTechInput, SelectMultiPointInput, ParagonCarpetBombSelectMultiPoint, unknown classes) are not mapped); ' +
+          'prim.PrimeAbility.position (position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same CursorUp but have not run live; research 07).',
       );
       const refused = await h.client.callTool({ name: 'place_tower', arguments: { towerType: 'Ninja Monkey', at: { x: 10, y: -30 } } });
       expect(refused.isError).toBe(true);
