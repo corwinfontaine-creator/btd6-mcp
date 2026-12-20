@@ -275,10 +275,10 @@ describe('Ability Targets over the recorded bridge (edge-ability-targets cassett
     expect(textOf(hit)).toContain('Used Overclock of Engineer Monkey #1 on Druid #2.');
     const after = await h.client.callTool({ name: 'get_tower', arguments: { tower: 1 } });
     expect(textOf(after)).toMatch(/Overclock in [\d.]+ s/);
-    const darkshift = await h.client.callTool({ name: 'use_ability', arguments: { tower: 4, at: { x: 0, y: -100 } } });
-    expect(darkshift.isError).toBe(true);
-    expect(textOf(darkshift)).toContain('use_ability cannot use Darkshift yet (RepositionTowerInput)');
-    expect(textOf(darkshift)).toContain('nothing was pressed');
+    const megaMine = await h.client.callTool({ name: 'use_ability', arguments: { tower: 4, at: { x: 0, y: -100 } } });
+    expect(megaMine.isError).toBe(true);
+    expect(textOf(megaMine)).toContain('use_ability cannot use Mega Mine yet (DeployInput)');
+    expect(textOf(megaMine)).toContain('nothing was pressed');
   });
 });
 

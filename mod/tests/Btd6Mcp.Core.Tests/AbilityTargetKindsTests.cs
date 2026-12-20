@@ -83,21 +83,24 @@ public class AbilityTargetKindsTests
     {
         var rig = Rig();
 
-        var darkshift = AbilityOf(rig, 1, "DarkKnightDarkshift");
-        Assert.Equal("position", (string?)darkshift["target"]);
-        Assert.Contains("has not run live", (string?)darkshift["unsupported"]);
-        var redeploy = AbilityOf(rig, 3, "Redeploy");
-        Assert.Equal("tower_then_position", (string?)redeploy["target"]);
-        Assert.Contains("Redeploy", (string?)redeploy["unsupported"]);
+        var megaMine = AbilityOf(rig, 2, "MegaMine");
+        Assert.Equal("position", (string?)megaMine["target"]);
+        Assert.Contains("has not run live", (string?)megaMine["unsupported"]);
         Assert.Contains("Door Gunner", (string?)AbilityOf(rig, 3, "DoorGunner")["unsupported"]);
     }
 
     [Fact]
-    public void Get_tower_shows_nothing_unsupported_once_a_target_is_proven()
+    public void Get_tower_shows_nothing_unsupported_for_darkshift_and_redeploy_which_ran_live()
     {
-        var rig = Rig(Place);
+        // Live, 58.2 (research 07): RepositionTowerInput and RedeployInput passed the targets walkthrough.
+        var rig = Rig();
 
-        Assert.Null(AbilityOf(rig, 1, "DarkKnightDarkshift")["unsupported"]);
+        var darkshift = AbilityOf(rig, 1, "DarkKnightDarkshift");
+        Assert.Equal("position", (string?)darkshift["target"]);
+        Assert.Null(darkshift["unsupported"]);
+        var redeploy = AbilityOf(rig, 3, "Redeploy");
+        Assert.Equal("tower_then_position", (string?)redeploy["target"]);
+        Assert.Null(redeploy["unsupported"]);
     }
 
     [Fact]
@@ -115,21 +118,20 @@ public class AbilityTargetKindsTests
         // GameWorld reads the input's data (GetCustomInputData) only for a target it may use.
         var rig = Rig();
 
-        Assert.Null(AbilityOf(rig, 3, "Redeploy")["validTargets"]);
         Assert.Null(AbilityOf(rig, 3, "DoorGunner")["validTargets"]);
     }
 
     // ---------------- a position through the Placement Ghost ----------------
 
     [Fact]
-    public void Darkshift_is_unsupported_until_a_live_run_proves_it_and_nothing_is_pressed()
+    public void Mega_mine_is_unsupported_until_a_live_run_proves_it_and_nothing_is_pressed()
     {
         var rig = Rig();
 
-        var r = rig.Run("use_ability", """{"tower":1,"at":{"x":30,"y":50}}""");
+        var r = rig.Run("use_ability", """{"tower":2,"at":{"x":140,"y":-100}}""");
 
         Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal(Place, (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Equal(MegaMine, (string?)r.Body["error"]!["details"]!["capability"]);
         Assert.True((bool)r.Body["error"]!["details"]!["unproven"]!);
         Assert.Empty(rig.World.Actuated);
     }
@@ -138,7 +140,7 @@ public class AbilityTargetKindsTests
     public void Proving_darkshift_live_does_not_switch_on_mega_mine()
     {
         // Both commit through the Placement Ghost, but each input class has its own checks and read-back.
-        var rig = Rig(Place);
+        var rig = Rig();
 
         var r = rig.Run("use_ability", """{"tower":2,"at":{"x":140,"y":-100}}""");
 
@@ -286,15 +288,13 @@ public class AbilityTargetKindsTests
     }
 
     [Fact]
-    public void Redeploy_is_unsupported_until_a_live_run_proves_it()
+    public void Redeploy_and_darkshift_run_without_the_try_unproven_switch()
     {
+        // Live, 58.2 (research 07): both passed the targets walkthrough, so neither needs try-unproven.
         var rig = Rig();
 
-        var r = rig.Run("use_ability", """{"tower":3,"ability":"Redeploy","onTower":4,"at":{"x":20,"y":-60}}""");
-
-        Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal(Redeploy, (string?)r.Body["error"]!["details"]!["capability"]);
-        Assert.Empty(rig.World.Actuated);
+        Assert.True(rig.Run("use_ability", """{"tower":3,"ability":"Redeploy","onTower":4,"at":{"x":20,"y":-60}}""").Ok);
+        Assert.True(rig.Run("use_ability", """{"tower":1,"at":{"x":30,"y":50}}""").Ok);
     }
 
     // ---------------- what use_ability cannot drive ----------------

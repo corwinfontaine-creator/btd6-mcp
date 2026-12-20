@@ -229,6 +229,14 @@ const ROWS: Row[] = [
     text: 'The game refused (not_ready): Not ready. Board: round 6, lives 1, cash 650. It is not ready yet; get_tower shows the cooldown.',
   },
   {
+    // Live, 58.2: a Sandbox Match reports its Rounds as running from the start (AreRoundsActive).
+    name: 'a Round asked for while one runs',
+    tool: 'play_round',
+    args: {},
+    reply: inMatch({ error: error('rejected_by_game', 'Round 1 is already running.', { reason: 'not_ready' }) }),
+    text: 'The game refused (not_ready): Round 1 is already running. Board: round 6, lives 1, cash 650. Wait for the running Round to end with wait_for, then retry. In Sandbox the game counts a Round as running all Match long, so no Round can be started there.',
+  },
+  {
     name: 'an Ability Target the game refused',
     tool: 'use_ability',
     args: { tower: 3, onTower: 9 },

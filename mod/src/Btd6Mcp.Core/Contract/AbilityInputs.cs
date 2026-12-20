@@ -59,10 +59,12 @@ public static class AbilityInputs
         // Research 09 §3.4: IsPositionValid, then OnValidPositionCursorUp commits.
         ["SelectPointInput"] = new(AbilityTargets.Position, AbilityGestures.Click),
         // Research 09 §3.1-3.3: the Placement Ghost, committed only by TryPlace.
+        // RepositionTowerInput (Darkshift) live, 58.2 (research 07); the other two not yet.
         ["RepositionTowerInput"] = new(AbilityTargets.Position, AbilityGestures.Place),
         ["DeployInput"] = new(AbilityTargets.Position, AbilityGestures.Place),
         ["SubTowerDeployInput"] = new(AbilityTargets.Position, AbilityGestures.Place),
         // Research 09 §3.6: CursorDown on a Tower, a move past distToInitiatePlacement, then TryPlace.
+        // Live, 58.2 (research 07): Redeploy of a Dart Monkey, read back.
         ["RedeployInput"] = new(AbilityTargets.TowerThenPosition, AbilityGestures.PressThenPlace),
         // Research 09 §3.5: the Ability's own button does not open it.
         ["AmbushTechInput"] = new(AbilityTargets.Other, null,
@@ -91,10 +93,8 @@ public static class AbilityInputs
         ["TechBotUnlinkInput"] = "the Tech Bot's unlink (TechBotUnlinkInput) is " + NotLive,
         ["DoorGunnerInput"] = "Door Gunner's Tower target, committed on the press (DoorGunnerInput), is " + NotLive,
         ["SelectPointInput"] = "a position committed by a click (SelectPointInput) is " + NotLive,
-        ["RepositionTowerInput"] = "Darkshift's position, committed through the Placement Ghost (RepositionTowerInput), is " + NotLive,
         ["DeployInput"] = "a position committed through the Placement Ghost (DeployInput) is " + NotLive,
         ["SubTowerDeployInput"] = "a sub-tower deploy through the Placement Ghost (SubTowerDeployInput) is " + NotLive,
-        ["RedeployInput"] = "Redeploy's Tower then position (RedeployInput) is " + NotLive,
     };
 
     /// <summary><see cref="Unproven"/> by capability name, as GameWorld and FakeWorld degrade them.</summary>

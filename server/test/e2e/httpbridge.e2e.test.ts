@@ -246,10 +246,10 @@ describe('design examples end to end over HTTP', () => {
       // The reasons are Core's own (AbilityTargets.OtherUnmapped, AbilityInputs.Unproven): only their names and gist are checked here.
       expect(said).toMatch(/prim\.PressButton\.hero_skin \([^)]*not pinned/);
       expect(said).toMatch(/prim\.PrimeAbility\.other \(Ability Targets use_ability cannot drive .*\)/);
-      // One capability per input class: only OverclockInput has run live.
-      for (const cap of ['BloodSacrificeInput', 'TechBotInput', 'TechBotUnlinkInput', 'DoorGunnerInput', 'SelectPointInput', 'RepositionTowerInput', 'DeployInput', 'SubTowerDeployInput', 'RedeployInput'])
+      // One capability per input class: OverclockInput, RepositionTowerInput and RedeployInput have run live.
+      for (const cap of ['BloodSacrificeInput', 'TechBotInput', 'TechBotUnlinkInput', 'DoorGunnerInput', 'SelectPointInput', 'DeployInput', 'SubTowerDeployInput'])
         expect(said).toMatch(new RegExp(`prim\\.PrimeAbility\\.${cap} \\([^)]*\\(${cap}\\)[^)]* built but has not run live; research 09, live checks\\)`));
-      expect(said).not.toMatch(/prim\.PrimeAbility\.OverclockInput \(/);
+      for (const cap of ['OverclockInput', 'RepositionTowerInput', 'RedeployInput']) expect(said).not.toMatch(new RegExp(`prim\\.PrimeAbility\\.${cap} \\(`));
       const refused = await h.client.callTool({ name: 'place_tower', arguments: { towerType: 'Ninja Monkey', at: { x: 10, y: -30 } } });
       expect(refused.isError).toBe(true);
       expect(textOf(refused)).toBe(

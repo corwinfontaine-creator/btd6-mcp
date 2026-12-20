@@ -62,6 +62,9 @@ function rejected(details: Record<string, unknown>, tool: string): string {
       return 'It is locked in the Profile; get_profile lists the Unlocks.';
     case 'not_ready':
       if (tool === 'dismiss_popup') return 'The popup is still opening; call dismiss_popup again in a moment.';
+      if (tool === 'play_round' || tool === 'start_round')
+        // Live, 58.2: in Sandbox the game's AreRoundsActive() is true for the whole Match.
+        return 'Wait for the running Round to end with wait_for, then retry. In Sandbox the game counts a Round as running all Match long, so no Round can be started there.';
       return 'It is not ready yet; get_tower shows the cooldown.';
     case 'none_owned':
       return 'None is owned; get_profile lists owned Powers and Insta Monkeys.';

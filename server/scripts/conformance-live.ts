@@ -6,8 +6,9 @@
 //   pnpm conformance:live targets                            # every Ability Target kind, in a Sandbox Match
 //   pnpm conformance:live call <tool> '<json args>'          # one tool call, for exploring
 //
-// The walkthrough needs the game on the main menu, a profile where Monkey Meadow is
-// unlocked, and no saved game on it. It starts an Easy Standard Match there.
+// The walkthrough needs the game on the main menu, a profile where BTD6_LIVE_MAP (default Monkey
+// Meadow; also Logs) is unlocked, and no saved game on it. It starts an Easy BTD6_LIVE_MODE
+// (default Standard) Match there, and stops if the Map has a saved Match.
 //
 // The abilities walkthrough is opt-in: it starts a Medium Deflation Match on
 // BTD6_LIVE_ABILITY_MAP (default Monkey Meadow), places an Engineer Monkey and a Druid, buys
@@ -17,7 +18,7 @@
 // cooldown does not end, those steps are skipped and reported as such. A run with any step
 // skipped exits 1: what it skipped is still unverified.
 //
-// The targets walkthrough is opt-in too: it starts a Monkey Meadow Sandbox Match (difficulty
+// The targets walkthrough is opt-in too: it starts a BTD6_LIVE_MAP Sandbox Match (difficulty
 // BTD6_LIVE_TARGETS_DIFFICULTY, default Easy; Sandbox must be unlocked there), places and upgrades
 // an Engineer 0-4-0 (Overclock), a Super Monkey 0-0-3 (Darkshift) next to the Track, a Heli Pilot
 // 0-5-0 (Redeploy; Door Gunner too when its Monkey Knowledge is on) and a Dart Monkey to move, runs
@@ -64,17 +65,35 @@ async function call(client: Client, tool: string, args: Record<string, unknown> 
   return r;
 }
 
-const state: { towerId?: number; spot: { x: number; y: number }; known: Set<number> } = { spot: { x: -60, y: -40 }, known: new Set() };
+type Pt = { x: number; y: number };
+/**
+ * Where the walkthroughs stand on each Map they know. BTD6_LIVE_MAP picks one (default Monkey
+ * Meadow). A Map with a saved Match is never used: start_match refuses it, and the run stops
+ * rather than continue (and later restart) someone's save.
+ */
+const maps: Record<string, { track: Pt; grass: Pt; engineer: Pt; superMonkey: Pt; heli: Pt; dart: Pt; free: Pt; empty: Pt }> = {
+  'Monkey Meadow': { track: { x: -100, y: -18 }, grass: { x: -60, y: -40 }, engineer: { x: -60, y: -40 }, superMonkey: { x: -100, y: 22 }, heli: { x: 100, y: -60 }, dart: { x: 20, y: -60 }, free: { x: 100, y: 80 }, empty: { x: 0, y: 90 } },
+  // Live, 58.2: (-50, -32) is on the Track; (-50, -10) is grass 22 units from it.
+  Logs: { track: { x: -50, y: -32 }, grass: { x: 0, y: 40 }, engineer: { x: 0, y: 40 }, superMonkey: { x: -50, y: -10 }, heli: { x: 40, y: -55 }, dart: { x: 0, y: 100 }, free: { x: 130, y: 90 }, empty: { x: -130, y: -90 } },
+};
+const mapName = process.env.BTD6_LIVE_MAP ?? 'Monkey Meadow';
+
+if (!maps[mapName]) throw new Error(`BTD6_LIVE_MAP: no spots known for ${mapName}; known: ${Object.keys(maps).join(', ')}`);
+const where = maps[mapName]!;
+/** BTD6_LIVE_MODE: the default walkthrough's mode (default Standard; Sandbox keeps it off every Profile reward). */
+const liveMode = process.env.BTD6_LIVE_MODE ?? 'Standard';
+
+const state: { towerId?: number; spot: Pt; known: Set<number> } = { spot: where.grass, known: new Set() };
 
 const walkthrough: Step[] = [
   { tool: 'get_status', expect: ok },
-  { tool: 'start_match', args: { map: 'Monkey Meadow', difficulty: 'Easy', mode: 'Standard' }, expect: ok,
-    note: 'if Monkey Meadow has a saved Match, the run continues it instead of overwriting it' },
+  { tool: 'start_match', args: { map: mapName, difficulty: 'Easy', mode: liveMode }, expect: ok,
+    note: 'if the Map has a saved Match, the run stops: it never continues, sells on or restarts a save' },
   { tool: 'get_match', expect: (r) => ok(r) ?? (r.structuredContent?.board?.cash > 0 ? undefined : 'no cash on the board') },
   { tool: 'list_tower_types', expect: ok },
-  { tool: 'check_placement', args: { towerType: 'Dart Monkey', at: { x: -100, y: -18 } }, note: 'on Monkey Meadow\'s first Track strip: expect not placeable, with nearest spots' },
-  { tool: 'place_tower', args: { towerType: 'Dart Monkey', at: { x: -100, y: -18 } }, expect: (r) => (r.isError ? undefined : 'placing on the Track should be refused') },
-  { tool: 'check_placement', args: { towerType: 'Dart Monkey', at: { x: -60, y: -40 } }, note: 'grass near the upper loop; the run places at this spot or its nearest valid one' },
+  { tool: 'check_placement', args: { towerType: 'Dart Monkey', at: where.track }, note: 'on the Track: expect not placeable, with nearest spots' },
+  { tool: 'place_tower', args: { towerType: 'Dart Monkey', at: where.track }, expect: (r) => (r.isError ? undefined : 'placing on the Track should be refused') },
+  { tool: 'check_placement', args: { towerType: 'Dart Monkey', at: where.grass }, note: 'grass; the run places at this spot or its nearest valid one' },
   { tool: 'place_tower', args: { towerType: 'Dart Monkey', at: '$spot' }, expect: ok },
   { tool: 'get_match', expect: (r) => {
     const t = (r.structuredContent?.board?.towers ?? []).find((x: any) => x.id === state.towerId);
@@ -307,21 +326,21 @@ async function targets(client: Client): Promise<[number, number, number]> {
   };
   /** The Placement Ghost and the Targeting Mode are gone: a plain placement works again. */
   const inputFree = async (what: string) => {
-    const spot = await spotFor(client, 'Dart Monkey', { x: 100, y: 80 });
+    const spot = await spotFor(client, 'Dart Monkey', where.free);
     const r = await step('place_tower', { towerType: 'Dart Monkey', at: spot });
     check(`place_tower works after ${what} (no Targeting Mode or Placement Ghost left open)`, r.isError ? text(r) : undefined);
   };
 
   const difficulty = process.env.BTD6_LIVE_TARGETS_DIFFICULTY ?? 'Easy';
-  let start = await step('start_match', { map: 'Monkey Meadow', difficulty, mode: 'Sandbox' });
-  if (start.isError && await answerModdedClient(client, start)) start = await step('start_match', { map: 'Monkey Meadow', difficulty, mode: 'Sandbox' });
+  let start = await step('start_match', { map: mapName, difficulty, mode: 'Sandbox' });
+  if (start.isError && await answerModdedClient(client, start)) start = await step('start_match', { map: mapName, difficulty, mode: 'Sandbox' });
   const rules = /A popup is open: '([^']+)'.*dismiss_popup with one of: ([^.,]+)/s.exec(text(start));
   if (start.isError && rules && !/Modded Client/.test(rules[1] ?? '')) {
     await step('dismiss_popup', { button: (rules[2] ?? '').trim() });
     start = await step('get_match');
   }
   if (start.isError) {
-    console.log(`  (stopped: the Sandbox Match did not start; Sandbox must be unlocked on Monkey Meadow, ${difficulty}, and the Map have no saved Match)`);
+    console.log(`  (stopped: the Sandbox Match did not start; Sandbox must be unlocked on ${mapName}, ${difficulty}, and the Map have no saved Match)`);
     return [passed, failed + 1, skipped + 1];
   }
   const off = await degradedTargets(client);
@@ -336,13 +355,13 @@ async function targets(client: Client): Promise<[number, number, number]> {
     if (to) await step('upgrade_tower', { tower: id, to });
     return id;
   };
-  const eng = await put('Engineer Monkey', { x: -60, y: -40 }, '0-4-0');
+  const eng = await put('Engineer Monkey', where.engineer, '0-4-0');
   // Next to the Track point the Darkshift refusal aims at, well within Dark Knight's range of 53,
   // so the Track, not the radius, is what refuses it.
-  const trackPoint = { x: -100, y: -18 };
-  const sup = await put('Super Monkey', { x: -100, y: 22 }, '0-0-3');
-  const heli = await put('Heli Pilot', { x: 100, y: -60 }, '0-5-0');
-  const dart = await put('Dart Monkey', { x: 20, y: -60 });
+  const trackPoint = where.track;
+  const sup = await put('Super Monkey', where.superMonkey, '0-0-3');
+  const heli = await put('Heli Pilot', where.heli, '0-5-0');
+  const dart = await put('Dart Monkey', where.dart);
   await step('get_match');
 
   // ---- a Tower, on release: Overclock, then on its own Engineer (research 09 §4 reads the game as
@@ -353,7 +372,7 @@ async function targets(client: Client): Promise<[number, number, number]> {
     check('Overclock lists its own Engineer as a valid target', (oc.validTargets ?? []).includes(eng) ? undefined : `validTargets ${JSON.stringify(oc.validTargets)}`);
     if (!(await waitReady(eng, oc.id))) skip(4, 'Overclock did not cool down');
     else {
-      const grass = await spotFor(client, 'Dart Monkey', { x: 0, y: 90 });
+      const grass = await spotFor(client, 'Dart Monkey', where.empty);
       const miss = await step('use_ability', { tower: eng, ability: oc.id, at: grass });
       check('Overclock on empty grass is invalid_target', miss.isError && /invalid_target/.test(text(miss)) ? undefined : 'expected invalid_target');
       check('Overclock still ready after the refusal', (await ability(eng, (a) => a.id === oc.id))?.ready ? undefined : 'not ready');
@@ -472,9 +491,15 @@ async function main() {
       if (r.isError && await answerModdedClient(client, r)) r = await call(client, step.tool, args);
       console.log('  ' + text(r).replace(/\n/g, '\n  '));
       if (step.tool === 'start_match' && /saved Match/.test(text(r))) {
-        console.log('  (a saved Match exists: continuing it instead of overwriting)');
-        r = await call(client, 'continue_save', { map: 'Monkey Meadow' });
-        console.log('  ' + text(r).replace(/\n/g, '\n  '));
+        // The walkthrough sells and restarts: on a continued save that would destroy it.
+        console.log(`  (stopped: ${mapName} has a saved Match; pick a Map without one with BTD6_LIVE_MAP)`);
+        process.exitCode = 1;
+        return;
+      }
+      if (step.tool === 'start_match' && r.isError && r.structuredContent?.error?.code === 'unexpected_popup' && !/Modded Client/.test(text(r))) {
+        // Sandbox opens with an intro popup ("Sandbox Mode", OK): this run names its one button.
+        const button = r.structuredContent?.error?.details?.buttons?.[0];
+        if (button) { console.log(`  (dismissing the start popup with "${button}")`); console.log('  ' + text(await call(client, 'dismiss_popup', { button })).split('\n')[0]); r = await call(client, 'get_match'); }
       }
       const towers: any[] = r.structuredContent?.board?.towers ?? [];
       if (step.tool === 'place_tower' && !r.isError) {

@@ -100,7 +100,7 @@ Each mapped input class has its own capability, `prim.PrimeAbility.<InputClass>`
 
 The tower lens reads `validTargets` (`GetCustomInputData()`) only for a class whose capability is ok, so a switched-off Ability is never read outside its mode.
 
-For a live run, create `<game>/UserData/btd6-mcp/try-unproven` before starting the game: the unproven classes are then not degraded (still only through the game's own input classes), `hello.tryUnproven` is true and get_status says so, and `pnpm conformance:live targets` exercises Darkshift, Redeploy and Door Gunner. Remove the file afterwards.
+For a live run, create `<game>/UserData/btd6-mcp/try-unproven` before starting the game: the unproven classes are then not degraded (still only through the game's own input classes), `hello.tryUnproven` is true and get_status says so, and `pnpm conformance:live targets` exercises Darkshift, Redeploy and Door Gunner. Remove the file afterwards. `RepositionTowerInput` (Darkshift) and `RedeployInput` (Redeploy) passed that walkthrough on 58.2 (research 07, "Ability Targets 2 live run") and are no longer switched off; Door Gunner was not reached.
 
 `prim.PrimeAbility.OverclockInput` does not start degraded: it is ok when its members resolve. `pnpm conformance:live abilities` passed with nothing skipped on 58.2 (research 07); run it again after every game update. `CancelPrime` also closes a Placement Ghost (`CancelAllPlacementActions` when `inPlacementMode`), which `ExitCustomMode` leaves open (research 09 §2).
 

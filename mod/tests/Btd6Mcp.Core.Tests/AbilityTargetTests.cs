@@ -178,16 +178,11 @@ public class AbilityTargetTests
     }
 
     [Fact]
-    public void A_position_target_is_unsupported_until_a_live_run_proves_it()
+    public void A_position_target_through_darkshifts_input_runs_since_it_ran_live()
     {
-        var rig = Rig();
+        var r = Rig().Run("use_ability", """{"tower":6,"at":{"x":0,"y":-100}}""");
 
-        var r = rig.Run("use_ability", """{"tower":6,"at":{"x":0,"y":-100}}""");
-
-        Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.RepositionTowerInput", (string?)r.Body["error"]!["details"]!["capability"]);
-        Assert.Contains("has not run live", (string?)r.Body["error"]!["details"]!["reason"]);
-        Assert.Empty(rig.World.Actuated);
+        Assert.True(r.Ok, r.Raw);
     }
 
     private static CoreRig PositionOn()
@@ -226,15 +221,11 @@ public class AbilityTargetTests
     }
 
     [Fact]
-    public void A_tower_then_position_target_is_unsupported_until_a_live_run_proves_it()
+    public void A_tower_then_position_target_through_redeploys_input_runs_since_it_ran_live()
     {
-        var rig = Rig();
+        var r = Rig().Run("use_ability", """{"tower":7,"onTower":2,"at":{"x":0,"y":-100}}""");
 
-        var r = rig.Run("use_ability", """{"tower":7,"onTower":2,"at":{"x":0,"y":-100}}""");
-
-        Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.RedeployInput", (string?)r.Body["error"]!["details"]!["capability"]);
-        Assert.Empty(rig.World.Actuated);
+        Assert.True(r.Ok, r.Raw);
     }
 
     [Fact]
