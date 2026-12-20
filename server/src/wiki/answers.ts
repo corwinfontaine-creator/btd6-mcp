@@ -48,7 +48,8 @@ function readOn(outline: WikiOutline, section: WikiSection): { next: number[]; l
   return { next: next.map((s) => s.index), line: `${cut} Read on with read_wiki section ${list}${then}.` };
 }
 
-const anchor = (heading: string) => encodeURIComponent(heading.replace(/ /g, '_'));
+/** The URL fragment of a section: the wiki's own anchor, or its heading with underscores for spaces. */
+const anchor = (section: WikiSection) => encodeURI(section.anchor ?? section.heading.replace(/ /g, '_'));
 
 function refusal(code: string, message: string): WikiAnswer {
   return { text: message, structured: { ok: false, error: { code, message } }, isError: true };
@@ -90,7 +91,7 @@ async function read(wiki: Wiki, page: string, asked: number | string | undefined
     const { wikitext } = await wiki.section(outline.title, section.index);
     const body = cap(plainText(wikitext));
     const more = body.truncated ? readOn(outline, section) : { next: [], line: '' };
-    const text = [`${outline.title}, section ${section.index} ${section.heading}: ${outline.url}#${anchor(section.heading)}`, body.text, more.line, NOTICE]
+    const text = [`${outline.title}, section ${section.index} ${section.heading}: ${outline.url}#${anchor(section)}`, body.text, more.line, NOTICE]
       .filter(Boolean)
       .join('\n');
     return {
@@ -99,7 +100,7 @@ async function read(wiki: Wiki, page: string, asked: number | string | undefined
       isError: false,
     };
   }
-  const lead = cap(plainText(outline.lead));
+  const lead = cap(plainText((await wiki.section(outline.title, 0)).wikitext));
   const list = outline.sections.map((s) => `${'  '.repeat(Math.max(0, s.level - 2))}${s.index} ${s.heading}`);
   const text = [
     `${outline.title}: ${outline.url}`,
@@ -110,8 +111,7 @@ async function read(wiki: Wiki, page: string, asked: number | string | undefined
     ...list,
     NOTICE,
   ].join('\n');
-  const { lead: _lead, ...rest } = outline;
-  return { text, structured: { ok: true, ...rest, attribution: ATTRIBUTION }, isError: false };
+  return { text, structured: { ok: true, ...outline, attribution: ATTRIBUTION }, isError: false };
 }
 
 export async function searchWiki(wiki: Wiki, input: Record<string, unknown>): Promise<WikiAnswer> {

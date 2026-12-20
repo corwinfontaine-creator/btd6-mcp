@@ -426,6 +426,48 @@ describe('search_wiki and read_wiki over BloonsWiki', () => {
       ].join('\n'),
     );
     expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({ prop: 'wikitext', section: '1' });
+    expect(calls.map((c) => c.url.searchParams.get('prop'))).toEqual(['sections', 'wikitext']);
+  });
+
+  it('decodes entities in headings and links a section by the anchor the wiki gives', async () => {
+    calls = [];
+    now = T0;
+    answer = (params) =>
+      params.get('prop') === 'sections'
+        ? { parse: { title: 'Fixture Map/Strategies', sections: [{ toclevel: 1, level: '2', line: 'Tips &amp; Tricks', number: '1', index: '1', anchor: 'Tips_&_Tricks', linkAnchor: 'Tips_&_Tricks' }] } }
+        : wikitext('==Tips & Tricks==\nSell late.');
+    h = await connect({ wiki: wiki() });
+    const outline = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'FM' } });
+    expect(textOf(outline)).toContain('\n1 Tips & Tricks\n');
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'FM', section: 'tips & tricks' } });
+    expect(textOf(result).split('\n')[0]).toBe('Fixture Map/Strategies, section 1 Tips & Tricks: https://wiki.test/wiki/Fixture_Map/Strategies#Tips_&_Tricks');
+  });
+
+  it('keeps at most 200 answers in its cache, dropping the least recently used', async () => {
+    calls = [];
+    now = T0;
+    answer = routes;
+    const w = wiki();
+    await w.search('q0', 5);
+    for (let i = 1; i <= 199; i++) await w.search(`q${i}`, 5);
+    await w.search('q0', 5);
+    expect(calls).toHaveLength(200);
+    await w.search('q200', 5);
+    await w.search('q0', 5);
+    expect(calls).toHaveLength(201);
+    await w.search('q1', 5);
+    expect(calls).toHaveLength(202);
+  });
+
+  it('a bad title (invalidtitle) points to search_wiki like a missing page', async () => {
+    calls = [];
+    now = T0;
+    answer = () => ({ error: { code: 'invalidtitle', info: 'Bad title "{{x}}".', docref: 'See the API help.' } });
+    h = await connect({ wiki: wiki() });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: '{{x}}' } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('The Bloons Wiki has no page "{{x}}". Call search_wiki to find its exact title.');
+    expect(result.structuredContent).toMatchObject({ ok: false, error: { code: 'wiki_page_missing' } });
   });
 
   it('caches answers for an hour', async () => {

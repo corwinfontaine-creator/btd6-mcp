@@ -1,12 +1,15 @@
 /**
  * Wiki: the Bloons Wiki (bloons.fandom.com, a MediaWiki) for search_wiki and
  * read_wiki. Production adapter BloonsWiki reads the MediaWiki API with a
- * 1-hour cache; FixtureWiki serves hand-made wikitext (ADR 0006).
+ * 1-hour cache of at most CACHE_ENTRIES answers; FixtureWiki serves hand-made wikitext (ADR 0006).
  */
+
+import type { Clock } from '../opendata/OpenData.js';
+import { decodeEntities } from './wikitext.js';
 
 export const WIKI_BASE_URL = 'https://bloons.fandom.com';
 
-/** Why the wiki could not answer: the page does not exist, or the wiki could not be reached. */
+/** Why the wiki could not answer: the page does not exist (or its title is invalid), or the wiki could not be reached. */
 export class WikiError extends Error {
   constructor(
     readonly code: 'missing_page' | 'unavailable',
@@ -30,6 +33,8 @@ export interface WikiSection {
   heading: string;
   /** Heading level: 2 for ==H==, 3 for ===H===, and so on. */
   level: number;
+  /** The URL fragment the wiki gives the heading, when it gives one. */
+  anchor?: string;
 }
 
 export interface WikiOutline {
@@ -37,8 +42,6 @@ export interface WikiOutline {
   title: string;
   url: string;
   sections: WikiSection[];
-  /** The wikitext before the first heading. */
-  lead: string;
 }
 
 export interface Wiki {
@@ -111,12 +114,11 @@ export class FixtureWiki implements Wiki {
   async outline(page: string): Promise<WikiOutline> {
     const text = this.pages[page];
     if (text === undefined) throw new WikiError('missing_page', `No page ${page}`);
-    const [lead, ...sections] = splitSections(text);
+    const [, ...sections] = splitSections(text);
     return {
       title: page,
       url: pageUrl(this.baseUrl, page),
       sections: sections.map(({ index, heading, level }) => ({ index, heading, level })),
-      lead: lead!.text,
     };
   }
 
@@ -132,10 +134,9 @@ export class FixtureWiki implements Wiki {
   }
 }
 
-/** The clock cache ages are judged against: epoch milliseconds. Tests inject one. */
-export type Clock = () => number;
-
 const TTL_MS = 60 * 60 * 1000;
+/** How many API answers the cache keeps; past that the least recently used goes. */
+export const CACHE_ENTRIES = 200;
 const TIMEOUT_MS = 10_000;
 export const USER_AGENT = 'btd6-mcp (+https://github.com/corwinfontaine-creator/btd6-mcp)';
 
@@ -148,7 +149,7 @@ interface ApiSearch {
 interface ApiParse {
   parse?: {
     title?: string;
-    sections?: Array<{ line?: string; level?: string; index?: string }>;
+    sections?: Array<{ line?: string; level?: string; index?: string; anchor?: string }>;
     wikitext?: string;
   };
 }
@@ -178,11 +179,17 @@ export class BloonsWiki implements Wiki {
     // Sections a template brings in have indexes like "T-1" and cannot be read by number: leave them out.
     const sections = (json.parse?.sections ?? []).flatMap((s) =>
       typeof s.index === 'string' && /^\d+$/.test(s.index) && typeof s.line === 'string'
-        ? [{ index: Number(s.index), heading: s.line.replace(/<[^>]*>/g, ''), level: Number(s.level ?? 2) }]
+        ? [
+            {
+              index: Number(s.index),
+              heading: decodeEntities(s.line.replace(/<[^>]*>/g, '')),
+              level: Number(s.level ?? 2),
+              ...(typeof s.anchor === 'string' ? { anchor: s.anchor } : {}),
+            },
+          ]
         : [],
     );
-    const lead = await this.section(title, 0);
-    return { title, url: pageUrl(this.baseUrl, title), sections, lead: lead.wikitext };
+    return { title, url: pageUrl(this.baseUrl, title), sections };
   }
 
   async section(page: string, index: number): Promise<WikiPageText> {
@@ -197,7 +204,13 @@ export class BloonsWiki implements Wiki {
     const key = url.toString();
     const now = this.clock();
     const cached = this.cache.get(key);
-    if (cached && now - cached.at < TTL_MS) return cached.json;
+    if (cached) {
+      this.cache.delete(key);
+      if (now - cached.at < TTL_MS) {
+        this.cache.set(key, cached);
+        return cached.json;
+      }
+    }
 
     let json: unknown;
     try {
@@ -211,10 +224,11 @@ export class BloonsWiki implements Wiki {
     }
     const apiError = (json as ApiError).error;
     if (apiError) {
-      if (apiError.code === 'missingtitle') throw new WikiError('missing_page', apiError.info ?? 'missing page');
+      if (apiError.code === 'missingtitle' || apiError.code === 'invalidtitle') throw new WikiError('missing_page', apiError.info ?? 'missing page');
       throw new WikiError('unavailable', `${apiError.code ?? 'error'}: ${apiError.info ?? ''}`.trim());
     }
     this.cache.set(key, { at: now, json });
+    if (this.cache.size > CACHE_ENTRIES) this.cache.delete(this.cache.keys().next().value!);
     return json;
   }
 }
