@@ -92,6 +92,9 @@ public sealed class FakeWorld : IGameWorld
     private long _frame;
     private int _nextReceipt, _nextTower = 1, _nextMatch;
     private (string Kind, string Item)? _prime;
+
+    /// <summary>An Ability whose targeting mode is open: pressed, waiting for the click on its Ability Target.</summary>
+    private (int Tower, string Ability)? _abilityPrime;
     private (string Kind, string Id)? _selected;
     private string? _pendingHero;
     private double _mm;
@@ -513,6 +516,17 @@ public sealed class FakeWorld : IGameWorld
                 _journal.Append(GameEvents.AbilityCast, m!.Round0 + 1, new JsonObject { ["tower"] = t.Id, ["ability"] = a.Id });
                 return Ok(t.Id);
             }
+            case Primitive.PrimeAbility pa:
+            {
+                if (!inMatch || !_towers.TryGetValue(pa.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                var a = AbilitiesOf(t).FirstOrDefault(x => x.Id == pa.Ability);
+                if (a is null) return No(RejectionReasons.Other, "no such ability");
+                if (a.Target != pa.Target) return No(RejectionReasons.UiChanged, $"the Ability's target is {a.Target}, not {pa.Target}");
+                if (t.Cooldown.TryGetValue(a.Id, out var cd) && cd > 0) return No(RejectionReasons.NotReady);
+                if (_prime is not null || _abilityPrime is not null) return No(RejectionReasons.Other, "something is already primed");
+                _abilityPrime = (t.Id, a.Id);
+                return Ok();
+            }
             case Primitive.PanelControl pc:
             {
                 if (!inMatch || _hero?.TowerId != pc.TowerId) return No(RejectionReasons.Other, "no hero");
@@ -544,6 +558,8 @@ public sealed class FakeWorld : IGameWorld
                         return No(RejectionReasons.NoneOwned);
                 }
             }
+            case Primitive.Commit cm when _abilityPrime is { } ap:
+                return inMatch ? CommitAbility(id, ap.Tower, ap.Ability, cm) : No(RejectionReasons.Other, "not in a match");
             case Primitive.Commit cm:
             {
                 if (!inMatch || _prime is not { } prime) return No(RejectionReasons.Other, "nothing primed");
@@ -579,6 +595,7 @@ public sealed class FakeWorld : IGameWorld
             }
             case Primitive.CancelPrime:
                 _prime = null;
+                _abilityPrime = null;
                 return Ok();
             case Primitive.StartRound:
             {
@@ -893,6 +910,52 @@ public sealed class FakeWorld : IGameWorld
     }
 
     private TowerTypeSpec? TypeOf(string id) => _spec.TowerTypes.FirstOrDefault(t => t.Id == id);
+
+    /// <summary>
+    /// The click on an Ability Target while the Ability's targeting mode is open. Like the game's
+    /// own mode: a click on no Tower or on a Tower that is not a valid target does nothing, and the
+    /// mode stays open (<c>invalid_target</c>); a valid one fires the Ability and closes the mode.
+    /// </summary>
+    private Receipt CommitAbility(string id, int towerId, string abilityId, Primitive.Commit cm)
+    {
+        Receipt No(string reason, string? raw = null) => new(id, ReceiptStatus.Rejected, Reason: reason, Raw: raw);
+        if (!_towers.TryGetValue(towerId, out var owner)) { _abilityPrime = null; return No(RejectionReasons.Other, "no such tower"); }
+        var a = AbilitiesOf(owner).First(x => x.Id == abilityId);
+        int? target = null;
+        if (a.Target == AbilityTargets.Tower)
+        {
+            var on = cm.OnTower is int o ? _towers.GetValueOrDefault(o) : TowerUnder(cm.At);
+            if (on is null || !ValidTargets(a).Contains(on))
+                return No(RejectionReasons.InvalidTarget, "the game kept its targeting mode open (not a valid target)");
+            target = on.Id;
+        }
+        else if (!OnBoard(cm.At))
+            return No(RejectionReasons.InvalidTarget, "the game kept its targeting mode open (not a valid target)");
+
+        owner.Cooldown[a.Id] = a.CooldownSec;
+        var data = new JsonObject { ["tower"] = owner.Id, ["ability"] = a.Id };
+        if (target is int tid) data["target"] = tid;
+        else data["at"] = new JsonObject { ["x"] = cm.At.X, ["y"] = cm.At.Y };
+        _journal.Append(GameEvents.AbilityCast, _match!.Round0 + 1, data);
+        _abilityPrime = null;
+        return new Receipt(id, ReceiptStatus.Accepted, target);
+    }
+
+    /// <summary>
+    /// The Tower a click at this spot selects: the nearest within <see cref="SelectionRadius"/>.
+    /// </summary>
+    private Tower? TowerUnder(WorldPosition at) => _towers.Values
+        .Select(t => (t, d: Math.Sqrt(Math.Pow(t.At.X - at.X, 2) + Math.Pow(t.At.Y - at.Y, 2))))
+        .Where(x => x.d <= SelectionRadius).OrderBy(x => x.d).Select(x => x.t).FirstOrDefault();
+
+    /// <summary>
+    /// How far from a Tower a click still selects it, in board units. UNVERIFIED: a belief standing
+    /// in for the constant the game passes to <c>GetSelection</c>.
+    /// </summary>
+    private const double SelectionRadius = 8;
+
+    private static bool OnBoard(WorldPosition at) =>
+        Math.Abs(at.X) <= PlacementAdvisor.HalfWidth && Math.Abs(at.Y) <= PlacementAdvisor.HalfHeight;
 
     /// <summary>
     /// The belief about the game's valid targets for a Tower Ability Target: every Tower in the

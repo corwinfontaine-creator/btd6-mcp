@@ -33,7 +33,16 @@ public abstract record Primitive
 
     public sealed record SetTargetPoint(int TowerId, WorldPosition At) : Primitive;
 
-    public sealed record ActivateAbility(int TowerId, string Ability, WorldPosition? At = null) : Primitive;
+    /// <summary>Press an Ability that needs no Ability Target: the press fires it.</summary>
+    public sealed record ActivateAbility(int TowerId, string Ability) : Primitive;
+
+    /// <summary>
+    /// Press an Ability that needs an Ability Target, through its own button: the game opens its
+    /// targeting input mode, and a <see cref="Commit"/> is the player's click on the target.
+    /// <paramref name="Target"/> is the Ability Target the tower lens reported (<see cref="AbilityTargets"/>);
+    /// the game world re-derives it and refuses <c>ui_changed</c> when it differs.
+    /// </summary>
+    public sealed record PrimeAbility(int TowerId, string Ability, string Target) : Primitive;
 
     /// <summary>Press a Hero Panel control the <c>hero</c> lens listed.</summary>
     public sealed record PanelControl(int TowerId, string Control, WorldPosition? At = null) : Primitive;
@@ -41,7 +50,10 @@ public abstract record Primitive
     /// <summary>Enter the game's own input mode for an owned item. <paramref name="Kind"/>: one of <see cref="PrimeKinds"/>.</summary>
     public sealed record Prime(string Kind, string Item) : Primitive;
 
-    /// <summary>Commit the open prime at a World Position, optionally onto a Tower.</summary>
+    /// <summary>
+    /// Commit the open prime at a World Position, optionally onto a Tower: the player's click. For a
+    /// primed Ability it is the click on its Ability Target, and the receipt's TowerId is the target.
+    /// </summary>
     public sealed record Commit(WorldPosition At, int? OnTower = null) : Primitive;
 
     /// <summary>Leave an open prime without using the item.</summary>

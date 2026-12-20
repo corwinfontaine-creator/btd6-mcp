@@ -65,4 +65,22 @@ public class AbilityTargetTests
         Assert.DoesNotContain(3, valid);
         Assert.DoesNotContain(4, valid);
     }
+
+    [Fact]
+    public void Overclock_on_a_tower_presses_the_ability_then_clicks_the_tower()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(2, (int)r.Result!["onTower"]!);
+        Assert.Equal("Overclock", (string?)r.Result["name"]);
+        Assert.Collection(rig.World.Actuated,
+            p => Assert.Equal(new Primitive.PrimeAbility(1, "AbilityModel_Overclock", AbilityTargets.Tower), p),
+            p => Assert.Equal(2, Assert.IsType<Primitive.Commit>(p).OnTower));
+        Assert.False((bool)Ability(rig, 1)["ready"]!);
+        var cast = Assert.Single(rig.Journal.Since(0), e => e.Kind == "ability_cast");
+        Assert.Equal(2, (int)cast.Data!["target"]!);
+    }
 }

@@ -57,8 +57,14 @@ public sealed partial class GameWorld
         return all;
     }
 
-    /// <summary>What is primed now, to know how to count its consumption on Commit.</summary>
-    private sealed record PrimeInfo(string Kind, string Item);
+    /// <summary>
+    /// What is primed now, to know how to count its consumption on Commit. For a primed Ability
+    /// (<see cref="AbilityPrime"/>), Item is the Ability id and TowerId the Tower that owns it.
+    /// </summary>
+    private sealed record PrimeInfo(string Kind, string Item)
+    {
+        public int? TowerId { get; init; }
+    }
 
     private PrimeInfo? _primed;
 
@@ -80,7 +86,8 @@ public sealed partial class GameWorld
         return im != null && InAnyPrime(im);
     }
 
-    private static bool InAnyPrime(InputManager im) => im.inPowerMode || im.inInstaMode || im.inGeraldoShopItemMode;
+    private static bool InAnyPrime(InputManager im) =>
+        im.inPowerMode || im.inInstaMode || im.inGeraldoShopItemMode || im.inCustomMode;
 
     private Receipt Prime(Primitive.Prime p)
     {
@@ -175,6 +182,7 @@ public sealed partial class GameWorld
         var im = RequireInput();
         if (!InAnyPrime(im) || _primed == null)
             return _receipts.Rejected(Frame, RejectionReasons.Other, "nothing is primed");
+        if (_primed.Kind == AbilityPrime) return CommitAbility(bridge, im, p, _primed);
 
         var at = p.At;
         if (p.OnTower is int towerId)
@@ -214,7 +222,8 @@ public sealed partial class GameWorld
         if (im.inPowerMode) im.ExitPowerMode();
         if (im.inInstaMode) im.ExitInstaMode();
         if (im.inGeraldoShopItemMode) im.ExitGeraldoItemMode();
-        if (InAnyPrime(im)) im.CancelAllPlacementActions();
+        if (im.inCustomMode) im.ExitCustomMode();
+        if (InAnyPrime(im) || im.customInput != null) im.CancelAllPlacementActions();
         return _receipts.Accepted(Frame);
     }
 

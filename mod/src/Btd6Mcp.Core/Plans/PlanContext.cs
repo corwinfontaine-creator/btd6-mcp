@@ -76,7 +76,7 @@ public sealed class PlanContext
     public Receipt Actuate(Primitive p)
     {
         var r = World.Actuate(p);
-        if (p is Primitive.Prime && r.Status != ReceiptStatus.Rejected) PrimeOpen = true;
+        if (p is Primitive.Prime or Primitive.PrimeAbility && r.Status != ReceiptStatus.Rejected) PrimeOpen = true;
         if (p is Primitive.CancelPrime || (p is Primitive.Commit && r.Status == ReceiptStatus.Accepted)) PrimeOpen = false;
         return r;
     }
