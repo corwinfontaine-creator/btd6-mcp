@@ -228,3 +228,25 @@ describe('read_wiki caps long answers', () => {
     expect(text).toContain('\n1 Only\n');
   });
 });
+
+describe('read_wiki errors name the next tool to call', () => {
+  it('a missing page points to search_wiki', async () => {
+    h = await connect({ wiki: new FixtureWiki({ 'Monkey Meadow/Strategies': MEADOW }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Medow' } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('The Bloons Wiki has no page "Monkey Medow". Call search_wiki to find its exact title.');
+    expect(result.structuredContent).toMatchObject({ ok: false, error: { code: 'wiki_page_missing' } });
+  });
+
+  it('an unknown section points to read_wiki without a section', async () => {
+    h = await connect({ wiki: new FixtureWiki({ 'Monkey Meadow/Strategies': MEADOW }) });
+    for (const section of ['Impoppable', 9]) {
+      const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Meadow/Strategies', section } });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        `Monkey Meadow/Strategies has no section "${section}". Call read_wiki with only the page to list its sections.`,
+      );
+      expect(result.structuredContent).toMatchObject({ ok: false, error: { code: 'wiki_section_missing' } });
+    }
+  });
+});

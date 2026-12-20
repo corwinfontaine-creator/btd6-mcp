@@ -2,7 +2,7 @@
  * The text and structured content of search_wiki and read_wiki. Every answer
  * credits the Bloons Wiki and says its text is community-written data.
  */
-import type { Wiki, WikiOutline, WikiSection } from './Wiki.js';
+import { WikiError, type Wiki, type WikiOutline, type WikiSection } from './Wiki.js';
 import { plainText } from './wikitext.js';
 
 export const ATTRIBUTION = 'Bloons Wiki, CC BY-SA 3.0';
@@ -50,12 +50,43 @@ function readOn(outline: WikiOutline, section: WikiSection): { next: number[]; l
 
 const anchor = (heading: string) => encodeURIComponent(heading.replace(/ /g, '_'));
 
+function refusal(code: string, message: string): WikiAnswer {
+  return { text: message, structured: { ok: false, error: { code, message } }, isError: true };
+}
+
+/** A WikiError as a tool error that names the next tool to call. */
+function failed(error: unknown, page?: string): WikiAnswer {
+  if (error instanceof WikiError && error.code === 'missing_page') {
+    return refusal('wiki_page_missing', `The Bloons Wiki has no page "${page}". Call search_wiki to find its exact title.`);
+  }
+  if (error instanceof WikiError) {
+    return refusal(
+      'wiki_unavailable',
+      `The Bloons Wiki could not be reached (${error.message}). Call search_wiki or read_wiki again in a minute, or go on without the wiki.`,
+    );
+  }
+  throw error;
+}
+
 export async function readWiki(wiki: Wiki, input: Record<string, unknown>): Promise<WikiAnswer> {
   const page = String(input.page ?? '');
+  try {
+    return await read(wiki, page, input.section as number | string | undefined);
+  } catch (error) {
+    return failed(error, page);
+  }
+}
+
+async function read(wiki: Wiki, page: string, asked: number | string | undefined): Promise<WikiAnswer> {
   const outline = await wiki.outline(page);
-  const asked = input.section as number | string | undefined;
   if (asked !== undefined) {
-    const section = findSection(outline, asked)!;
+    const section = findSection(outline, asked);
+    if (!section) {
+      return refusal(
+        'wiki_section_missing',
+        `${outline.title} has no section "${asked}". Call read_wiki with only the page to list its sections.`,
+      );
+    }
     const { wikitext } = await wiki.section(outline.title, section.index);
     const body = cap(plainText(wikitext));
     const more = body.truncated ? readOn(outline, section) : { next: [], line: '' };

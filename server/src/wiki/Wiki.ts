@@ -6,6 +6,17 @@
 
 export const WIKI_BASE_URL = 'https://bloons.fandom.com';
 
+/** Why the wiki could not answer: the page does not exist, or the wiki could not be reached. */
+export class WikiError extends Error {
+  constructor(
+    readonly code: 'missing_page' | 'unavailable',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WikiError';
+  }
+}
+
 export interface WikiHit {
   title: string;
   url: string;
@@ -78,7 +89,8 @@ export class FixtureWiki implements Wiki {
   }
 
   async outline(page: string): Promise<WikiOutline> {
-    const text = this.pages[page] ?? '';
+    const text = this.pages[page];
+    if (text === undefined) throw new WikiError('missing_page', `No page ${page}`);
     const [lead, ...sections] = splitSections(text);
     return {
       title: page,
