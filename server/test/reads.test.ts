@@ -219,7 +219,7 @@ describe('read tools', () => {
   it('get_profile reads profile and inventory, limited to the sections asked', async () => {
     await start();
     const data = {
-      profile: { monkeyMoney: 12345, knowledgePoints: 4, xp: 1000, ownedKnowledge: ['MoreCash'], unlockedTowers: ['DartMonkey'], unlockedHeroes: ['Quincy'], accountFlagged: false },
+      profile: { monkeyMoney: 12345, knowledgePoints: 4, xp: 1000, ownedKnowledge: ['MoreCash'], unlockedTowers: ['DartMonkey'], unlockedHeroes: ['Quincy', 'ObynGreenfoot'], selectedHero: 'ObynGreenfoot', accountFlagged: false },
       inventory: { powers: [{ id: 'CashDrop', count: 2 }], instaMonkeys: [{ towerType: 'DartMonkey', tiers: '2-0-3', count: 1 }] },
     };
     fake.expect(
@@ -228,7 +228,7 @@ describe('read tools', () => {
     );
     const all = await h.client.callTool({ name: 'get_profile', arguments: {} });
     expect(textOf(all)).toBe(
-      'Monkey Money 12,345, Knowledge Points 4, XP 1,000. Monkey Knowledge owned: More Cash. Unlocked Tower Types: Dart Monkey. Unlocked Heroes: Quincy. Powers: Cash Drop ×2. Insta Monkeys: Dart Monkey 2-0-3 ×1.',
+      'Monkey Money 12,345, Knowledge Points 4, XP 1,000. Monkey Knowledge owned: More Cash. Unlocked Tower Types: Dart Monkey. Unlocked Heroes: Quincy, Obyn Greenfoot. Selected Hero: Obyn Greenfoot. Powers: Cash Drop ×2. Insta Monkeys: Dart Monkey 2-0-3 ×1.',
     );
     const some = await h.client.callTool({ name: 'get_profile', arguments: { sections: ['inventory'] } });
     expect(textOf(some)).toBe('Powers: Cash Drop ×2. Insta Monkeys: Dart Monkey 2-0-3 ×1.');

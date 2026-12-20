@@ -198,7 +198,9 @@ public sealed class FakeWorld : IGameWorld
 
     public Observation Observe(LensSet lenses)
     {
-        var want = lenses.Lenses.ToHashSet();
+        // Like GameWorld, a lens Probe reports degraded is not read.
+        var probe = Probe();
+        var want = lenses.Lenses.Where(l => probe.IsOk("lens." + l)).ToHashSet();
         var inMatchScreen = ScreenRoutes.MatchScreens.Contains(_screen) && _match is not null;
         Dictionary<string, Receipt>? receipts = null;
         if (lenses.Receipts is { } ids)
@@ -336,7 +338,9 @@ public sealed class FakeWorld : IGameWorld
         _instas.Select(kv => { var parts = kv.Key.Split(':'); return new OwnedInsta(parts[0], parts[1], kv.Value); }).ToList());
 
     private ProfileView Profile() => new(_mm, _kp, _xp, _ownedKnowledge.OrderBy(x => x).ToList(),
-        _unlockedTowers.OrderBy(x => x).ToList(), _unlockedHeroes.OrderBy(x => x).ToList(), _spec.Profile.AccountFlagged);
+        _unlockedTowers.OrderBy(x => x).ToList(), _unlockedHeroes.OrderBy(x => x).ToList(), _spec.Profile.AccountFlagged,
+        // Like GameWorld, the Selected Hero is not read while Probe reports it degraded.
+        Probe().IsOk(CapabilityNames.SelectedHero) ? SelectedHero : null);
 
     private IReadOnlyList<NameEntry> Names(string kind) => kind switch
     {
@@ -379,8 +383,10 @@ public sealed class FakeWorld : IGameWorld
             // Like the game (live, 58.2): every tile has the same path and a price or its own name for a label.
             list.AddRange(_spec.TowerTypes.Where(t => t.Kind == TowerTypeKinds.Hero)
                 .Select(t => new UiButton(HeroTileObject, t.Locked ? Price(t.Cost) : "HeroBtn(Clone)", true)));
-            if (DisplayedHero is { } shown)
-                list.Add(new UiButton(UiPaths.HeroConfirm, shown == SelectedHero ? UiPaths.HeroSelectedLabel : UiPaths.HeroSelectLabel, true));
+            // The select button is active only while the shown Hero is not the selected one (live, 58.2):
+            // for the selected one HeroSelectCosts lists no Button and "Selected" is plain text.
+            if (DisplayedHero is { } shown && shown != SelectedHero)
+                list.Add(new UiButton(UiPaths.HeroConfirm, UiPaths.HeroSelectLabel, true));
         }
         if (_screen == ScreenIds.Victory) list.Add(new UiButton(UiPaths.FreeplayButton, "Free Play", true));
         if (_screen == ScreenIds.Defeat)
@@ -730,7 +736,7 @@ public sealed class FakeWorld : IGameWorld
                 _pendingHero = hero.Id;
                 return Ok();
             }
-            if (path == UiPaths.HeroConfirm && DisplayedHero is { } shown) { SelectedHero = shown; return Ok(); }
+            if (path == UiPaths.HeroConfirm && DisplayedHero is { } shown && shown != SelectedHero) { SelectedHero = shown; return Ok(); }
         }
         if (_screen == ScreenIds.Title && path == UiPaths.TitleStart)
         {

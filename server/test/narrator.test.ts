@@ -277,3 +277,28 @@ describe('Narrator outside a Match', () => {
     });
   }
 });
+
+describe('choose_hero text', () => {
+  const run = async (result: Record<string, unknown>) => {
+    fake = new FakeBridge();
+    h = await connect({ bridge: fake });
+    fake.expect({ endpoint: 'run', body: { plan: 'choose_hero', args: { hero: 'Quincy' } }, reply: onScreen('hero_select', { result }) });
+    return textOf(await h.client.callTool({ name: 'choose_hero', arguments: { hero: 'Quincy' } }));
+  };
+
+  it('names the Hero the Profile now has selected', async () => {
+    expect(await run({ hero: 'Quincy', alreadySelected: false, confirmedBy: 'profile' })).toMatch(/^Hero for new Matches: Quincy\.( |$)/);
+  });
+
+  it('says when the Hero already was the Selected Hero', async () => {
+    expect(await run({ hero: 'Quincy', alreadySelected: true, confirmedBy: 'profile' })).toMatch(
+      /^Hero for new Matches: Quincy, already the Selected Hero\.( |$)/,
+    );
+  });
+
+  it('says when only the select button closing confirmed it', async () => {
+    expect(await run({ hero: 'Quincy', alreadySelected: false, confirmedBy: 'select_button_gone' })).toMatch(
+      /^Hero for new Matches: Quincy\. Only the select button closing confirmed it: the Profile's Selected Hero could not be read\.( |$)/,
+    );
+  });
+});

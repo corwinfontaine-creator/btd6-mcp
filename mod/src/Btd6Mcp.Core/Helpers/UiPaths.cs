@@ -107,14 +107,13 @@ public static class UiPaths
     public static string HeroSkinButton(string skin) => $"HeroDetailsUI/Skins/{skin}";
 
     /// <summary>
-    /// The detail panel's select button for the Hero whose tile was pressed (live, 58.2). Its label is
-    /// <see cref="HeroSelectLabel"/>, or <see cref="HeroSelectedLabel"/> when that Hero already is the
-    /// selected one and pressing is not needed.
+    /// The detail panel's select button for the Hero whose tile was pressed (live, 58.2), labelled
+    /// <see cref="HeroSelectLabel"/>. It is active only while that Hero is not the selected one: for the
+    /// selected Hero the ui lens lists no Button there and "Selected" is plain text.
     /// </summary>
     public const string HeroConfirm = "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero";
 
     public const string HeroSelectLabel = "Select";
-    public const string HeroSelectedLabel = "Selected";
 
     public const string FreeplayButton = "VictoryScreen/FreePlayButton";
 

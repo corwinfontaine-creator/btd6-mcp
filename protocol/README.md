@@ -24,7 +24,7 @@ Each file is `{name, description, tags?, world, steps}`. `name` equals the file 
 `cassettes/<scenario>.jsonl` holds one line per `call` step, recorded by `EndpointTests` over a real loopback socket:
 
 ```json
-{"protocol":"1.7","scenario":"...","step":3,"endpoint":"run","protocolHeader":"1.7","auth":"valid","request":{...},"status":200,"response":{...}}
+{"protocol":"1.8","scenario":"...","step":3,"endpoint":"run","protocolHeader":"1.8","auth":"valid","request":{...},"status":200,"response":{...}}
 ```
 
 `auth` is `valid`, `none` or `bad`; `path` appears only when the step overrode it. The host runs with session `s-test`, mod `0.1.0-test`, game `58.2`. Frames advance only while a request waits on the main thread, so every recording is identical; the tests fail when a recording differs from the committed file. To change the wire: bump `ProtocolInfo.Minor` (and the TS mirror), then re-record with `BTD6_RECORD_CASSETTES=1 dotnet test mod/tests/Btd6Mcp.Core.Tests`.

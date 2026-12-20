@@ -25,7 +25,7 @@ public class DispatcherBasicsTests
         var reply = rig.Send("hello", "{}");
 
         Assert.Equal(200, reply.Status);
-        Assert.Equal("1.7", (string?)reply.Body["protocol"]);
+        Assert.Equal("1.8", (string?)reply.Body["protocol"]);
         Assert.Equal("s-test", (string?)reply.Body["session"]);
         var plans = reply.Body["plans"]!.AsArray();
         Assert.Contains(plans, p => (string?)p!["name"] == "place_tower" && (string?)p["kind"] == "action");
@@ -55,7 +55,7 @@ public class DispatcherBasicsTests
     public void A_newer_minor_of_the_same_major_is_accepted()
     {
         var rig = new CoreRig(InMatch);
-        Assert.Equal(200, rig.Send("hello", "{}", protocolHeader: "1.7").Status);
+        Assert.Equal(200, rig.Send("hello", "{}", protocolHeader: "1.8").Status);
     }
 
     [Fact]

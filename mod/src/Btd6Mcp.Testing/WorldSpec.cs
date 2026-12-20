@@ -82,7 +82,10 @@ public sealed class WorldSpec
     /// </summary>
     public string Tier5TakenReason { get; set; } = "locked";
 
-    /// <summary>The Hero the Profile has selected for new Matches; the hero screen shows it as "Selected".</summary>
+    /// <summary>
+    /// The Hero the Profile has selected for new Matches (<c>ProfileModel.primaryHero</c>). The hero
+    /// screen shows no select button while it shows this Hero (live, 58.2).
+    /// </summary>
     public string? SelectedHero { get; set; }
 
     /// <summary>

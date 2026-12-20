@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Btd6Mcp.Core.Contract;
 using Il2CppAssets.Scripts.Models.Profile;
 
@@ -22,6 +23,9 @@ public sealed partial class GameWorld
             Need.Of<ProfileModel>(nameof(ProfileModel.acquiredKnowledge)),
             Need.Of<ProfileModel>(nameof(ProfileModel.unlockedTowers)),
             Need.Of<ProfileModel>(nameof(ProfileModel.unlockedHeroes)));
+        // The Selected Hero's tower id, probed on its own: without it only selectedHero is lost.
+        yield return Spec(CapabilityNames.SelectedHero,
+            Need.Of<ProfileModel>(nameof(ProfileModel.primaryHero)));
         yield return Spec(ProbeRunner.Lens(Lenses.Inventory),
             Need.Of<ProfileModel>(nameof(ProfileModel.powersData)),
             Need.Of<ProfileModel>(nameof(ProfileModel.instaTowers)),
@@ -41,8 +45,17 @@ public sealed partial class GameWorld
             OwnedKnowledge: Strings(profile.acquiredKnowledge),
             UnlockedTowers: Strings(profile.unlockedTowers),
             UnlockedHeroes: Strings(profile.unlockedHeroes),
-            AccountFlagged: GameAccess.AccountFlagged ?? false);
+            AccountFlagged: GameAccess.AccountFlagged ?? false,
+            SelectedHero: _capabilities.IsOk(CapabilityNames.SelectedHero) ? ReadSelectedHero(profile) : null);
     }
+
+    /// <summary>
+    /// Its own method, so that a game build without <c>primaryHero</c> fails only here, never JIT-compiled
+    /// because Probe degraded it, and ReadProfile still runs.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadSelectedHero(ProfileModel profile) =>
+        string.IsNullOrEmpty(profile.primaryHero) ? null : profile.primaryHero;
 
     private InventoryView? ReadInventory()
     {
