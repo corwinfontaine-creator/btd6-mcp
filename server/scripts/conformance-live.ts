@@ -101,6 +101,26 @@ async function spotFor(client: Client, towerType: string, at: { x: number; y: nu
 }
 
 /**
+ * Ninja Kiwi's Modded Client popup is the player's decision. When `r` was refused for it and
+ * BTD6_LIVE_POPUP_CHOICE names the button the player chose, answer it with that button, wait for
+ * the load it paused, and return true so the caller retries.
+ */
+async function answerModdedClient(client: Client, r: ToolResult): Promise<boolean> {
+  const choice = process.env.BTD6_LIVE_POPUP_CHOICE;
+  if (!choice || !/Modded Client/.test(text(r))) return false;
+  console.log(`  (Modded Client popup: answering with the player's choice "${choice}", then retrying)`);
+  const d = await call(client, 'dismiss_popup', { button: choice, userDecision: true });
+  console.log('  dismiss_popup → ' + text(d).split('\n')[0]);
+  // The popup paused a load; wait for the game to finish it before retrying.
+  for (let i = 0; i < 60; i++) {
+    const st = await call(client, 'get_status');
+    if (!/loading|changing Screen|popup is open/i.test(text(st))) { console.log('  get_status → ' + (text(st).split('\n')[0] ?? '').slice(0, 80)); break; }
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  return true;
+}
+
+/**
  * The abilities walkthrough (design "Targeted Abilities" §10). Returns [passed, failed, skipped].
  * Each step prints what it saw, so research 07 can record which UNVERIFIED items held.
  */
@@ -118,7 +138,14 @@ async function abilities(client: Client): Promise<[number, number, number]> {
   };
 
   const map = process.env.BTD6_LIVE_ABILITY_MAP ?? 'Monkey Meadow';
-  const start = await step('start_match', { map, difficulty: 'Medium', mode: 'Deflation' });
+  let start = await step('start_match', { map, difficulty: 'Medium', mode: 'Deflation' });
+  if (start.isError && await answerModdedClient(client, start)) start = await step('start_match', { map, difficulty: 'Medium', mode: 'Deflation' });
+  // A Mode's rules popup ("Deflation": OK) opens over the new Match; answer it, as a player does.
+  const rules = /A popup is open: '([^']+)'.*dismiss_popup with one of: ([^.,]+)/s.exec(text(start));
+  if (start.isError && rules && !/Modded Client/.test(rules[1] ?? '')) {
+    await step('dismiss_popup', { button: (rules[2] ?? '').trim() });
+    start = await step('get_match');
+  }
   if (start.isError) {
     console.log(/saved Match/.test(text(start))
       ? `  (stopped: ${map} has a saved Match; it is not overwritten. Set BTD6_LIVE_ABILITY_MAP to a Map with no save.)`
@@ -134,6 +161,9 @@ async function abilities(client: Client): Promise<[number, number, number]> {
     if (!r.isError && typeof r.structuredContent?.result?.towerId === 'number') placed[type] = r.structuredContent.result.towerId;
   }
   if (placed['Engineer Monkey'] !== undefined) await step('upgrade_tower', { tower: placed['Engineer Monkey'], to: '0-4-0' });
+  // A defender, so the Match outlives two cooldowns' worth of Rounds (Deflation round 31+ leaks
+  // the 150 lives in about a minute with only an Engineer and a Druid; live, 58.2).
+  await step('place_tower', { towerType: 'Super Monkey', at: await spotFor(client, 'Super Monkey', { x: 0, y: 0 }) });
 
   const found = await towerWithTargetedAbility(client);
   const druid = placed['Druid'];
@@ -152,6 +182,25 @@ async function abilities(client: Client): Promise<[number, number, number]> {
 
   const ready = async () =>
     ((await call(client, 'get_tower', { tower: eng })).structuredContent?.data?.tower?.abilities ?? []).find((x: any) => x.id === found.ability.id)?.ready;
+  // A freshly bought Ability starts cooling down, and its cooldown ticks only while a Round runs
+  // (live, 58.2). Keep a Round running until it is ready (Deflation: 150 lives, no income).
+  const waitReady = async (why: string) => {
+    for (let i = 0; i < 36; i++) {
+      const a = ((await call(client, 'get_tower', { tower: eng })).structuredContent?.data?.tower?.abilities ?? []).find((x: any) => x.id === found.ability.id);
+      if (a?.ready === true) { console.log(`  (${name} is ready ${why})`); return true; }
+      const r = await call(client, 'start_round', {});
+      console.log(`  (${name} cooling down ${a?.cooldownRemainingSec} s; start_round → ${text(r).split('\n')[0]?.slice(0, 120)})`);
+      if (/defeat|game over|not in a Match/i.test(text(r))) return false;
+      await new Promise((res) => setTimeout(res, 5000));
+    }
+    return false;
+  };
+  if (!(await waitReady('for the target checks'))) {
+    skipped += 4;
+    console.log(`\n  (skipped: ${name} did not cool down within 3 minutes of Rounds; the target checks stay unverified)`);
+    await step('quit_to_menu');
+    return [passed, failed, skipped];
+  }
 
   // 4. No target: refused before anything is pressed.
   const none = await step('use_ability', { tower: eng, ability: found.ability.id });
@@ -177,18 +226,15 @@ async function abilities(client: Client): Promise<[number, number, number]> {
 
   // 7. Which Tower a click at `at` selects (FakeWorld believes: the nearest within 8 board units).
   const druidAt = (await call(client, 'get_tower', { tower: druid })).structuredContent?.data?.tower?.at;
-  let cooled = false;
-  for (let i = 0; i < 24 && !cooled; i++) {
-    cooled = (await ready()) === true;
-    if (!cooled) await new Promise((res) => setTimeout(res, 5000));
-  }
+  const cooled = await waitReady('again');
   if (!cooled || !druidAt) {
     skipped++;
-    console.log(`\n  (skipped: ${!druidAt ? 'the Druid has no position' : `${name} did not cool down within 2 minutes (does its cooldown tick between Rounds?)`}; which Tower a click at \`at\` selects stays unverified)`);
+    console.log(`\n  (skipped: ${!druidAt ? 'the Druid has no position' : `${name} did not cool down within 3 minutes of Rounds`}; which Tower a click at \`at\` selects stays unverified)`);
   } else {
+    // By its display name this time: use_ability resolves "Overclock" as well as the model's id.
     const near = { x: druidAt.x + 3, y: druidAt.y + 2 };
-    const byAt = await step('use_ability', { tower: eng, ability: found.ability.id, at: near });
-    check(`${name} at ${JSON.stringify(near)}, just off the Druid, goes on the Druid`, byAt.isError ? text(byAt) : byAt.structuredContent?.result?.onTower === druid ? undefined : `onTower ${byAt.structuredContent?.result?.onTower}`);
+    const byAt = await step('use_ability', { tower: eng, ability: name, at: near });
+    check(`${name} by name at ${JSON.stringify(near)}, just off the Druid, goes on the Druid`, byAt.isError ? text(byAt) : byAt.structuredContent?.result?.onTower === druid ? undefined : `onTower ${byAt.structuredContent?.result?.onTower}`);
   }
 
   await step('quit_to_menu');
@@ -232,18 +278,7 @@ async function main() {
         .replace(/"\$spot"/g, JSON.stringify(state.spot)));
       console.log(`\n▶ ${step.tool} ${JSON.stringify(args)}${step.note ? `   (${step.note})` : ''}`);
       let r = await call(client, step.tool, args);
-      if (r.isError && choice && /Modded Client/.test(text(r))) {
-        console.log(`  (Modded Client popup: answering with the player's choice "${choice}", then retrying)`);
-        const d = await call(client, 'dismiss_popup', { button: choice, userDecision: true });
-        console.log('  dismiss_popup → ' + text(d).split('\n')[0]);
-        // The popup paused a load; wait for the game to finish it before retrying.
-        for (let i = 0; i < 60; i++) {
-          const st = await call(client, 'get_status');
-          if (!/loading|changing Screen|popup is open/i.test(text(st))) { console.log('  get_status → ' + (text(st).split('\n')[0] ?? '').slice(0, 80)); break; }
-          await new Promise((res) => setTimeout(res, 1000));
-        }
-        r = await call(client, step.tool, args);
-      }
+      if (r.isError && await answerModdedClient(client, r)) r = await call(client, step.tool, args);
       console.log('  ' + text(r).replace(/\n/g, '\n  '));
       if (step.tool === 'start_match' && /saved Match/.test(text(r))) {
         console.log('  (a saved Match exists: continuing it instead of overwriting)');

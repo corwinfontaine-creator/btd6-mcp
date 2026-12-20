@@ -187,6 +187,12 @@ public sealed class AbilitySpec
     public string Name { get; set; } = "";
     public double CooldownSec { get; set; } = 30;
 
+    /// <summary>
+    /// The share of <see cref="CooldownSec"/> a Tower bought in the Match starts cooling down with.
+    /// Live, 58.2: a freshly bought Overclock (45 s) was cooling down for 14.9 s, about a third.
+    /// </summary>
+    public double StartCooldownFraction { get; set; } = 1.0 / 3;
+
     /// <summary>Its Ability Target: one of <see cref="AbilityTargets"/>.</summary>
     public string Target { get; set; } = AbilityTargets.None;
 

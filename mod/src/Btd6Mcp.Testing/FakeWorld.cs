@@ -189,9 +189,11 @@ public sealed class FakeWorld : IGameWorld
             m.RoundLeft -= m.Fast ? 3 : 1;
             if (m.RoundLeft <= 0) EndRound(m);
         }
-        foreach (var t in _towers.Values)
-            foreach (var k in t.Cooldown.Keys.ToList())
-                t.Cooldown[k] = Math.Max(0, t.Cooldown[k] - 1 / 60.0);
+        // Cooldowns tick only while a Round runs, and not while a popup pauses it (live, 58.2).
+        if (_match is { Running: true } && _popup is not { PausesMatch: true })
+            foreach (var t in _towers.Values)
+                foreach (var k in t.Cooldown.Keys.ToList())
+                    t.Cooldown[k] = Math.Max(0, t.Cooldown[k] - 1 / 60.0);
     }
 
     // ---------------- Observe ----------------
@@ -914,6 +916,9 @@ public sealed class FakeWorld : IGameWorld
     private Tower AddTower(string type, int[] tiers, WorldPosition at, double invested)
     {
         var t = new Tower { Id = _nextTower++, Type = type, Tiers = tiers, At = at, Invested = invested };
+        // A Tower bought in the Match starts its Abilities cooling down (live, 58.2: Overclock).
+        foreach (var a in AbilitiesOf(t))
+            t.Cooldown[a.Id] = a.CooldownSec * a.StartCooldownFraction;
         _towers[t.Id] = t;
         _journal.Append(GameEvents.TowerPlaced, (_match?.Round0 ?? 0) + 1, new JsonObject { ["tower"] = t.Id, ["type"] = type });
         return t;

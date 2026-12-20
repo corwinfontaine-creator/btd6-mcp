@@ -245,6 +245,27 @@ public class AbilityTargetTests
     }
 
     [Fact]
+    public void A_freshly_bought_overclock_cools_down_only_while_a_round_runs()
+    {
+        // Live, 58.2: a just-bought Overclock answered "cooling down (14.9 s)", and the cooldown did
+        // not tick between Rounds, so the target checks never ran until a Round was started.
+        var rig = Rig();
+        var placed = rig.Run("place_tower", """{"towerType":"Engineer Monkey","at":{"x":-100,"y":20}}""");
+        Assert.True(placed.Ok, placed.Raw);
+        var eng = (int)placed.Result!["towerId"]!;
+
+        Assert.False((bool)Ability(rig, eng)["ready"]!);
+        Assert.Equal(15, (double)Ability(rig, eng)["cooldownRemainingSec"]!);
+        rig.Step(60 * 60);
+        var between = rig.Run("use_ability", $$"""{"tower":{{eng}},"onTower":2}""");
+        Assert.Equal("not_ready", (string?)between.Body["error"]!["details"]!["reason"]);
+
+        Assert.True(rig.Run("start_round", "{}").Ok);
+        rig.Step(15 * 60 + 1);
+        Assert.True(rig.Run("use_ability", $$"""{"tower":{{eng}},"onTower":2}""").Ok);
+    }
+
+    [Fact]
     public void Overclock_cooling_down_is_not_ready_with_nothing_pressed()
     {
         var rig = Rig();

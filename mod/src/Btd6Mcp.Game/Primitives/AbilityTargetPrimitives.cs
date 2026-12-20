@@ -18,9 +18,9 @@ namespace Btd6Mcp.Game.World;
 /// <c>CanUseAbility</c>, <c>IsReady</c> and the cooldown. The mod never builds the Ability's target
 /// data itself (banned in <c>check-banned-calls.sh</c>): only the game's own mode does.
 ///
-/// Members read statically from the 58.2 interop (research 07). Not yet run live: the
-/// <c>AbilityButton</c> instance with no Tower selected, <c>CheckPrimes</c> entering the mode with no
-/// Tower selected, <c>customInput</c> being null once the mode exits, and the target read back from
+/// Members read statically from the 58.2 interop and run live with Overclock (research 07): the
+/// press with no Tower selected, a click on empty grass keeping the mode open until the Plan
+/// cancels it, the click on a Tower, and the target read back from
 /// <c>TapTowerAbilityBehavior.selectedTower</c>.
 /// </summary>
 public sealed partial class GameWorld
@@ -160,8 +160,12 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// The Tower a Tower-target Ability was used on, as the sim holds it after the click:
-    /// <c>TapTowerAbilityBehavior.selectedTower</c> of the behaviour whose Ability this is (Overclock,
-    /// Ultraboost). Null when there is none or anything fails. UNVERIFIED live.
+    /// <c>TapTowerAbilityBehavior.selectedTower</c> (Overclock, Ultraboost) of the Ability's own
+    /// behaviour, reached through <c>Ability.createdBehaviors</c>. Null when there is none or anything
+    /// fails. Proven live (58.2): Overclock's behaviour is there with <c>selectedTower</c> set to the
+    /// Tower clicked, and that Tower is then <c>mutatedWith</c> "Overclock". Ability behaviours are
+    /// not root objects, so <c>Simulation.factory.Get&lt;TapTowerAbilityBehavior&gt;()</c> is empty
+    /// (and asking the factory for a behaviour type preceded two game crashes).
     /// </summary>
     private static int? SelectedTargetOf(int towerId, string abilityId)
     {
@@ -169,8 +173,7 @@ public sealed partial class GameWorld
         {
             var bridge = GameAccess.Bridge;
             var tts = bridge == null ? null : GameAccess.FindTower(bridge, towerId);
-            var sim = bridge?.Simulation;
-            if (sim == null || tts?.Abilities == null) return null;
+            if (tts?.Abilities == null) return null;
             AbilityToSimulation? alty = null;
             foreach (var a in tts.Abilities.ToList())
                 if (a != null && AbilityIdOf(a) == abilityId)
@@ -178,11 +181,11 @@ public sealed partial class GameWorld
                     alty = a;
                     break;
                 }
-            if (alty?.ability == null) return null;
-            var want = alty.ability.Id.Id;
-            foreach (var b in sim.factory.Get<TapTowerAbilityBehavior>().ToList())
-                if (b?.ability != null && b.ability.Id.Id == want)
-                    return b.selectedTower == null ? null : b.selectedTower.Id.Id;
+            var created = alty?.ability?.createdBehaviors;
+            if (created == null) return null;
+            foreach (var b in created.ToList())
+                if (b?.TryCast<TapTowerAbilityBehavior>() is { } tap)
+                    return tap.selectedTower == null ? null : tap.selectedTower.Id.Id;
             return null;
         }
         catch (Exception)

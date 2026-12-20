@@ -373,6 +373,8 @@ public class PlayingTests
         var again = rig.Run("use_ability", """{"tower":4,"ability":"artillery"}""");
 
         Assert.Equal("not_ready", (string?)again.Body["error"]!["details"]!["reason"]);
+        // Cooldowns tick only while a Round runs (live, 58.2).
+        Assert.True(rig.Run("start_round", "{}").Ok);
         rig.Step(2 * 60 + 1);
         Assert.True(rig.Run("use_ability", """{"tower":4,"ability":"Bombardment"}""").Ok);
     }
