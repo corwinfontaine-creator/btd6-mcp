@@ -61,6 +61,7 @@ public sealed partial class GameWorld
             Need.Of<InputManager>(nameof(InputManager.inPowerMode)),
             Need.Of<InputManager>(nameof(InputManager.powerModel)),
             Need.Of<InputManager>(nameof(InputManager.ExitPowerMode), 0),
+            Need.Of<InputManager>(nameof(InputManager.CancelAllPlacementActions), 0),
             Need.Of<InputManager>(nameof(InputManager.inPlacementMode)),
             Need.Of<InputManager>(nameof(InputManager.cursorPositionWorld)),
             Need.Of<PowerButton>(nameof(PowerButton.powerModel)),
