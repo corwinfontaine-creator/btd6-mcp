@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using Btd6Mcp.Core.Contract;
 using Il2CppAssets.Scripts.Models.Powers;
 using Il2CppAssets.Scripts.Models.Towers;
+using PowerInventory = Il2CppAssets.Scripts.Simulation.Input.PowerInventory;
+using Il2CppAssets.Scripts.Unity.Bridge;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame.RightMenu.Powers;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame.TowerSelectionMenu;
 using UnityEngine;
+using UVector2 = UnityEngine.Vector2;
 
 namespace Btd6Mcp.Game.World;
 
@@ -14,8 +17,10 @@ namespace Btd6Mcp.Game.World;
 /// Powers, Insta Monkeys and Geraldo shop items go through the game's own input modes, the only
 /// path where the game consumes the owned item itself (ADR 0004, research §3.4):
 /// <c>InputManager.PrimePower</c> / <c>PrimeInsta</c> / <c>PrimeTowerShopItem</c> with the
-/// game's own button for the item, then <c>Commit</c> at a World Position through
-/// <c>TryPlace</c>, as the player's click does. Nothing here grants or consumes an item directly.
+/// game's own button for the item, then <c>Commit</c> at a World Position, as the player's click
+/// does: through <c>TryPlace</c> for Insta Monkeys, shop items and Powers placed like a Tower, and
+/// through the game's own <c>CursorUp</c> for the other Powers (research 10 §2; <see cref="CommitPower"/>).
+/// Nothing here grants or consumes an item directly.
 ///
 /// <c>Prime.Item</c>: a Power id ("MonkeyBoost"); for an Insta Monkey "TowerType:t-m-b"
 /// ("DartMonkey:2-0-3"); for a shop item the Geraldo item name.
@@ -47,6 +52,47 @@ public sealed partial class GameWorld
             Need.Of<InputManager>(nameof(InputManager.inGeraldoShopItemMode))));
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.Commit)), input);
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.CancelPrime)), input);
+
+        // One capability per Power input class (PowerInputs), with what its commit needs (research 10 §2).
+        var power = new[]
+        {
+            Need.Of<InGame>(nameof(InGame.InputManagers)),
+            Need.Of<InputManager>(nameof(InputManager.PrimePower), 2),
+            Need.Of<InputManager>(nameof(InputManager.inPowerMode)),
+            Need.Of<InputManager>(nameof(InputManager.powerModel)),
+            Need.Of<InputManager>(nameof(InputManager.ExitPowerMode), 0),
+            Need.Of<InputManager>(nameof(InputManager.inPlacementMode)),
+            Need.Of<InputManager>(nameof(InputManager.cursorPositionWorld)),
+            Need.Of<PowerButton>(nameof(PowerButton.powerModel)),
+            Need.Of<PowerModel>(nameof(PowerModel.tower)),
+            Need.Of<PowerInventory>(nameof(PowerInventory.GetPowerInventoryCount), 1),
+            Need.Of<PowerInventory>(nameof(PowerInventory.GetPowerInventoryRemaining), 1),
+        };
+        var click = Concat(power,
+            Need.Of<InputManager>(nameof(InputManager.CursorUp), 0),
+            Need.Of<InputManager>(nameof(InputManager.cursorInWorld)),
+            Need.Of<InputManager>(nameof(InputManager.ignoreFirstUp)));
+        var place = Concat(power,
+            Need.Of<InputManager>(nameof(InputManager.entityPositionWorld)),
+            Need.Of<InputManager>(nameof(InputManager.lastValidPosition)),
+            Need.Of<InputManager>(nameof(InputManager.TryPlace), 0),
+            Need.Of<InputManager>(nameof(InputManager.ExitPlacementMode), 0));
+        yield return ProvenPower(PowerInputClasses.Instant, click);
+        yield return ProvenPower(PowerInputClasses.Track, click);
+        yield return ProvenPower(PowerInputClasses.Placement, place);
+        yield return Spec(CapabilityNames.PrimePower(PowerInputClasses.Other), Need.Unmapped(PowerInputs.OtherUnmapped));
+    }
+
+    /// <summary>
+    /// A Power input class's capability: degraded while <see cref="PowerInputs.Unproven"/> lists the
+    /// class, unless <see cref="TryUnproven"/> lets the live conformance run try it.
+    /// </summary>
+    private static CapabilitySpec ProvenPower(string inputClass, Need[] needs)
+    {
+        var name = PowerInputs.CapabilityOf(inputClass);
+        return !TryUnproven && PowerInputs.Unproven.TryGetValue(inputClass, out var why)
+            ? Spec(name, Concat(needs, Need.Unmapped(why)))
+            : Spec(name, needs);
     }
 
     private static Need[] Concat(Need[] a, params Need[] b)
@@ -122,6 +168,13 @@ public sealed partial class GameWorld
     private Receipt PrimePower(InputManager im, string powerId)
     {
         if (OwnedPowerCount(powerId) <= 0) return _receipts.Rejected(Frame, RejectionReasons.NoneOwned);
+        var inputClass = PowerInputs.ClassOf(powerId);
+        var capability = PowerInputs.CapabilityOf(inputClass);
+        if (!_capabilities.IsOk(capability))
+        {
+            _capabilities.Entries.TryGetValue(capability, out var status);
+            return _receipts.Rejected(Frame, RejectionReasons.Other, "unsupported: " + (status?.DegradedReason ?? capability));
+        }
         PowerButton? button = null;
         foreach (var b in Resources.FindObjectsOfTypeAll<PowerButton>())
             if (b != null && !b.isInsta && b.powerModel != null && b.powerModel.name == powerId)
@@ -132,10 +185,40 @@ public sealed partial class GameWorld
         if (button == null)
             return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "no Power button for " + powerId + " (open the Powers menu first)");
 
+        // The class the mod mapped must be the one the game's own model has: a Power with a
+        // TowerModel opens placement mode, any other the power mode alone (research 10 §2.1).
+        if ((button.powerModel.tower != null) != (inputClass == PowerInputClasses.Placement))
+            return _receipts.Rejected(Frame, RejectionReasons.UiChanged,
+                $"the game's {powerId} " + (button.powerModel.tower != null ? "places a Tower" : "places no Tower") + $", not what the mod maps ({inputClass})");
+
         im.PrimePower(button, button.powerModel);
-        _primed = new PrimeInfo(PrimeKinds.Power, powerId);
-        return _receipts.Open(Frame, UntilPrimed(m => m.inPowerMode));
+        _primed = new PrimeInfo(PrimeKinds.Power, powerId) { Gesture = inputClass };
+        return _receipts.Open(Frame, UntilPowerPrimed(inputClass == PowerInputClasses.Placement));
     }
+
+    /// <summary>
+    /// <c>PrimePower</c> only stores the button and the model; the game's <c>CheckPrimes</c> enters
+    /// power mode (and for a placed Power its placement mode) on a later frame, and only while the
+    /// real pointer is over the map and outside the Powers menu (research 10 §2.1). When it does not
+    /// within <see cref="PrimeFrames"/>, the stored Power is cleared with the game's own
+    /// <c>ExitPowerMode</c> (which clears <c>powerButton</c> and <c>powerModel</c>), so a later move of
+    /// the pointer onto the map cannot open the mode with no Plan to close it.
+    /// </summary>
+    private ReceiptBook.Settle UntilPowerPrimed(bool placement) => (pending, frames) =>
+    {
+        var im = CurrentInput();
+        if (im != null && im.inPowerMode && (!placement || im.inPlacementMode))
+            return pending with { Status = ReceiptStatus.Accepted };
+        if (frames <= PrimeFrames) return null;
+        _primed = null;
+        if (im != null && (im.inPowerMode || im.powerModel != null)) im.CancelAllPlacementActions();
+        if (im != null && im.powerModel != null) im.ExitPowerMode();
+        return pending with
+        {
+            Status = ReceiptStatus.Rejected, Reason = RejectionReasons.UiChanged,
+            Raw = "the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu",
+        };
+    };
 
     private Receipt PrimeInsta(InputManager im, string item)
     {
@@ -199,6 +282,7 @@ public sealed partial class GameWorld
         if (!InAnyPrime(im) || _primed == null)
             return _receipts.Rejected(Frame, RejectionReasons.Other, "nothing is primed");
         if (_primed.Kind == AbilityPrime) return CommitAbility(bridge, im, p, _primed);
+        if (_primed.Kind == PrimeKinds.Power) return CommitPower(bridge, im, p, _primed);
 
         var at = p.At;
         if (p.OnTower is int towerId)
@@ -230,12 +314,117 @@ public sealed partial class GameWorld
         });
     }
 
+    /// <summary>
+    /// The player's click with a Power primed, the way the game's own UI commits its class
+    /// (research 10 §2.2-2.3), with the cursor at the target (the real pointer is never read):
+    /// <list type="bullet">
+    /// <item>instant and track: the game's own click handler, <c>InputManager.CursorUp</c>, whose power
+    /// branch runs <c>CheckPowerLocation</c> at the cursor, consumes and activates the Power, tells the
+    /// Powers menu, and leaves power mode. Its first call after a prime is the release of the button
+    /// press, which the game swallows (<c>ignoreFirstUp</c>, set by <c>PrimePower</c>); the click
+    /// follows it;</item>
+    /// <item>placement: the Placement Ghost put at the target, then <c>TryPlace</c>
+    /// (<see cref="PlaceGhostAt"/>), whose callback places the Power's Tower.</item>
+    /// </list>
+    /// Accepted only on what the game itself records: for a placed Power the new Tower, read back
+    /// with its position; otherwise the Match's own count of that Power
+    /// (<c>PowerInventory.GetPowerInventoryCount</c>/<c>Remaining</c>) or the Profile's. Refused at once
+    /// when the game kept its mode open. Nothing here consumes, activates or places anything itself.
+    /// </summary>
+    private Receipt CommitPower(UnityToSimulation bridge, InputManager im, Primitive.Commit p, PrimeInfo primed)
+    {
+        if (!im.inPowerMode) return _receipts.Rejected(Frame, RejectionReasons.Other, "the game's power mode is not open");
+        var model = im.powerModel;
+        var pos = GameAccess.ToVector(p.At);
+        if (primed.Gesture == PowerInputClasses.Placement)
+        {
+            if (!im.inPlacementMode)
+                return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the game did not open its Placement Ghost for this Power");
+            var before = new HashSet<int>();
+            foreach (var t in GameAccess.Towers(bridge)) before.Add(t.Id.Id);
+            PlaceGhostAt(im, pos);
+            return _receipts.Open(Frame, (pending, frames) =>
+            {
+                var b = GameAccess.Bridge;
+                if (b != null)
+                    foreach (var t in GameAccess.Towers(b))
+                        if (!before.Contains(t.Id.Id))
+                        {
+                            _primed = null;
+                            // TryPlace keeps placement mode open after a success in drop-and-lock or
+                            // nudge mode (research 09 §2): closed here, as the game closes it otherwise.
+                            if (CurrentInput() is { } m && (m.inPlacementMode || m.inPowerMode)) m.CancelAllPlacementActions();
+                            return pending with { Status = ReceiptStatus.Accepted, TowerId = t.Id.Id, At = GameAccess.PositionOf(t) };
+                        }
+                return frames > PrimeFrames
+                    ? pending with
+                    {
+                        Status = ReceiptStatus.Rejected, Reason = RejectionReasons.InvalidPlacement,
+                        Raw = "it cannot stand there (the game's placement rules refused the point), so no Tower appeared",
+                    }
+                    : null;
+            });
+        }
+
+        var usedBefore = MatchCount(bridge, model);
+        var ownedBefore = OwnedPowerCount(primed.Item);
+        var swallowed = im.ignoreFirstUp;
+        Release(im, pos);
+        if (swallowed && im.inPowerMode && !im.inPlacementMode) Release(im, pos);
+        if (im.inPowerMode)
+            return primed.Gesture == PowerInputClasses.Track
+                ? _receipts.Rejected(Frame, RejectionReasons.InvalidPlacement, "not a point on the Track, so the game kept its power mode open")
+                : _receipts.Rejected(Frame, RejectionReasons.Other, "the game kept its power mode open (its location check or the Match's own Power count said no; some Powers cannot be used between Rounds)");
+        _primed = null;
+        return _receipts.Open(Frame, (pending, frames) =>
+        {
+            var b = GameAccess.Bridge;
+            if (b != null && (MatchCount(b, model) != usedBefore || OwnedPowerCount(primed.Item) < ownedBefore))
+                return pending with { Status = ReceiptStatus.Accepted };
+            return frames > PrimeFrames
+                ? pending with
+                {
+                    Status = ReceiptStatus.Rejected, Reason = RejectionReasons.Other,
+                    Raw = "the game left its power mode but its counts of the Power did not change: it may have cancelled the click (the pointer must be over the map)",
+                }
+                : null;
+        });
+    }
+
+    /// <summary>One release of the pointer at <paramref name="pos"/>: the game's own <c>CursorUp</c>, with the cursor there and in the world.</summary>
+    private static void Release(InputManager im, UVector2 pos)
+    {
+        im.cursorPositionWorld = pos;
+        im.cursorInWorld = true;
+        im.CursorUp();
+    }
+
+    /// <summary>
+    /// The Match's own record of this Power, read only: how many were used and how many are left
+    /// (<c>Simulation.GetPowerInventory</c>), as one number that changes when either does. Null when unreadable.
+    /// </summary>
+    private static (int Used, int Left)? MatchCount(UnityToSimulation bridge, PowerModel? model)
+    {
+        try
+        {
+            if (model == null) return null;
+            var inventory = bridge.Simulation?.GetPowerInventory(GameAccess.InputId(bridge));
+            if (inventory == null) return null;
+            return (inventory.GetPowerInventoryCount(model), inventory.GetPowerInventoryRemaining(model));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private Receipt CancelPrime()
     {
         if (GameAccess.Bridge == null) return _receipts.Accepted(Frame, "no Match");
         var im = RequireInput();
         _primed = null;
-        if (im.inPowerMode) im.ExitPowerMode();
+        // A Power the game stored but never entered power mode for (research 10 §2.1) is cleared too.
+        if (im.inPowerMode || im.powerModel != null) im.ExitPowerMode();
         if (im.inInstaMode) im.ExitInstaMode();
         if (im.inGeraldoShopItemMode) im.ExitGeraldoItemMode();
         if (im.inCustomMode) im.ExitCustomMode();
