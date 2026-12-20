@@ -271,17 +271,19 @@ internal static class MatchPlans
     // ---------------- use_ability ----------------
 
     private static PlanSpec UseAbility() => new("use_ability", PlanKind.Action, InMatch,
-        new[] { "lens.tower", "prim.ActivateAbility" }, 5,
+        new[] { "lens.tower" }, 5,
         Ex(("tower", 7)),
         r =>
         {
             var id = r.Int("tower", required: true, min: 0);
             var ability = r.String("ability");
+            var onTower = r.Int("onTower", min: 0);
             var at = r.Position("at");
-            return ctx => UseAbilityRun(ctx, id!.Value, ability, at);
+            if (onTower is not null && at is not null) r.Invalid("at", "pass onTower or at, not both");
+            return ctx => UseAbilityRun(ctx, id!.Value, ability, onTower, at);
         }, stayOnRequiredScreen: true);
 
-    private static IEnumerable<Step> UseAbilityRun(PlanContext ctx, int id, string? input, WorldPosition? at)
+    private static IEnumerable<Step> UseAbilityRun(PlanContext ctx, int id, string? input, int? onTower, WorldPosition? at)
     {
         var d = ctx.Tower(id);
         if (d.Abilities.Count == 0) throw Errors.Rejected(RejectionReasons.NotReady, $"Tower {id} has no Abilities.");
@@ -297,15 +299,64 @@ internal static class MatchPlans
         if (!a.Ready)
             throw Errors.Rejected(RejectionReasons.NotReady, $"{a.Name} is cooling down ({a.CooldownRemainingSec:0.#} s).",
                 new JsonObject { ["cooldownRemainingSec"] = a.CooldownRemainingSec });
-        if (a.NeedsPosition && at is null)
-            throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
 
         var receipt = new Ref<Receipt>();
-        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.ActivateAbility(id, a.Id, at)), receipt)) yield return s;
+        if (a.Target == AbilityTargets.None)
+        {
+            if (at is not null || onTower is not null)
+                throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} takes no target.");
+            ctx.Require(CapabilityNames.Prim(nameof(Primitive.ActivateAbility)));
+            foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.ActivateAbility(id, a.Id)), receipt)) yield return s;
+            if (receipt.Value!.Status == ReceiptStatus.Rejected)
+                throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {a.Name}.");
+            yield return new Step.Done(new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name });
+            yield break;
+        }
+
+        if (a.Target != AbilityTargets.Tower && a.Target != AbilityTargets.Position)
+            throw new PlanFailedException(Errors.Unsupported(CapabilityNames.PrimeAbility(AbilityTargets.Other), ctx.World.Probe()));
+        ctx.Require(CapabilityNames.PrimeAbility(a.Target));
+        if (a.Target == AbilityTargets.Position && (onTower is not null || at is null))
+            throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
+        if (a.Target == AbilityTargets.Tower && onTower is null && at is null)
+            throw Errors.RefusedByMod(RejectionReasons.Other,
+                $"{a.Name} needs a Tower: pass onTower" + (a.ValidTargets is { Count: > 0 } v ? $" (valid: {string.Join(", ", v.Select(t => "#" + t))})." : "."),
+                TargetRefusalDetails(id, a));
+        // A click on a Tower that is not on the board would land on nothing: refused before the press.
+        if (onTower is int named && ctx.Board().Towers.All(t => t.Id != named))
+            throw Errors.RefusedByMod(RejectionReasons.InvalidTarget, $"There is no Tower #{named} to use {a.Name} on.", TargetRefusalDetails(id, a));
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PrimeAbility(id, a.Id, a.Target)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
-            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {a.Name}.");
-        yield return new Step.Done(new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name });
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to press {a.Name}.");
+        // The player's click on the target; the game decides whether it is a valid one.
+        foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt)) yield return s;
+        if (receipt.Value!.Status == ReceiptStatus.Rejected)
+            throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidTarget,
+                $"The game refused {a.Name} " + (onTower is int t ? $"on Tower #{t}." : $"at {Show(at!)}."), TargetRefusalDetails(id, a));
+        ctx.PrimeClosed();
+
+        var result = new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name };
+        // Only the Tower the game itself reports as the target: never the one asked for, echoed.
+        if (receipt.Value.TowerId is int target) result["onTower"] = target;
+        if (at is not null) result["at"] = Pos(at);
+        yield return new Step.Done(result);
     }
+
+    /// <summary>The Tower whose Ability it is, and <c>validTargets</c> when the tower lens listed them, for the caller's next try.</summary>
+    private static JsonObject TargetRefusalDetails(int tower, AbilityView a)
+    {
+        var details = new JsonObject { ["tower"] = tower };
+        if (a.ValidTargets is { } v)
+        {
+            var ids = new JsonArray();
+            foreach (var t in v) ids.Add(t);
+            details["validTargets"] = ids;
+        }
+        return details;
+    }
+
+    private static string Show(WorldPosition p) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"({p.X:0.##}, {p.Y:0.##})");
 
     // ---------------- hero_panel ----------------
 

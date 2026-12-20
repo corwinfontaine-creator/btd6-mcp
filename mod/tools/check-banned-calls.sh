@@ -58,6 +58,10 @@ nonUpgradeCashInvestment\s*:\s*[^0[:space:]]
 \bSetupRogueGame\b
 \bSetupFrontierGame\b
 \bResetAbilityCooldowns\b
+\bApplyAbilityCustomInputData\b
+\bSetAbilityCustomInputData\b
+\.ApplyCustomInputData\(
+\bobjectIdValue\s*=
 \bResetCooldown\b
 \bMaxCorvusManaAndResetSpells\b
 \bMaxGeraldoStock\b

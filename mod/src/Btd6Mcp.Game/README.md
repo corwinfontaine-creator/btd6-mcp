@@ -51,11 +51,12 @@ Hero Panel control ids: `level_up`, `spell:<CorvusSpellType>`, `shop:<Geraldo it
 | `Sell` | `TowerPrimitives.cs` | `SellTower(inputId, id)` | the Tower is gone after the action queue drains |
 | `SetTargeting` | `TowerPrimitives.cs` | `SetNextTowerTargetType(inputId, id, false)` repeated to reach the option, in `Def.targetTypes` order | the Tower reports that Targeting |
 | `SetTargetPoint` | `TowerPrimitives.cs` | `ApplyTargetTypeData(inputId, id, tower.TargetType, pos)` | the queue drains |
-| `ActivateAbility` | `TowerPrimitives.cs` | `ActivateAbility(inputId, ability.Id)` | the Ability is no longer ready |
+| `ActivateAbility` | `TowerPrimitives.cs` | `ActivateAbility(inputId, ability.Id)`, for an Ability with no Ability Target only | the Ability is no longer ready |
+| `PrimeAbility` | `AbilityTargetPrimitives.cs` | `AbilityButton.CheckAndActivateAbility(alty, im)` (any `AbilityButton` found by `Resources.FindObjectsOfTypeAll`), which runs the game's own checks and `PrimeCustomInput` | `inCustomMode`; refused at once when `customInput` stayed null |
 | `PanelControl` | `HeroPanelPrimitives.cs` | `PurchaseHeroLevelUp(inputId, id, callback)`; `ActivateCorvusSpell(inputId, spell.corvusSpellModel)`; `PerformTsmThemeAction(inputId, id, button, info)` (Geraldo items go through `Prime`/`Commit`, ADR 0004) | callback / drain / drain |
 | `Prime` | `PrimePrimitives.cs` | `InputManager.PrimePower(PowerButton, PowerModel)`, `PrimeInsta(StandardInstaTowerButton, TowerModel)`, `PrimeTowerShopItem(TowerBasedShopMenuItemUi, model)`, with the game's own button found by `Resources.FindObjectsOfTypeAll` | the input mode is entered |
-| `Commit` | `PrimePrimitives.cs` | `InputManager.cursorPositionWorld = pos`, then `TryPlace()` | the mode closed and the owned count went down by one |
-| `CancelPrime` | `PrimePrimitives.cs` | `ExitPowerMode` / `ExitInstaMode` / `ExitGeraldoItemMode`, else `CancelAllPlacementActions` | at once |
+| `Commit` | `PrimePrimitives.cs`, `AbilityTargetPrimitives.cs` | `InputManager.cursorPositionWorld = pos`, then `TryPlace()`. Ability prime: `cursorPositionWorld = pos` (the target Tower's position for `onTower`), `customInput.CursorUp(pos, true)`, then the game's own follow-up (`IsPositionValid` ? `OnValidPositionCursorUp` : `OnInvalidPositionCursorUp`) while `customInput` is set | the mode closed and the owned count went down by one. Ability prime: refused `invalid_target` at once when the mode stayed open; accepted once the Ability is no longer ready |
+| `CancelPrime` | `PrimePrimitives.cs` | `ExitPowerMode` / `ExitInstaMode` / `ExitGeraldoItemMode` / `ExitCustomMode`, else `CancelAllPlacementActions` | at once |
 | `StartRound` | `RoundPrimitives.cs` | `bridge.StartRound()` | `AreRoundsActive` |
 | `SetFastForward` | `RoundPrimitives.cs` | `TimeManager.FastForwardActive = on` | at once |
 | `SetAutoStart` | `RoundPrimitives.cs` | `bridge.SetAutoPlay(on)` | the queue drains |
@@ -89,7 +90,10 @@ Purchases (Monkey Knowledge, Heroes, upgrades, Power and Insta Monkey packs, the
 
 ## Capabilities that start degraded
 
-- `prim.ActivateAbility.at`: targeted Abilities need the game's `CustomInputData` for the position, which is not mapped (research §4 Q3-4). `ActivateAbility` also refuses an Ability whose `GetCustomInputClass` is set.
+- `prim.PrimeAbility.position`: position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same `CursorUp` as Tower targets but have not run live (research 07).
+- `prim.PrimeAbility.other`: tower-then-position and multi-point Ability Targets (`RedeployInput`, `AmbushTechInput`, `SelectMultiPointInput`, `ParagonCarpetBombSelectMultiPoint`), `DoorGunnerInput` (it picks its Tower on `CursorDown`, which Commit does not run) and unknown classes are not mapped. `ActivateAbility` refuses any Ability whose `GetCustomInputClass(true)` is set, or could not be read.
+
+`prim.PrimeAbility.tower` does not start degraded: it is ok when its members resolve. `pnpm conformance:live abilities` passed with nothing skipped on 58.2 (research 07); run it again after every game update.
 
 ## Not yet verified (for live conformance)
 
@@ -102,6 +106,7 @@ From research §4, plus what this implementation assumed:
 - **Q11** Which singletons are null during loading: the `screen` lens reports `loading` whenever `InGame.bridge` is null or `UI.isLoadingGame` is set.
 - **Q12** Whether `CreateTowerAt` with checks on can call back `false` for an occupied spot that `CanPlaceTowerAt` allowed (the receipt then says `other`).
 - **Q13** Whether Prime + `cursorPositionWorld` + `TryPlace()` commits at exactly that World Position, and consumes exactly one item. `CreatePlacementTower(pos)` is the alternative. The prime buttons are found with `Resources.FindObjectsOfTypeAll`; the Powers or Insta menu may need opening first (the receipt says `ui_changed`). Matching a Geraldo `TowerBasedShopMenuItemUi` by GameObject name is a guess.
+- **Ability Targets** (research 07, "Ability Targets"): passed live with Overclock (58.2): the press with no Tower selected, the click on a Tower and at a spot just off it, a missed click and its cancel. After the click the receipt's `TowerId` is the Tower the sim holds as the target: `TapTowerAbilityBehavior.selectedTower` of the Ability's own behaviour, found in `Ability.createdBehaviors` (not `Simulation.factory`: behaviour types have no factory of their own, `RootObjectTypeInfoNoFactory` in a static read, so `Get<TapTowerAbilityBehavior>()` returned empty, and asking it for a behaviour type preceded two game crashes), for `onTower` and `at` alike; the Plan reports only that, never the Tower asked for. When the read fails, `onTower` is absent from the result. Still assumed: that `BloodSacrificeInput`, `TechBotInput` and `TechBotUnlinkInput` select on `CursorUp` as `OverclockInput` does (only `OverclockInput.CursorUp` was decoded); that `IsActive` is what keeps the button from pressing while an Ability runs; that a **Targeting Mode** the game opened itself (`AmbushTech.PerformCustomUIAction`) is safe to close with `ExitCustomMode` before the next prime; and that frames while a popup or the Level-up Overlay shows do not run the queued `ApplyCustomInputData`.
 - **Q15** `GetWorldFromPointer` affine fit on every map; the sample pixel scaling assumes `Screen.width/height` against the texture size.
 - **Q16** Mode ids. Only `CanGetFlagged()` gates (ADR 0005); it is read on menu Screens too, and fails closed (true) if it throws.
 - **Q18-21** UiPaths for buy buttons, the victory and defeat buttons, hero select; whether `PerformTsmThemeAction` with `UpdateTsmThemeInfo`'s entries drives Rosalia modes and stance toggles.

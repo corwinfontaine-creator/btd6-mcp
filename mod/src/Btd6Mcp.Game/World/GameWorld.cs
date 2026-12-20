@@ -83,6 +83,7 @@ public sealed partial class GameWorld : IGameWorld
                 Primitive.SetTargeting p => SetTargeting(p),
                 Primitive.SetTargetPoint p => SetTargetPoint(p),
                 Primitive.ActivateAbility p => ActivateAbility(p),
+                Primitive.PrimeAbility p => PrimeAbility(p),
                 Primitive.PanelControl p => PanelControl(p),
                 Primitive.Prime p => Prime(p),
                 Primitive.Commit p => Commit(p),
@@ -145,6 +146,7 @@ public sealed partial class GameWorld : IGameWorld
             .Concat(UiNeeds())
             .Concat(PlaceNeeds())
             .Concat(TowerPrimitiveNeeds())
+            .Concat(AbilityTargetNeeds())
             .Concat(HeroPanelNeeds())
             .Concat(PrimeNeeds())
             .Concat(RoundNeeds())
@@ -154,7 +156,7 @@ public sealed partial class GameWorld : IGameWorld
     private static string CapabilityOf(Primitive p) => p switch
     {
         Primitive.Prime prime => ProbeRunner.Prim(nameof(Primitive.Prime), prime.Kind),
-        Primitive.ActivateAbility { At: not null } => ProbeRunner.Prim(nameof(Primitive.ActivateAbility), "at"),
+        Primitive.PrimeAbility pa => CapabilityNames.PrimeAbility(pa.Target),
         // A menu name of a Screen whose capability is degraded is refused here, before the game sees it.
         Primitive.OpenMenu om when UiPaths.ScreenOfMenuName(om.Name) is { } screen => CapabilityNames.OpenMenu(screen),
         _ => ProbeRunner.Prim(p.GetType().Name),

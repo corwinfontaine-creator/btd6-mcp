@@ -97,6 +97,12 @@ public sealed class WorldSpec
     /// <summary>Capabilities Probe reports as degraded, with the reason.</summary>
     public Dictionary<string, string> Degraded { get; set; } = new();
 
+    /// <summary>
+    /// Capabilities FakeWorld degrades by default, as GameWorld does, that this world turns on: a
+    /// belief about a game build in which they work (for example <c>prim.PrimeAbility.position</c>).
+    /// </summary>
+    public List<string> Enabled { get; set; } = new();
+
     public double DefeatContinuePrice { get; set; } = 50;
     public int DefeatContinueLives { get; set; } = 1;
     public double SellRate { get; set; } = 0.7;
@@ -180,7 +186,35 @@ public sealed class AbilitySpec
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public double CooldownSec { get; set; } = 30;
-    public bool NeedsPosition { get; set; }
+
+    /// <summary>
+    /// The share of <see cref="CooldownSec"/> a Tower bought in the Match starts cooling down with;
+    /// 0 (ready at once) unless a spec names one. Per model in the game (the interop has
+    /// <c>AbilityModel.startOffCooldown</c>, and <c>resetCooldownOnTierUpgrade</c>), and observed
+    /// only once: live, 58.2, a freshly bought Overclock (45 s) was cooling down for 14.9 s, about a
+    /// third. Whether a third holds for any other Ability is unverified.
+    /// </summary>
+    public double StartCooldownFraction { get; set; }
+
+    /// <summary>Its Ability Target: one of <see cref="AbilityTargets"/>.</summary>
+    public string Target { get; set; } = AbilityTargets.None;
+
+    /// <summary>The game's input class; by default the one the interop names for <see cref="Target"/>.</summary>
+    public string? InputMode { get; set; }
+
+    /// <summary>
+    /// Tower Types the game refuses as a target (the belief: Sentries and Beast Handler pets are
+    /// banned by <c>IsBanned</c>). Paragons are always refused.
+    /// </summary>
+    public List<string> BannedTargetTypes { get; set; } = new();
+
+    public string? InputModeOrDefault => InputMode ?? Target switch
+    {
+        AbilityTargets.Tower => "OverclockInput",
+        AbilityTargets.Position => "RepositionTowerInput",
+        AbilityTargets.Other => "RedeployInput",
+        _ => null,
+    };
 }
 
 public sealed class TowerSpec
@@ -191,6 +225,9 @@ public sealed class TowerSpec
     public WorldPosition At { get; set; } = new(0, 0);
     public double? Invested { get; set; }
     public string Targeting { get; set; } = "First";
+
+    /// <summary>Set for a Tower that already is a Paragon.</summary>
+    public int? ParagonDegree { get; set; }
 }
 
 public sealed class RectSpec

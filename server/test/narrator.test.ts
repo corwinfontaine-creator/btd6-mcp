@@ -157,6 +157,18 @@ const ROWS: Row[] = [
     text: 'Used Storm of Arrows of Quincy #5882.',
   },
   {
+    name: 'an Ability used on a Tower names the Tower it went on',
+    before: { cash: 650, towers: [dart7({ id: 3, type: 'EngineerMonkey' }), dart7({ id: 5, type: 'Druid' })] },
+    tool: 'use_ability',
+    args: { tower: 3, onTower: 5 },
+    plan: 'use_ability',
+    after: inMatch({
+      result: { tower: 3, ability: 'AbilityModel_Overclock', name: 'Overclock', onTower: 5 },
+      board: { cash: 650, towers: [dart7({ id: 3, type: 'EngineerMonkey' }), dart7({ id: 5, type: 'Druid' })] },
+    }),
+    text: 'Used Overclock of Engineer Monkey #3 on Druid #5.',
+  },
+  {
     name: 'nothing changed: only the outcome',
     before: { cash: 650, towers: [dart7()] },
     tool: 'set_speed',

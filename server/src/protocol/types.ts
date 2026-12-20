@@ -9,7 +9,7 @@
  */
 import { z } from 'zod';
 
-export const PROTOCOL_VERSION = '1.7';
+export const PROTOCOL_VERSION = '1.8';
 export const PROTOCOL_HEADER = 'X-Btd6Mcp-Protocol';
 export const DEFAULT_PORT = 7643;
 export const MAX_WAIT_MS = 25_000;
@@ -62,6 +62,7 @@ export const REJECTION_REASONS = [
   'tower_limit',
   'tier_blocked',
   'tier5_taken',
+  'invalid_target',
   'ui_changed',
   'other',
 ] as const;

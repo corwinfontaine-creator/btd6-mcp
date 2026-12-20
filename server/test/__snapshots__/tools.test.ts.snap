@@ -446,7 +446,7 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
           "type": "string",
         },
         "at": {
-          "description": "World Position, for Abilities that need one.",
+          "description": "World Position, for Abilities that need a position; for one that needs a Tower, the game picks the Tower under it.",
           "properties": {
             "x": {
               "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
@@ -462,6 +462,12 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
             "y",
           ],
           "type": "object",
+        },
+        "onTower": {
+          "description": "Tower Id of the target, for Abilities that need a Tower (get_tower lists the valid ones), such as Overclock.",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
         },
         "tower": {
           "description": "Tower Id, from get_match or a Turn Report (the #7 in "Dart Monkey #7").",

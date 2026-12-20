@@ -346,7 +346,7 @@ public class PlayingTests
           "match": { "cash": 650, "roundFrames": 100000 },
           "towerTypes": [ { "id": "MortarMonkey", "name": "Mortar Monkey", "cost": 600, "canTargetPoint": true,
                             "targeting": ["First", "Last", "Strong"],
-                            "abilities": [ { "id": "Bombardment", "name": "Artillery Bombardment", "cooldownSec": 2, "needsPosition": false } ] } ],
+                            "abilities": [ { "id": "Bombardment", "name": "Artillery Bombardment", "cooldownSec": 2 } ] } ],
           "towers": [ { "id": 4, "type": "MortarMonkey", "at": { "x": 0, "y": 60 } } ]
         }
         """;
@@ -373,6 +373,8 @@ public class PlayingTests
         var again = rig.Run("use_ability", """{"tower":4,"ability":"artillery"}""");
 
         Assert.Equal("not_ready", (string?)again.Body["error"]!["details"]!["reason"]);
+        // Cooldowns tick only while a Round runs (live, 58.2).
+        Assert.True(rig.Run("start_round", "{}").Ok);
         rig.Step(2 * 60 + 1);
         Assert.True(rig.Run("use_ability", """{"tower":4,"ability":"Bombardment"}""").Ok);
     }

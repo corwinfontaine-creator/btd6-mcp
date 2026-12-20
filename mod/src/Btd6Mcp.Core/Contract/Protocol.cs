@@ -7,8 +7,8 @@ namespace Btd6Mcp.Core.Contract;
 public static class ProtocolInfo
 {
     public const int Major = 1;
-    public const int Minor = 7;
-    public const string Version = "1.7";
+    public const int Minor = 8;
+    public const string Version = "1.8";
     public const string PathPrefix = "/v1/";
     public const string VersionHeader = "X-Btd6Mcp-Protocol";
     public const int DefaultPort = 7643;

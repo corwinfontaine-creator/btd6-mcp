@@ -72,6 +72,5 @@ internal static class ProbeRunner
     /// <summary>Capability names (design §2.1 <c>hello.capabilities</c>).</summary>
     public static string Lens(string lens) => "lens." + lens;
 
-    public static string Prim(string primitive, string? variant = null) =>
-        variant == null ? "prim." + primitive : "prim." + primitive + "." + variant;
+    public static string Prim(string primitive, string? variant = null) => CapabilityNames.Prim(primitive, variant);
 }

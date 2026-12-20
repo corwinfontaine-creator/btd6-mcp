@@ -83,12 +83,58 @@ describe('read tools', () => {
     );
   });
 
+  it('get_tower says which Ability Target each Ability needs', async () => {
+    await start();
+    fake.expect({
+      endpoint: 'observe',
+      reply: withData(inMatch(), {
+        tower: {
+          id: 3,
+          type: 'EngineerMonkey',
+          tiers: '0-4-0',
+          at: { x: -40, y: 20 },
+          targeting: 'First',
+          targetingOptions: [],
+          paths: [],
+          abilities: [
+            { id: 'AbilityModel_Overclock', name: 'Overclock', ready: true, cooldownRemainingSec: 0, target: 'tower', validTargets: [3, 5], inputMode: 'OverclockInput' },
+            { id: 'Darkshift', name: 'Darkshift', ready: true, cooldownRemainingSec: 0, target: 'position', inputMode: 'RepositionTowerInput' },
+            { id: 'Redeploy', name: 'Redeploy', ready: true, cooldownRemainingSec: 0, target: 'other', inputMode: 'RedeployInput' },
+          ],
+          sell: 300,
+        },
+      }),
+    });
+    const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 3 } });
+    expect(textOf(result)).toContain(
+      'Abilities: Overclock ready (needs a Tower: pass onTower, one of #3, #5); Darkshift ready (needs a position: pass at); Redeploy ready (needs a target use_ability does not support yet).',
+    );
+    expect(textOf(result)).not.toContain('RedeployInput');
+  });
+
+  it('get_tower says when this game build does not support an Ability Target yet', async () => {
+    fake = new FakeBridge({ hello: { capabilities: { 'prim.PrimeAbility.position': { degraded: 'have not run live' } } } });
+    h = await connect({ bridge: fake, settings: { debug: true } });
+    fake.expect({
+      endpoint: 'observe',
+      reply: withData(inMatch(), {
+        tower: {
+          id: 6, type: 'SuperMonkey', tiers: '0-0-0', at: { x: 100, y: -60 }, targeting: 'First', targetingOptions: [], paths: [],
+          abilities: [{ id: 'Darkshift', name: 'Darkshift', ready: true, cooldownRemainingSec: 0, target: 'position' }],
+          sell: 1750,
+        },
+      }),
+    });
+    const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 6 } });
+    expect(textOf(result)).toContain('Darkshift ready (needs a position, which this game build does not support yet).');
+  });
+
   it('get_tower on the Hero lists its Hero Panel controls', async () => {
     await start();
     fake.expect({
       endpoint: 'observe',
       reply: withData(inMatch(), {
-        tower: { id: 3, type: 'Geraldo', tiers: '0-0-0', at: { x: 0, y: 0 }, targeting: 'First', targetingOptions: [], paths: [], abilities: [{ id: 'a1', name: 'Rejuv Potion', ready: false, cooldownRemainingSec: 12.5, needsPosition: false }], sell: 300 },
+        tower: { id: 3, type: 'Geraldo', tiers: '0-0-0', at: { x: 0, y: 0 }, targeting: 'First', targetingOptions: [], paths: [], abilities: [{ id: 'a1', name: 'Rejuv Potion', ready: false, cooldownRemainingSec: 12.5, target: 'none' }], sell: 300 },
         hero: {
           type: 'Geraldo',
           towerId: 3,
@@ -121,7 +167,7 @@ describe('read tools', () => {
           targeting: 'First',
           targetingOptions: ['First', 'Last'],
           paths: [],
-          abilities: [{ id: 'AbilityModel_StormOfArrowsAbility', name: 'Storm of Arrows', ready: true, cooldownRemainingSec: 0, needsPosition: false }],
+          abilities: [{ id: 'AbilityModel_StormOfArrowsAbility', name: 'Storm of Arrows', ready: true, cooldownRemainingSec: 0, target: 'none' }],
           sell: 378,
         },
         hero: { type: 'Quincy', towerId: 5882, level: 17, levelUpPrice: 7520, panel: [{ id: 'level_up', kind: 'button', label: 'Level up', available: false, price: 7520, reason: 'cannot_afford' }] },

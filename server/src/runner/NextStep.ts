@@ -69,6 +69,11 @@ function rejected(details: Record<string, unknown>, tool: string): string {
       return 'This Mode allows no more of that Tower Type.';
     case 'tier_blocked':
       return 'The other Upgrade Paths block that Tier; get_tower shows which paths are open.';
+    case 'invalid_target': {
+      const valid = list(details.validTargets).map((id) => `#${id}`);
+      const tower = typeof details.tower === 'number' ? ` with tower ${details.tower}` : '';
+      return `Pick a valid target${valid.length > 0 ? ` (${valid.join(', ')})` : ''}; get_tower${tower} lists them.`;
+    }
     case 'tier5_taken':
       return 'Only one Tower of a Tower Type may hold each Tier 5 in a Match; get_tower shows which Upgrade Paths are still open.';
     case 'ui_changed':

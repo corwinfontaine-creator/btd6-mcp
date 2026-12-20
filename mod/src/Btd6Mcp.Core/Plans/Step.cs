@@ -66,6 +66,17 @@ public static class Errors
         return new PlanFailedException(ErrorCodes.RejectedByGame, message, details);
     }
 
+    /// <summary>
+    /// A refusal the Plan makes itself, before anything reaches the game (the arguments do not fit
+    /// what the game reported). Same code as <see cref="Rejected"/>, with <c>refusedBy: "mod"</c>.
+    /// </summary>
+    public static PlanFailedException RefusedByMod(string reason, string message, JsonObject? extra = null)
+    {
+        var e = Rejected(reason, message, extra);
+        e.Error.Details!["refusedBy"] = "mod";
+        return e;
+    }
+
     public static PlanFailedException UnknownName(string kind, string input, IEnumerable<string> suggestions)
     {
         var arr = new JsonArray();

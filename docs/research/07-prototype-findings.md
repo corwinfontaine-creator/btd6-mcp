@@ -97,7 +97,7 @@ Also confirmed in earlier runs the same day:
 
 Not yet verified live, and degraded until it is:
 - every Purchase kind, `continue_after_defeat`, and `choose_hero`'s 1.7 confirmation by the Profile's Selected Hero (its tile and select button worked live in 1.6; `skin` is still degraded);
-- Abilities that need a position;
+- Ability Targets: position degraded (Tower, with Overclock, passed live on 2026-12-20; see below);
 - Powers and Insta Monkeys (prime, then commit);
 - Hero Panels;
 - recovery from a stuck menu.
@@ -110,3 +110,41 @@ Not yet verified live, and degraded until it is:
 - **Ability ids are model names** (`AbilityModel_StormOfArrowsAbility`); `use_ability` now also returns the display name `get_tower` shows.
 
 - **choose_hero confirmed live** (58.2, 2026-12-20): with Quincy selected, `choose_hero {"hero":"Obyn"}` pressed the tile and Select, and the Profile's `primaryHero` read Obyn within the wait ("Hero for new Matches: Obyn Greenfoot."). Again with Obyn already selected it answered at once with `alreadySelected` ("already the Selected Hero."). `get_profile` showed "Selected Hero: Obyn Greenfoot". The same build passed the 24-step walkthrough.
+
+## Ability Targets (2026-12-20, protocol 1.8)
+
+Live on 58.2, Overclock of an Engineer Monkey 0-4-0 was refused: `get_tower` said "needs at", and `use_ability` with `at` on a Druid's position was refused. The refusal came from the mod, before anything reached the game. A static read of the 58.2 interop (signatures and disassembly, kept off the repo, ADR 0006) showed why:
+
+- A targeted **Ability** is not fired by `UnityToSimulation.ActivateAbility`. Its button runs `AbilityButton.CheckAndActivateAbility(alty, inputManager)`, which asks `InGame.GetCustomInputAbility(im, alty, true)` for a `CustomInput` (for Overclock, `OverclockInput`) and calls `InputManager.PrimeCustomInput(ci)`. `CheckPrimes` enters the custom mode on the next `Update`.
+- The click runs `InputManager.CursorUp()`, which hands the cursor to `customInput.CursorUp(pos, inWorld)`. `OverclockInput.CursorUp` picks the Tower under the cursor (`GetSelection`), checks it against `OverclockCIData.validTowerIds` and the Paragon rule (a refusal shows the banned message and leaves the mode open), then commits with `ApplyCustomInputData(inputId, {objectIdValue = target})` and `ExitCustomMode()`.
+- So Overclock's **Ability Target** is a **Tower**, and the target check exists only in the UI; the sim does not repeat it.
+
+What the mod does now (`PrimeAbility`, then `Commit`, research §4 Q4): presses the Ability through `CheckAndActivateAbility` with any `AbilityButton` instance, then runs the custom-mode part of `CursorUp` with `cursorPositionWorld` set to the target (the target Tower's position for `onTower`). `CancelPrime` exits the mode. The tower lens reads the class with `GetCustomInputClass(true)`, as the button does, and the valid Tower Ids from `GetCustomInputData()` when it is `OverclockCIData`, less the Paragons that `OverclockInput.CursorUp` refuses after the list check (`IsParagon` and not `isParagonMode`). An Ability counts as ready only when `IsReady`, not `IsActive` and `CanUseAbility()`, the button's own checks. After the click the mod reads back which Tower the sim took as the target (`TapTowerAbilityBehavior.selectedTower`) and reports only that.
+
+Read statically in the same pass (static, not live): `DoorGunnerInput` has no `CursorUp`; it picks its Tower in `CursorDown` (`CheckForSelectedTower`), which Commit does not run, so it is mapped `other`. `AmbushTech`'s `GetCustomInputClass` is null unless a flag is set, so its press goes through `ActivateAbility`, and then the sim opens a **Targeting Mode** itself (`PerformCustomUIAction`, `PrimeCustomAbilityInput`). No Plan owns that mode, so the mod closes such a mode (`ExitCustomMode`) before its next prime.
+
+**Live, 2026-12-20 (BTD6 58.2, protocol 1.8, Medium Deflation on Monkey Meadow, Engineer 0-4-0 #393, Druid #416, a Super Monkey as defender): `pnpm conformance:live abilities` passed, 11 passed, 0 failed, 0 skipped.** It proved:
+- **A freshly bought Overclock starts cooling down (observed once), and its cooldown ticks only while a Round runs.** Overclock (45 s) read "cooling down (14.9 s)" right after the upgrade, about a third of its cooldown, and stayed there between Rounds; started Rounds took it down in 5 s steps. The start cooldown is per model, not a rule for every Ability: the 58.2 interop has `AbilityModel.startOffCooldown` (and `resetCooldownOnTierUpgrade`), so some Abilities start ready, and whether a third holds beyond Overclock is unverified. FakeWorld believes a start cooldown only where a spec names one (`AbilitySpec.StartCooldownFraction`, 0 by default; the Overclock fixtures set 1/3), and that cooldowns tick only while a Round runs; that they also stop while a popup pauses the Match is inferred from the pause, not observed. Readiness is checked before the Ability Target, so a not-ready Overclock answers `not_ready` whatever target is passed.
+- With no Tower selected, the press through any `AbilityButton` opens the targeting mode: no target is refused by the mod naming the valid Towers (`#393, #416, #477`, the Engineer, the Druid and the Super Monkey; the owner is valid), a click on empty grass is `invalid_target` with the Ability still ready, the cancel leaves no open prime, and `place_tower` works right after.
+- `onTower: 416` fired Overclock on the Druid, and the Ability started its cooldown (44.7 s).
+- `at` just off the Druid (3, 2 board units away) put Overclock on the Druid. `use_ability` resolves the display name `"Overclock"` as well as the model id `AbilityModel_Ability` (the generic model name Overclock's id is).
+- **The target read-back.** `Simulation.factory.Get<TapTowerAbilityBehavior>()` returned an empty list, so the first live run had no `onTower`. Ability behaviours are root objects (`Overclock : TapTowerAbilityBehavior : AbilityBehavior : EntityBehavior : RootBehavior : RootObject`), but behaviour types have no factory of their own: the static read shows `FactoryFactory` splitting types into `RootObjectTypeInfoWithFactory` and `RootObjectTypeInfoNoFactory` (with `IsTypeFactoryCompatible(Type)`). The crashes fit `Get<T>` being instantiated through Il2CppInterop for a `T` with no factory or no AOT instance (inferred, not proven), so being a `RootObject` does not make `factory.Get<T>()` safe: do not ask the factory for a type unless it is known to have one. With a round running, the game closed (crashed) twice just after the read-back asked the factory for a behaviour type (`Overclock`, then `TapTowerAbilityBehavior`), and not once since the read stopped asking (the MelonLoader `Latest.log` that held them was overwritten since, so the crashes rest on that run's report). The Ability's own behaviours are in `Ability.createdBehaviors` (for Overclock: `Overclock`, then `CreateSoundOnAbility`); `Overclock` derives from `TapTowerAbilityBehavior`, and after the click its `selectedTower` (and its own `selectedTowerId`) was the Druid. The mod now reads it there. The positive signal that the buff landed: the Druid's sim Tower was `mutatedWith` `Overclock` (`OverclockModel.mutatorId`), and no other Tower was.
+
+Still unverified live: that `BloodSacrificeInput`, `TechBotInput` and `TechBotUnlinkInput` take a Tower like `OverclockInput`; a press while the Ability `IsActive`; closing a **Targeting Mode** the game opened itself; a popup or the Level-up Overlay holding back the queued `ApplyCustomInputData`; that `GetCustomInputData()` has no side effects (none was seen).
+
+**Before that run**, the list to check with `pnpm conformance:live abilities` (Medium Deflation, an Engineer 0-4-0 and a Druid) and record here:
+- that an `AbilityButton` instance exists with no Tower selected, and that `CheckAndActivateAbility` reads nothing from `this` on its targeted branch (the disassembly touches `this` only when `ci` is null); if not, the receipt says `ui_changed` "no Ability button found";
+- that `CheckPrimes` enters the custom mode with no Tower selected;
+- that `customInput` is null after `ExitCustomMode`, so the base `OnValidPositionCursorUp` is not run after a successful click;
+- that `GetCustomInputData()` has no side effects outside the targeting mode;
+- which Tower a click at `at` selects: FakeWorld believes the nearest within 8 board units (the run clicks just off the Druid once the cooldown is over);
+- that `TapTowerAbilityBehavior.selectedTower` names the Tower Overclock went on (the receipt's `TowerId`; without it the result has no `onTower`);
+- which Towers are valid targets: FakeWorld believes every Tower in the Match, the owner included, except Paragons and the Ability's banned Tower Types;
+- that `BloodSacrificeInput`, `TechBotInput` and `TechBotUnlinkInput` take a Tower on `CursorUp` like `OverclockInput` (mapped `tower` from their class names only);
+- that a press while the Ability `IsActive` does nothing (the lens then reads it not ready);
+- that closing a **Targeting Mode** the game opened itself (after AmbushTech's press) frees the next prime;
+- that a paused Match (a popup or the Level-up Overlay) holds back the queued `ApplyCustomInputData`: the settle does not count those frames;
+- that a missed click leaves the mode open (`invalid_target`) and `CancelPrime` releases the input (a `place_tower` right after works);
+- whether the Druid shows the Overclock buff on screen.
+
+A run with any step skipped exits 1 and has not passed. If the Overclock step fails, degrade `prim.PrimeAbility.tower` with the observed reason before release. Position Ability Targets (Darkshift, Mega Mine, Spirit Walk) use the same mechanism and stay degraded (`prim.PrimeAbility.position`) until one runs live; tower-then-position and multi-point ones (`RedeployInput`, `AmbushTechInput`, Carpet Bomb) are `other` and not mapped.

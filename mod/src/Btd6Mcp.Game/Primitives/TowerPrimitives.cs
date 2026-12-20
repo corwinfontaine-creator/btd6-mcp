@@ -35,11 +35,8 @@ public sealed partial class GameWorld
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.ActivateAbility)),
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.ActivateAbility), 2),
             Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.IsReady)),
+            Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.IsActive)),
             Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.CanUseAbility), 0));
-        // Targeted abilities need the game's CustomInputData for the position, which is not mapped
-        // yet (research §4 Q3-4). Reported as degraded so Plans answer `unsupported` with this reason.
-        yield return new CapabilitySpec(ProbeRunner.Prim(nameof(Primitive.ActivateAbility), "at"),
-            new[] { Need.Unmapped("ability position input (CustomInputData) is not mapped yet; research §4 Q4") });
     }
 
     private TowerToSimulation? TowerOrNull(UnityToSimulation bridge, int towerId) => GameAccess.FindTower(bridge, towerId);
@@ -170,31 +167,43 @@ public sealed partial class GameWorld
 
     // ---------------------------------------------------------------- Abilities
 
+    /// <summary>
+    /// An Ability that needs no Ability Target, pressed: <c>ActivateAbility</c>, the call the game's
+    /// button makes when its targeting mode is null (proven live). Settles once it is no longer ready.
+    /// </summary>
     private Receipt ActivateAbility(Primitive.ActivateAbility p)
     {
         var bridge = GameAccess.RequireBridge();
         var tts = TowerOrNull(bridge, p.TowerId);
         if (tts == null) return NoTower(p.TowerId);
 
-        AbilityToSimulation? ability = null;
-        if (tts.Abilities != null)
-            foreach (var a in tts.Abilities.ToList())
-                if (a != null && (AbilityIdOf(a) == p.Ability ||
-                                  GameAccess.Fold(GameAccess.Localize(a.model?.displayName)) == GameAccess.Fold(p.Ability)))
-                {
-                    ability = a;
-                    break;
-                }
+        var ability = FindAbility(tts, p.Ability);
         if (ability == null) return _receipts.Rejected(Frame, RejectionReasons.Other, "no Ability " + p.Ability + " on this Tower");
+        // The button's own checks: CheckAndActivateAbility returns unless IsReady and not IsActive.
+        if (ability.IsActive) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the Ability is still active");
         if (!ability.IsReady || !ability.CanUseAbility()) return _receipts.Rejected(Frame, RejectionReasons.NotReady);
-        if (p.At != null || AbilityNeedsPosition(ability))
-            return _receipts.Rejected(Frame, RejectionReasons.Other, "targeted abilities are not supported yet (research §4 Q4)");
+        var inputClass = AbilityInputClass(ability);
+        if (inputClass == UnreadableInputClass)
+            return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the Ability's targeting mode could not be read; nothing was pressed");
+        if (!string.IsNullOrEmpty(inputClass))
+            return _receipts.Rejected(Frame, RejectionReasons.Other, "this Ability needs an Ability Target; use PrimeAbility");
 
         var towerId = p.TowerId;
         var abilityId = AbilityIdOf(ability);
         var receipt = _receipts.Open(Frame, AfterDrain(() => !AbilityReady(towerId, abilityId), RejectionReasons.NotReady));
         bridge.ActivateAbility(GameAccess.InputId(bridge), ability.ability.Id);
         return receipt;
+    }
+
+    /// <summary>The Tower's Ability with this id (or display name), looked up again now.</summary>
+    private static AbilityToSimulation? FindAbility(TowerToSimulation tts, string ability)
+    {
+        if (tts.Abilities == null) return null;
+        foreach (var a in tts.Abilities.ToList())
+            if (a != null && (AbilityIdOf(a) == ability ||
+                              GameAccess.Fold(GameAccess.Localize(a.model?.displayName)) == GameAccess.Fold(ability)))
+                return a;
+        return null;
     }
 
     private static bool AbilityReady(int towerId, string abilityId)

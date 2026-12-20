@@ -92,6 +92,9 @@ public sealed class FakeWorld : IGameWorld
     private long _frame;
     private int _nextReceipt, _nextTower = 1, _nextMatch;
     private (string Kind, string Item)? _prime;
+
+    /// <summary>An Ability whose targeting mode is open: pressed, waiting for the click on its Ability Target.</summary>
+    private (int Tower, string Ability)? _abilityPrime;
     private (string Kind, string Id)? _selected;
     private string? _pendingHero;
     private double _mm;
@@ -128,7 +131,7 @@ public sealed class FakeWorld : IGameWorld
             _towers[t.Id] = new Tower
             {
                 Id = t.Id, Type = t.Type, Tiers = tiers, At = t.At, Targeting = t.Targeting,
-                Invested = t.Invested ?? TypeOf(t.Type)?.Cost ?? 0,
+                Invested = t.Invested ?? TypeOf(t.Type)?.Cost ?? 0, ParagonDegree = t.ParagonDegree,
             };
             _nextTower = Math.Max(_nextTower, t.Id + 1);
         }
@@ -186,9 +189,12 @@ public sealed class FakeWorld : IGameWorld
             m.RoundLeft -= m.Fast ? 3 : 1;
             if (m.RoundLeft <= 0) EndRound(m);
         }
-        foreach (var t in _towers.Values)
-            foreach (var k in t.Cooldown.Keys.ToList())
-                t.Cooldown[k] = Math.Max(0, t.Cooldown[k] - 1 / 60.0);
+        // Cooldowns tick only while a Round runs (live, 58.2), and not while a popup pauses the
+        // Match (inferred from the pause, not observed live).
+        if (_match is { Running: true } && _popup is not { PausesMatch: true })
+            foreach (var t in _towers.Values)
+                foreach (var k in t.Cooldown.Keys.ToList())
+                    t.Cooldown[k] = Math.Max(0, t.Cooldown[k] - 1 / 60.0);
     }
 
     // ---------------- Observe ----------------
@@ -269,7 +275,9 @@ public sealed class FakeWorld : IGameWorld
             AbilitiesOf(t).Select(a =>
             {
                 var cd = t.Cooldown.TryGetValue(a.Id, out var c) ? c : 0;
-                return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.NeedsPosition);
+                return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.Target,
+                    a.Target == AbilityTargets.Tower ? ValidTargets(a).Select(v => v.Id).ToList() : null,
+                    a.InputModeOrDefault);
             }).ToList(),
             SellValue(t), type?.CanTargetPoint ?? false, paragon, IsHero(t) ? _hero!.Level : null);
     }
@@ -512,10 +520,25 @@ public sealed class FakeWorld : IGameWorld
                 if (!inMatch || !_towers.TryGetValue(aa.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
                 var a = AbilitiesOf(t).FirstOrDefault(x => x.Id == aa.Ability);
                 if (a is null) return No(RejectionReasons.Other, "no such ability");
+                // Like GameWorld: a targeted Ability goes through PrimeAbility, its own button.
+                if (a.Target != AbilityTargets.None) return No(RejectionReasons.Other, "needs an Ability Target");
                 if (t.Cooldown.TryGetValue(a.Id, out var cd) && cd > 0) return No(RejectionReasons.NotReady);
                 t.Cooldown[a.Id] = a.CooldownSec;
                 _journal.Append(GameEvents.AbilityCast, m!.Round0 + 1, new JsonObject { ["tower"] = t.Id, ["ability"] = a.Id });
                 return Ok(t.Id);
+            }
+            case Primitive.PrimeAbility pa:
+            {
+                if (!inMatch || !_towers.TryGetValue(pa.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
+                var a = AbilitiesOf(t).FirstOrDefault(x => x.Id == pa.Ability);
+                if (a is null) return No(RejectionReasons.Other, "no such ability");
+                // Like GameWorld: an Ability with no Ability Target is pressed through ActivateAbility.
+                if (a.Target == AbilityTargets.None) return No(RejectionReasons.Other, "this Ability takes no target; use ActivateAbility");
+                if (a.Target != pa.Target) return No(RejectionReasons.UiChanged, $"the Ability's target is {a.Target}, not {pa.Target}");
+                if (t.Cooldown.TryGetValue(a.Id, out var cd) && cd > 0) return No(RejectionReasons.NotReady);
+                if (_prime is not null || _abilityPrime is not null) return No(RejectionReasons.Other, "something is already primed");
+                _abilityPrime = (t.Id, a.Id);
+                return Ok();
             }
             case Primitive.PanelControl pc:
             {
@@ -548,6 +571,8 @@ public sealed class FakeWorld : IGameWorld
                         return No(RejectionReasons.NoneOwned);
                 }
             }
+            case Primitive.Commit cm when _abilityPrime is { } ap:
+                return inMatch ? CommitAbility(id, ap.Tower, ap.Ability, cm) : No(RejectionReasons.Other, "not in a match");
             case Primitive.Commit cm:
             {
                 if (!inMatch || _prime is not { } prime) return No(RejectionReasons.Other, "nothing primed");
@@ -583,6 +608,7 @@ public sealed class FakeWorld : IGameWorld
             }
             case Primitive.CancelPrime:
                 _prime = null;
+                _abilityPrime = null;
                 return Ok();
             case Primitive.StartRound:
             {
@@ -891,12 +917,69 @@ public sealed class FakeWorld : IGameWorld
     private Tower AddTower(string type, int[] tiers, WorldPosition at, double invested)
     {
         var t = new Tower { Id = _nextTower++, Type = type, Tiers = tiers, At = at, Invested = invested };
+        // A Tower bought in the Match starts an Ability cooling down only when its spec says so
+        // (live, 58.2: Overclock, a third of its cooldown; per model in the game).
+        foreach (var a in AbilitiesOf(t))
+            t.Cooldown[a.Id] = a.CooldownSec * a.StartCooldownFraction;
         _towers[t.Id] = t;
         _journal.Append(GameEvents.TowerPlaced, (_match?.Round0 ?? 0) + 1, new JsonObject { ["tower"] = t.Id, ["type"] = type });
         return t;
     }
 
     private TowerTypeSpec? TypeOf(string id) => _spec.TowerTypes.FirstOrDefault(t => t.Id == id);
+
+    /// <summary>
+    /// The click on an Ability Target while the Ability's targeting mode is open. Like the game's
+    /// own mode: a click on no Tower or on a Tower that is not a valid target does nothing, and the
+    /// mode stays open (<c>invalid_target</c>); a valid one fires the Ability and closes the mode.
+    /// </summary>
+    private Receipt CommitAbility(string id, int towerId, string abilityId, Primitive.Commit cm)
+    {
+        Receipt No(string reason, string? raw = null) => new(id, ReceiptStatus.Rejected, Reason: reason, Raw: raw);
+        if (!_towers.TryGetValue(towerId, out var owner)) { _abilityPrime = null; return No(RejectionReasons.Other, "no such tower"); }
+        var a = AbilitiesOf(owner).First(x => x.Id == abilityId);
+        int? target = null;
+        if (a.Target == AbilityTargets.Tower)
+        {
+            var on = cm.OnTower is int o ? _towers.GetValueOrDefault(o) : TowerUnder(cm.At);
+            if (on is null || !ValidTargets(a).Contains(on))
+                return No(RejectionReasons.InvalidTarget, "the game kept its targeting mode open (not a valid target)");
+            target = on.Id;
+        }
+        else if (!OnBoard(cm.At))
+            return No(RejectionReasons.InvalidTarget, "the game kept its targeting mode open (not a valid target)");
+
+        owner.Cooldown[a.Id] = a.CooldownSec;
+        var data = new JsonObject { ["tower"] = owner.Id, ["ability"] = a.Id };
+        if (target is int tid) data["target"] = tid;
+        else data["at"] = new JsonObject { ["x"] = cm.At.X, ["y"] = cm.At.Y };
+        _journal.Append(GameEvents.AbilityCast, _match!.Round0 + 1, data);
+        _abilityPrime = null;
+        return new Receipt(id, ReceiptStatus.Accepted, target);
+    }
+
+    /// <summary>
+    /// The Tower a click at this spot selects: the nearest within <see cref="SelectionRadius"/>.
+    /// </summary>
+    private Tower? TowerUnder(WorldPosition at) => _towers.Values
+        .Select(t => (t, d: Math.Sqrt(Math.Pow(t.At.X - at.X, 2) + Math.Pow(t.At.Y - at.Y, 2))))
+        .Where(x => x.d <= SelectionRadius).OrderBy(x => x.d).Select(x => x.t).FirstOrDefault();
+
+    /// <summary>
+    /// How far from a Tower a click still selects it, in board units. UNVERIFIED: a belief standing
+    /// in for the constant the game passes to <c>GetSelection</c>.
+    /// </summary>
+    private const double SelectionRadius = 8;
+
+    private static bool OnBoard(WorldPosition at) =>
+        Math.Abs(at.X) <= PlacementAdvisor.HalfWidth && Math.Abs(at.Y) <= PlacementAdvisor.HalfHeight;
+
+    /// <summary>
+    /// The belief about the game's valid targets for a Tower Ability Target: every Tower in the
+    /// Match, the owner included, except Paragons and the banned Tower Types.
+    /// </summary>
+    private IEnumerable<Tower> ValidTargets(AbilitySpec a) =>
+        _towers.Values.Where(t => t.ParagonDegree is null && !a.BannedTargetTypes.Contains(t.Type)).OrderBy(t => t.Id);
 
     private IEnumerable<AbilitySpec> AbilitiesOf(Tower t) => TypeOf(t.Type)?.Abilities ?? Enumerable.Empty<AbilitySpec>();
 
@@ -928,15 +1011,20 @@ public sealed class FakeWorld : IGameWorld
     // ---------------- Probe ----------------
 
     /// <summary>
-    /// What GameWorld always degrades, whatever the spec: the skin buttons are not pinned live
-    /// (research 07, "The hero select Screen"). A spec's <c>degraded</c> adds to these.
+    /// What GameWorld degrades whatever the build, with its reasons: the skin buttons are not pinned
+    /// live (research 07, "The hero select Screen"), and position and tower-then-position Ability
+    /// Targets have not run live or are not mapped. A spec's <c>degraded</c> adds to these, and its
+    /// <c>enabled</c> turns them on.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> AlwaysDegraded = new Dictionary<string, string>
+    private static readonly IReadOnlyDictionary<string, string> DefaultDegraded = new Dictionary<string, string>
     {
         [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
+        [CapabilityNames.PrimeAbility(AbilityTargets.Position)] = AbilityTargets.PositionUnverified,
+        [CapabilityNames.PrimeAbility(AbilityTargets.Other)] = AbilityTargets.OtherUnmapped,
     };
 
-    public Capabilities Probe() => new(AlwaysDegraded.Concat(_spec.Degraded.Where(kv => !AlwaysDegraded.ContainsKey(kv.Key)))
+    public Capabilities Probe() => new(DefaultDegraded.Where(kv => !_spec.Enabled.Contains(kv.Key))
+        .Concat(_spec.Degraded.Where(kv => !DefaultDegraded.ContainsKey(kv.Key)))
         .ToDictionary(kv => kv.Key, kv => CapabilityStatus.Degraded(kv.Value)));
 
     // ---------------- scenario world operations ----------------

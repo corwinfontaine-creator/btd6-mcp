@@ -57,6 +57,11 @@ public static class RejectionReasons
 
     /// <summary>Another Tower of the same Tower Type already holds Tier 5 on that Upgrade Path in this Match.</summary>
     public const string Tier5Taken = "tier5_taken";
+    /// <summary>
+    /// The game kept an Ability's targeting mode open after the click: not a valid Ability Target,
+    /// or nothing there to target.
+    /// </summary>
+    public const string InvalidTarget = "invalid_target";
     public const string UiChanged = "ui_changed";
     public const string Other = "other";
 }
