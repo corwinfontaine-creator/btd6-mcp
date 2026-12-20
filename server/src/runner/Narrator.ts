@@ -272,11 +272,19 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       const name = s(result.name);
       const id = s(result.ability) ?? s(args.ability);
       const ability = name ?? (id ? spaced(id) : undefined);
-      // The Tower it went on: the one the game buffed, as the result names it.
-      const onId = n(result.onTower) ?? n(args.onTower);
+      // The Tower it went on and the point, as the game read them back (the result), never the
+      // ones asked for. When the mod could not read the game's record (readBack: false), what was
+      // asked is named, marked unconfirmed.
+      const unconfirmed = result.readBack === false;
+      const onId = n(result.onTower) ?? (unconfirmed ? n(args.onTower) : undefined);
       const on = onId === undefined ? undefined : byId(onId);
-      const target = onId !== undefined ? ` on ${on ? towerName(on) : `Tower #${onId}`}` : result.at || args.at ? ` at ${pos((result.at ?? args.at) as { x: number; y: number })}` : '';
-      return [`Used ${ability ?? 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}${target}.`];
+      const self = onId !== undefined && onId === n(args.tower);
+      const onText = onId === undefined ? '' : self ? ' on itself' : ` on ${on ? towerName(on) : `Tower #${onId}`}`;
+      const point = (result.at ?? (unconfirmed ? args.at : undefined)) as { x: number; y: number } | undefined;
+      // Redeploy: a Tower, then where it went. A Tower picked by position needs no point.
+      const atText = !point ? '' : onId !== undefined ? (args.onTower !== undefined && args.at !== undefined ? `, to ${pos(point)}` : '') : ` at ${pos(point)}`;
+      const caveat = unconfirmed ? ' (as asked; the game did not confirm the target)' : '';
+      return [`Used ${ability ?? 'the Ability'} of ${t ? towerName(t) : `Tower #${n(args.tower)}`}${onText}${atText}${caveat}.`];
     }
     case 'use_hero_panel':
       return [`Used ${spaced(s(result.control) ?? s(args.control) ?? 'the control')}${args.item ? ` (${spaced(String(args.item))})` : ''}.`];
@@ -415,6 +423,10 @@ export class Narrator {
     if (hello.game !== hello.worksOn) parts.push(`The mod targets ${hello.worksOn}, the game is ${hello.game}.`);
     const degraded = Object.entries(hello.capabilities).flatMap(([name, status]) => (status === 'ok' ? [] : [`${name} (${status.degraded})`]));
     if (degraded.length > 0) parts.push(`Degraded: ${degraded.join('; ')}.`);
+    if (hello.tryUnproven === true)
+      parts.push(
+        'try-unproven is on: Ability Targets not yet proven live are switched on for a live conformance run; delete <game>/UserData/btd6-mcp/try-unproven and restart the game to switch them off.',
+      );
     if (env.board && env.match) this.boards.set(env.match.id, env.board);
     return {
       text: parts.join(' '),
@@ -425,6 +437,7 @@ export class Narrator {
         actionsAllowed: env.match?.actionsAllowed ?? !(mode?.flaggable ?? false),
         versions: { protocol: hello.protocol, mod: hello.mod, game: hello.game, worksOn: hello.worksOn, modHelper: hello.modHelper },
         degraded: Object.fromEntries(Object.entries(hello.capabilities).filter(([, st]) => st !== 'ok')),
+        ...(hello.tryUnproven === true ? { tryUnproven: true } : {}),
       },
       isError: false,
     };

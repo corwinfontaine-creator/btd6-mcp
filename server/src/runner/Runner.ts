@@ -219,7 +219,7 @@ async function handle(spec: ToolSpec, input: Record<string, unknown>, ctx: Serve
       const env = await bridge.observe(spec.route.lenses, observeArgs);
       const data = (env.data ?? {}) as Record<string, unknown>;
       const shown = spec.name === 'get_map' ? { ...data, map: mapData(data, input) } : data;
-      return toResult(narrator.report(call, env, { lead: env.ok ? readLead(spec.name, data, input, hello.capabilities) : [], structured: { data: shown } }));
+      return toResult(narrator.report(call, env, { lead: env.ok ? readLead(spec.name, data, input) : [], structured: { data: shown } }));
     }
 
     const env = await runTicket(spec as ToolSpec & { route: { kind: 'run'; plan: string } }, input, { bridge, ctx, narrator, cursor });

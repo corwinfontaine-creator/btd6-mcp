@@ -44,37 +44,39 @@ public sealed record UpgradePathView(
 
 /// <summary>An Ability a Tower has.</summary>
 /// <param name="Target">Its Ability Target: one of <see cref="AbilityTargets"/>.</param>
-/// <param name="ValidTargets">With <see cref="AbilityTargets.Tower"/>: the Tower Ids the game shows as valid targets,
-/// when the game exposed them; null otherwise.</param>
+/// <param name="ValidTargets">With <see cref="AbilityTargets.Tower"/> or <see cref="AbilityTargets.TowerThenPosition"/>:
+/// the Tower Ids the game shows as valid targets, when the game exposed them; null otherwise.</param>
 /// <param name="InputMode">The game's own name for the targeting input mode (for example "OverclockInput"); null
 /// for an Ability with no Ability Target. Diagnostic: it names what is not mapped yet.</param>
+/// <param name="Unsupported">Why <c>use_ability</c> cannot use it in this game build (an Ability Target not mapped,
+/// or built but not yet proven live: <see cref="AbilityInputs.WhyUnsupported"/>); null when it can.</param>
 public sealed record AbilityView(string Id, string Name, bool Ready, double CooldownRemainingSec,
     string Target = AbilityTargets.None,
     IReadOnlyList<int>? ValidTargets = null,
-    string? InputMode = null);
+    string? InputMode = null,
+    string? Unsupported = null);
 
 /// <summary>Values of <see cref="AbilityView.Target"/>: what the player picks after pressing the Ability.</summary>
 public static class AbilityTargets
 {
-    /// <summary>Nothing: the press fires it.</summary>
+    /// <summary>Nothing: the press fires it (Carpet Bomb too: its points are set beforehand through Targeting).</summary>
     public const string None = "none";
 
-    /// <summary>A Tower (Overclock, Ultraboost, Blood Sacrifice).</summary>
+    /// <summary>A Tower (Overclock, Ultraboost, Blood Sacrifice, Door Gunner): <c>onTower</c>.</summary>
     public const string Tower = "tower";
 
-    /// <summary>A World Position (Darkshift, Mega Mine).</summary>
+    /// <summary>A World Position (Darkshift; Mega Mine and Spirit Walk are not yet confirmed, research 09): <c>at</c>.</summary>
     public const string Position = "position";
 
-    /// <summary>A Tower then a position, several points, or an input not mapped yet.</summary>
-    public const string Other = "other";
+    /// <summary>A Tower, then a World Position to move it to (Redeploy): <c>onTower</c> and <c>at</c>.</summary>
+    public const string TowerThenPosition = "tower_then_position";
 
-    /// <summary>Why <c>prim.PrimeAbility.position</c> starts degraded, in GameWorld and FakeWorld alike.</summary>
-    public const string PositionUnverified =
-        "position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same CursorUp but have not run live; research 07";
+    /// <summary>An input the mod cannot drive through the Ability's own press, or one not mapped (<see cref="AbilityInputs"/>).</summary>
+    public const string Other = "other";
 
     /// <summary>Why <c>prim.PrimeAbility.other</c> is degraded, in GameWorld and FakeWorld alike.</summary>
     public const string OtherUnmapped =
-        "tower-then-position and multi-point Ability Targets (RedeployInput, AmbushTechInput, SelectMultiPointInput, ParagonCarpetBombSelectMultiPoint, DoorGunnerInput, unknown classes) are not mapped";
+        "Ability Targets use_ability cannot drive (AmbushTechInput, SelectMultiPointInput, ParagonCarpetBombSelectMultiPoint: set through Targeting or a tower-menu button, not the Ability press; research 09) and unknown input classes";
 }
 
 /// <summary>Paragon facts: the price to make one now, or the Paragon Degree once it is one.</summary>

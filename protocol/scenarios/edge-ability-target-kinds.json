@@ -1,0 +1,57 @@
+{
+  "name": "edge-ability-target-kinds",
+  "description": "The Ability Targets beyond a Tower clicked on release, in a world that turns them on (they stay unsupported until a live run proves them): Darkshift onto the track is invalid_target with the Ability still ready, Darkshift within range moves the Super Monkey and reads the spot back, Redeploy needs both onTower and at, carries a Tower and reads both back, Door Gunner refuses its own Heli, Ambush Tech is unsupported by name, and Overclock on its own Engineer is accepted.",
+  "world": {
+    "screen": "in_match",
+    "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Sandbox", "flaggable": false },
+    "match": { "cash": 650, "roundFrames": 100000 },
+    "track": [ { "x1": -200, "y1": -10, "x2": 200, "y2": 10 } ],
+    "enabled": [ "prim.PrimeAbility.RepositionTowerInput", "prim.PrimeAbility.RedeployInput", "prim.PrimeAbility.DoorGunnerInput" ],
+    "towerTypes": [
+      { "id": "SuperMonkey", "name": "Super Monkey", "cost": 2500,
+        "abilities": [ { "id": "DarkKnightDarkshift", "name": "Darkshift", "cooldownSec": 20, "inputMode": "RepositionTowerInput", "rangeLimit": 53 } ] },
+      { "id": "HeliPilot", "name": "Heli Pilot", "cost": 1600,
+        "abilities": [
+          { "id": "Redeploy", "name": "Redeploy", "cooldownSec": 45, "inputMode": "RedeployInput", "bannedTargetTypes": ["HeliPilot", "MonkeyAce"] },
+          { "id": "DoorGunner", "name": "Door Gunner", "cooldownSec": 60, "inputMode": "DoorGunnerInput", "excludesOwner": true, "maxTargetTier": 4 } ] },
+      { "id": "DartMonkey", "name": "Dart Monkey", "cost": 200 },
+      { "id": "EngineerMonkey", "name": "Engineer Monkey", "cost": 350,
+        "abilities": [
+          { "id": "AbilityModel_Overclock", "name": "Overclock", "cooldownSec": 45, "target": "tower", "bannedTargetTypes": ["Sentry"] },
+          { "id": "AmbushTech", "name": "Ambush Tech", "cooldownSec": 5, "inputMode": "AmbushTechInput" } ] }
+    ],
+    "towers": [
+      { "id": 1, "type": "SuperMonkey", "tiers": "0-0-3", "at": { "x": 0, "y": 40 } },
+      { "id": 3, "type": "HeliPilot", "tiers": "0-5-0", "at": { "x": 100, "y": 60 } },
+      { "id": 4, "type": "DartMonkey", "at": { "x": 60, "y": -40 } },
+      { "id": 7, "type": "EngineerMonkey", "tiers": "0-4-0", "at": { "x": 120, "y": -80 } }
+    ]
+  },
+  "steps": [
+    { "call": "observe", "body": { "lenses": ["tower", "hero"], "args": { "tower": 3 } },
+      "expect": { "status": 200, "body": { "ok": true, "data": { "tower": { "abilities": [
+        { "id": "Redeploy", "ready": true, "target": "tower_then_position", "validTargets": [1, 4, 7], "inputMode": "RedeployInput", "unsupported": null },
+        { "id": "DoorGunner", "ready": true, "target": "tower", "validTargets": [1, 4, 7], "inputMode": "DoorGunnerInput", "unsupported": null } ] } } } } },
+    { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 1, "at": { "x": 0, "y": 0 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "invalid_target", "refusedBy": null, "tower": 1 } } } },
+      "actuated": ["PrimeAbility", "Commit", "CancelPrime"] },
+    { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 1, "at": { "x": 30, "y": 50 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "tower": 1, "ability": "DarkKnightDarkshift", "name": "Darkshift", "at": { "x": 30, "y": 50 } } } },
+      "actuated": ["PrimeAbility", "Commit"] },
+    { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 3, "ability": "Redeploy", "onTower": 4 }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "other", "refusedBy": "mod", "validTargets": [1, 4, 7] } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 3, "ability": "Redeploy", "onTower": 4, "at": { "x": 20, "y": -60 } }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "tower": 3, "ability": "Redeploy", "onTower": 4, "at": { "x": 20, "y": -60 } } } },
+      "actuated": ["PrimeAbility", "Commit"] },
+    { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 3, "ability": "Door Gunner", "onTower": 3 }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "invalid_target", "validTargets": [1, 4, 7] } } } },
+      "actuated": ["PrimeAbility", "Commit", "CancelPrime"] },
+    { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 7, "ability": "Ambush Tech" }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.PrimeAbility.other", "inputMode": "AmbushTechInput" } } } },
+      "actuated": [] },
+    { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 7, "ability": "Overclock", "onTower": 7 }, "waitMs": 25000 },
+      "expect": { "status": 200, "body": { "ok": true, "result": { "tower": 7, "name": "Overclock", "onTower": 7 } } },
+      "actuated": ["PrimeAbility", "Commit"] }
+  ]
+}

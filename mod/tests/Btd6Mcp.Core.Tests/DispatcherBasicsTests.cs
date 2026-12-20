@@ -25,7 +25,7 @@ public class DispatcherBasicsTests
         var reply = rig.Send("hello", "{}");
 
         Assert.Equal(200, reply.Status);
-        Assert.Equal("1.8", (string?)reply.Body["protocol"]);
+        Assert.Equal("1.9", (string?)reply.Body["protocol"]);
         Assert.Equal("s-test", (string?)reply.Body["session"]);
         var plans = reply.Body["plans"]!.AsArray();
         Assert.Contains(plans, p => (string?)p!["name"] == "place_tower" && (string?)p["kind"] == "action");
@@ -35,6 +35,15 @@ public class DispatcherBasicsTests
         Assert.Equal(12, reply.Body["lenses"]!.AsArray().Count);
         Assert.Equal("InputManager.PrimeTowerShopItem not found",
             (string?)reply.Body["capabilities"]!["prim.Prime.shop_item"]!["degraded"]);
+    }
+
+    [Fact]
+    public void Hello_says_when_try_unproven_has_switched_on_unproven_ability_targets()
+    {
+        var on = new CoreRig(InMatch, host: CoreRig.TestHost with { TryUnproven = true });
+
+        Assert.True((bool)on.Send("hello", "{}").Body["tryUnproven"]!);
+        Assert.Null(new CoreRig(InMatch).Send("hello", "{}").Body["tryUnproven"]);
     }
 
     [Theory]
@@ -55,7 +64,7 @@ public class DispatcherBasicsTests
     public void A_newer_minor_of_the_same_major_is_accepted()
     {
         var rig = new CoreRig(InMatch);
-        Assert.Equal(200, rig.Send("hello", "{}", protocolHeader: "1.8").Status);
+        Assert.Equal(200, rig.Send("hello", "{}", protocolHeader: "1.9").Status);
     }
 
     [Fact]

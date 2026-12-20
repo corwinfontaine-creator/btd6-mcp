@@ -275,8 +275,48 @@ describe('Ability Targets over the recorded bridge (edge-ability-targets cassett
     expect(textOf(hit)).toContain('Used Overclock of Engineer Monkey #1 on Druid #2.');
     const after = await h.client.callTool({ name: 'get_tower', arguments: { tower: 1 } });
     expect(textOf(after)).toMatch(/Overclock in [\d.]+ s/);
-    const darkshift = await h.client.callTool({ name: 'use_ability', arguments: { tower: 4, at: { x: 0, y: -100 } } });
-    expect(darkshift.isError).toBe(true);
-    expect(textOf(darkshift)).toContain('prim.PrimeAbility.position');
+    const megaMine = await h.client.callTool({ name: 'use_ability', arguments: { tower: 4, at: { x: 0, y: -100 } } });
+    expect(megaMine.isError).toBe(true);
+    expect(textOf(megaMine)).toContain('use_ability cannot use Mega Mine yet (DeployInput)');
+    expect(textOf(megaMine)).toContain('nothing was pressed');
   });
 });
+
+describe('Ability Target kinds over the recorded bridge (edge-ability-target-kinds cassette)', () => {
+  it('says what each Ability takes, refuses bad targets with the reason, and reports what the game read back', async () => {
+    fake = FakeBridge.fromCassette(join(cassettes, 'edge-ability-target-kinds.jsonl'));
+    h = await connect({ bridge: fake });
+    const heli = textOf(await h.client.callTool({ name: 'get_tower', arguments: { tower: 3 } }));
+    expect(heli).toContain('Redeploy ready (needs a Tower then a position: pass onTower, one of #1, #4, #7, and at)');
+    expect(heli).toContain('Door Gunner ready (needs a Tower: pass onTower, one of #1, #4, #7)');
+
+    const track = await h.client.callTool({ name: 'use_ability', arguments: { tower: 1, at: { x: 0, y: 0 } } });
+    expect(track.isError).toBe(true);
+    expect(textOf(track)).toContain('The game refused (invalid_target): The game refused Darkshift at (0, 0).');
+    expect(textOf(track)).toContain('Pick a valid target; get_tower with tower 1 lists them.');
+
+    const shift = await h.client.callTool({ name: 'use_ability', arguments: { tower: 1, at: { x: 30, y: 50 } } });
+    expect(shift.isError).toBeFalsy();
+    expect(textOf(shift)).toContain('Used Darkshift of Super Monkey #1 at (30, 50).');
+
+    const half = await h.client.callTool({ name: 'use_ability', arguments: { tower: 3, ability: 'Redeploy', onTower: 4 } });
+    expect(textOf(half)).toContain('Nothing reached the game (other): Redeploy needs a Tower then a position: pass onTower (the Tower to move, one of #1, #4, #7) and at (where to put it).');
+
+    const carry = await h.client.callTool({ name: 'use_ability', arguments: { tower: 3, ability: 'Redeploy', onTower: 4, at: { x: 20, y: -60 } } });
+    expect(carry.isError).toBeFalsy();
+    expect(textOf(carry)).toContain('Used Redeploy of Heli Pilot #3 on Dart Monkey #4, to (20, -60).');
+
+    const self = await h.client.callTool({ name: 'use_ability', arguments: { tower: 3, ability: 'Door Gunner', onTower: 3 } });
+    expect(textOf(self)).toContain('The game refused Door Gunner on Tower #3.');
+    expect(textOf(self)).toContain('Pick a valid target (#1, #4, #7)');
+
+    const ambush = await h.client.callTool({ name: 'use_ability', arguments: { tower: 7, ability: 'Ambush Tech' } });
+    expect(ambush.isError).toBe(true);
+    expect(textOf(ambush)).toContain("use_ability cannot use Ambush Tech (AmbushTechInput): Ambush Tech's area is opened by the Tech Bot's own tower-menu button");
+
+    const overclock = await h.client.callTool({ name: 'use_ability', arguments: { tower: 7, ability: 'Overclock', onTower: 7 } });
+    expect(overclock.isError).toBeFalsy();
+    expect(textOf(overclock)).toContain('Used Overclock of Engineer Monkey #7 on itself.');
+  });
+});
+

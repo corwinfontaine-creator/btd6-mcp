@@ -33,7 +33,7 @@ public class AbilityTargetTests
             { "id": "SuperMonkey", "name": "Super Monkey", "cost": 2500,
               "abilities": [ { "id": "Darkshift", "name": "Darkshift", "cooldownSec": 10, "target": "position" } ] },
             { "id": "DartlingGunner", "name": "Dartling Gunner", "cost": 850,
-              "abilities": [ { "id": "Redeploy", "name": "Redeploy", "cooldownSec": 10, "target": "other" } ] }
+              "abilities": [ { "id": "Redeploy", "name": "Redeploy", "cooldownSec": 10, "target": "tower_then_position" } ] }
           ],
           "towers": [
             { "id": 1, "type": "EngineerMonkey", "tiers": "0-4-0", "at": { "x": -40, "y": 20 } },
@@ -82,6 +82,20 @@ public class AbilityTargetTests
         Assert.False((bool)Ability(rig, 1)["ready"]!);
         var cast = Assert.Single(rig.Journal.Since(0), e => e.Kind == "ability_cast");
         Assert.Equal(2, (int)cast.Data!["target"]!);
+    }
+
+    [Fact]
+    public void Overclock_on_its_own_engineer_is_accepted_and_reports_the_engineer()
+    {
+        // FakeWorld's belief, not yet confirmed live: outside Paragon mode nothing compares the
+        // target with the owner (research 09 §4, a static read), and the wiki says an Engineer
+        // "can Overclock itself" (research 09b §1). The 'targets' live walkthrough checks it.
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":1}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(1, (int)r.Result!["onTower"]!);
     }
 
     [Fact]
@@ -164,22 +178,17 @@ public class AbilityTargetTests
     }
 
     [Fact]
-    public void A_position_target_is_unsupported_until_a_live_run_proves_it()
+    public void A_position_target_through_darkshifts_input_runs_since_it_ran_live()
     {
-        var rig = Rig();
+        var r = Rig().Run("use_ability", """{"tower":6,"at":{"x":0,"y":-100}}""");
 
-        var r = rig.Run("use_ability", """{"tower":6,"at":{"x":0,"y":-100}}""");
-
-        Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.position", (string?)r.Body["error"]!["details"]!["capability"]);
-        Assert.Contains("have not run live", (string?)r.Body["error"]!["details"]!["reason"]);
-        Assert.Empty(rig.World.Actuated);
+        Assert.True(r.Ok, r.Raw);
     }
 
     private static CoreRig PositionOn()
     {
         var spec = WorldSpec.Parse(World);
-        spec.Enabled.Add("prim.PrimeAbility.position");
+        spec.Enabled.Add("prim.PrimeAbility.RepositionTowerInput");
         return new CoreRig(spec);
     }
 
@@ -212,26 +221,24 @@ public class AbilityTargetTests
     }
 
     [Fact]
-    public void A_tower_then_position_target_is_unsupported()
+    public void A_tower_then_position_target_through_redeploys_input_runs_since_it_ran_live()
     {
-        var rig = Rig();
+        var r = Rig().Run("use_ability", """{"tower":7,"onTower":2,"at":{"x":0,"y":-100}}""");
 
-        var r = rig.Run("use_ability", """{"tower":7,"onTower":2}""");
-
-        Assert.Equal("unsupported", r.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.other", (string?)r.Body["error"]!["details"]!["capability"]);
-        Assert.Empty(rig.World.Actuated);
+        Assert.True(r.Ok, r.Raw);
     }
 
     [Fact]
     public void Degrading_tower_targets_leaves_untargeted_abilities_working()
     {
-        var rig = new CoreRig(World, new() { ["prim.PrimeAbility.tower"] = "AbilityButton.CheckAndActivateAbility not found" });
+        var rig = new CoreRig(World, new() { ["prim.PrimeAbility.OverclockInput"] = "AbilityButton.CheckAndActivateAbility not found" });
 
         var overclock = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
 
         Assert.Equal("unsupported", overclock.ErrorCode);
-        Assert.Equal("prim.PrimeAbility.tower", (string?)overclock.Body["error"]!["details"]!["capability"]);
+        Assert.Equal("prim.PrimeAbility.OverclockInput", (string?)overclock.Body["error"]!["details"]!["capability"]);
+        // Broken by the game build, not waiting on a live run: the caller should report it.
+        Assert.Null(overclock.Body["error"]!["details"]!["unproven"]);
         Assert.True(rig.Run("use_ability", """{"tower":5}""").Ok);
     }
 
@@ -321,15 +328,15 @@ public class AbilityTargetTests
     }
 
     [Fact]
-    public void Overclock_given_both_a_tower_and_a_position_is_a_bad_request_and_presses_nothing()
+    public void Overclock_given_both_a_tower_and_a_position_is_refused_and_presses_nothing()
     {
         var rig = Rig();
 
         var r = rig.Run("use_ability", """{"tower":1,"onTower":2,"at":{"x":0,"y":-100}}""");
 
-        Assert.Equal(400, r.Status);
-        Assert.Equal("bad_request", r.ErrorCode);
-        Assert.Contains("onTower or at, not both", r.Raw);
+        Assert.Equal("rejected_by_game", r.ErrorCode);
+        Assert.Equal("mod", (string?)r.Body["error"]!["details"]!["refusedBy"]);
+        Assert.Contains("Overclock takes one Tower: pass onTower or at, not both.", r.Raw);
         Assert.Empty(rig.World.Actuated);
     }
 
@@ -388,5 +395,44 @@ public class AbilityTargetTests
 
         Assert.Equal("refused_flaggable_mode", r.ErrorCode);
         Assert.Empty(rig.World.ActuatedActions);
+    }
+
+    [Fact]
+    public void Blood_sacrifice_stays_switched_off_though_overclock_is_proven()
+    {
+        // The same click on a Tower as Overclock, but its own input class, which has not run live.
+        var rig = new CoreRig("""
+            {
+              "screen": "in_match",
+              "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Sandbox", "flaggable": false },
+              "match": { "cash": 650 },
+              "towerTypes": [
+                { "id": "SuperMonkey", "name": "Super Monkey", "cost": 2500,
+                  "abilities": [ { "id": "BloodSacrifice", "name": "Blood Sacrifice", "cooldownSec": 30, "inputMode": "BloodSacrificeInput" } ] },
+                { "id": "DartMonkey", "name": "Dart Monkey", "cost": 200 } ],
+              "towers": [ { "id": 1, "type": "SuperMonkey", "tiers": "0-0-0", "at": { "x": 0, "y": 40 } },
+                          { "id": 2, "type": "DartMonkey", "at": { "x": 40, "y": 40 } } ]
+            }
+            """);
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Equal("prim.PrimeAbility.BloodSacrificeInput", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void Overclock_whose_target_the_game_did_not_read_back_says_so_and_names_no_tower()
+    {
+        // GameWorld reads the buffed Tower from Ability.createdBehaviors; when that read fails the
+        // receipt names none, and the result says the target is not confirmed.
+        var rig = new CoreRig(World.Replace("\"bannedTargetTypes\": [\"Sentry\"]", "\"bannedTargetTypes\": [\"Sentry\"], \"readBack\": false"));
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Null(r.Result!["onTower"]);
+        Assert.False((bool)r.Result["readBack"]!);
     }
 }

@@ -59,11 +59,15 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// What is primed now, to know how to count its consumption on Commit. For a primed Ability
-    /// (<see cref="AbilityPrime"/>), Item is the Ability id and TowerId the Tower that owns it.
+    /// (<see cref="AbilityPrime"/>), Item is the Ability id, TowerId the Tower that owns it, and
+    /// Gesture how its input class commits (<see cref="AbilityGestures"/>).
     /// </summary>
     private sealed record PrimeInfo(string Kind, string Item)
     {
         public int? TowerId { get; init; }
+        public string? Gesture { get; init; }
+        /// <summary>For a primed Ability: the game's input class of its targeting mode.</summary>
+        public string? InputClass { get; init; }
     }
 
     private PrimeInfo? _primed;
@@ -235,7 +239,9 @@ public sealed partial class GameWorld
         if (im.inInstaMode) im.ExitInstaMode();
         if (im.inGeraldoShopItemMode) im.ExitGeraldoItemMode();
         if (im.inCustomMode) im.ExitCustomMode();
-        if (InAnyPrime(im) || im.customInput != null) im.CancelAllPlacementActions();
+        // ExitCustomMode leaves the Placement Ghost a Darkshift, Deploy or Redeploy opened, with the
+        // Ability's TowerPlacementSuccess still its callback (research 09 §2): close that too.
+        if (InAnyPrime(im) || im.customInput != null || im.inPlacementMode) im.CancelAllPlacementActions();
         return _receipts.Accepted(Frame);
     }
 

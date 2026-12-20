@@ -99,7 +99,7 @@ public sealed class WorldSpec
 
     /// <summary>
     /// Capabilities FakeWorld degrades by default, as GameWorld does, that this world turns on: a
-    /// belief about a game build in which they work (for example <c>prim.PrimeAbility.position</c>).
+    /// belief about a game build in which they work (for example <c>prim.PrimeAbility.RepositionTowerInput</c>).
     /// </summary>
     public List<string> Enabled { get; set; } = new();
 
@@ -196,23 +196,55 @@ public sealed class AbilitySpec
     /// </summary>
     public double StartCooldownFraction { get; set; }
 
-    /// <summary>Its Ability Target: one of <see cref="AbilityTargets"/>.</summary>
-    public string Target { get; set; } = AbilityTargets.None;
+    /// <summary>
+    /// Its Ability Target: one of <see cref="AbilityTargets"/>. When <see cref="InputMode"/> is set,
+    /// the target is the one <see cref="AbilityInputs"/> maps that class to, as in GameWorld.
+    /// </summary>
+    public string Target { get => InputMode is { } c ? AbilityInputs.TargetOf(c) : _target; set => _target = value; }
+    private string _target = AbilityTargets.None;
 
-    /// <summary>The game's input class; by default the one the interop names for <see cref="Target"/>.</summary>
+    /// <summary>The game's input class; by default the usual one for <see cref="Target"/>.</summary>
     public string? InputMode { get; set; }
 
     /// <summary>
     /// Tower Types the game refuses as a target (the belief: Sentries and Beast Handler pets are
-    /// banned by <c>IsBanned</c>). Paragons are always refused.
+    /// banned by <c>IsBanned</c>; Redeploy bans Helis and Aces, research 09b §2). Paragons are always refused.
     /// </summary>
     public List<string> BannedTargetTypes { get; set; } = new();
+
+    /// <summary>
+    /// The owning Tower is not a valid target. False for Overclock: outside Paragon mode nothing in
+    /// <c>TapTowerAbilityBehavior</c> or <c>Overclock</c> compares against the owner (research 09
+    /// §4), and the wiki says it can Overclock itself (research 09b §1); not yet confirmed live. True for Door Gunner, whose
+    /// <c>IsBanned</c> reads <c>owner</c> (research 09 §3.7).
+    /// </summary>
+    public bool ExcludesOwner { get; set; }
+
+    /// <summary>
+    /// The highest Tier a target Tower may have on any path; null for no limit. Door Gunner takes
+    /// Tier 4 and below only (research 09b §2).
+    /// </summary>
+    public int? MaxTargetTier { get; set; }
+
+    /// <summary>
+    /// For a position Ability Target: how far from its own Tower the point may be; null for anywhere
+    /// placeable. Dark Knight's Darkshift is limited to its range, 53 (research 09b §2, from
+    /// <c>RepositionTowerCIData.restrictPlacementRadius</c>, research 09 §3.1); Dark Champion's is not.
+    /// </summary>
+    public double? RangeLimit { get; set; }
+
+    /// <summary>
+    /// False to play a game build in which the mod cannot read back what the sim recorded as the
+    /// target (GameWorld's <c>RecordedTargetOf</c> found nothing): the receipt then names no Tower
+    /// and no point. Default true.
+    /// </summary>
+    public bool ReadBack { get; set; } = true;
 
     public string? InputModeOrDefault => InputMode ?? Target switch
     {
         AbilityTargets.Tower => "OverclockInput",
         AbilityTargets.Position => "RepositionTowerInput",
-        AbilityTargets.Other => "RedeployInput",
+        AbilityTargets.TowerThenPosition => "RedeployInput",
         _ => null,
     };
 }

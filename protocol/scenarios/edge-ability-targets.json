@@ -1,6 +1,6 @@
 {
   "name": "edge-ability-targets",
-  "description": "An Ability that needs an Ability Target is pressed through its own button, then the player's click on the target commits it: Overclock onto a Tower is accepted, a banned target is invalid_target and cancels the targeting mode with the Ability still ready, and a position target is unsupported until a live run proves it.",
+  "description": "An Ability that needs an Ability Target is pressed through its own button, then the player's click on the target commits it: Overclock onto a Tower is accepted, a banned target is invalid_target and cancels the targeting mode with the Ability still ready, and a position target whose input class has not run live (Mega Mine, DeployInput) is unsupported until a live run proves it.",
   "world": {
     "screen": "in_match",
     "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Deflation", "flaggable": false },
@@ -10,14 +10,14 @@
         "abilities": [ { "id": "AbilityModel_Overclock", "name": "Overclock", "cooldownSec": 45, "target": "tower", "startCooldownFraction": 0.3333333333333333, "bannedTargetTypes": ["Sentry"] } ] },
       { "id": "Druid", "name": "Druid", "cost": 400 },
       { "id": "Sentry", "name": "Sentry", "cost": 0 },
-      { "id": "SuperMonkey", "name": "Super Monkey", "cost": 2500,
-        "abilities": [ { "id": "Darkshift", "name": "Darkshift", "cooldownSec": 10, "target": "position" } ] }
+      { "id": "AdmiralBrickell", "name": "Admiral Brickell", "cost": 750,
+        "abilities": [ { "id": "MegaMine", "name": "Mega Mine", "cooldownSec": 60, "inputMode": "DeployInput" } ] }
     ],
     "towers": [
       { "id": 1, "type": "EngineerMonkey", "tiers": "0-4-0", "at": { "x": -40, "y": 20 } },
       { "id": 2, "type": "Druid", "at": { "x": 40, "y": 20 } },
       { "id": 3, "type": "Sentry", "at": { "x": -40, "y": 60 } },
-      { "id": 4, "type": "SuperMonkey", "at": { "x": 100, "y": -60 } }
+      { "id": 4, "type": "AdmiralBrickell", "at": { "x": 100, "y": -60 } }
     ]
   },
   "steps": [
@@ -36,7 +36,7 @@
     { "call": "observe", "body": { "lenses": ["tower", "hero"], "args": { "tower": 1 } },
       "expect": { "status": 200, "body": { "ok": true, "data": { "tower": { "abilities": [ { "id": "AbilityModel_Overclock", "ready": false } ] } } } } },
     { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 4, "at": { "x": 0, "y": -100 } }, "waitMs": 25000 },
-      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.PrimeAbility.position" } } } },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.PrimeAbility.DeployInput", "unproven": true } } } },
       "actuated": [] }
   ]
 }

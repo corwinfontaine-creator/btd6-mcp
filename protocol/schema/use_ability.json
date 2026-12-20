@@ -14,13 +14,13 @@
       "type": "string"
     },
     "onTower": {
-      "description": "Tower Id of the target, for Abilities that need a Tower (get_tower lists the valid ones), such as Overclock.",
+      "description": "Tower Id of the target (get_tower lists the valid ones): the Tower to buff or pick up (Overclock, Door Gunner), or the Tower to move (Redeploy, with at).",
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
     },
     "at": {
-      "description": "World Position, for Abilities that need a position; for one that needs a Tower, the game picks the Tower under it.",
+      "description": "World Position: where a position Ability goes (Darkshift; get_tower says which others take one), or where Redeploy puts the Tower; for an Ability that needs only a Tower, the game picks the Tower under it.",
       "type": "object",
       "properties": {
         "x": {

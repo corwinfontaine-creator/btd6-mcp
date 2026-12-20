@@ -229,6 +229,14 @@ const ROWS: Row[] = [
     text: 'The game refused (not_ready): Not ready. Board: round 6, lives 1, cash 650. It is not ready yet; get_tower shows the cooldown.',
   },
   {
+    // Live, 58.2: a Sandbox Match reports its Rounds as running from the start (AreRoundsActive).
+    name: 'a Round asked for while one runs',
+    tool: 'play_round',
+    args: {},
+    reply: inMatch({ error: error('rejected_by_game', 'Round 1 is already running.', { reason: 'not_ready' }) }),
+    text: 'The game refused (not_ready): Round 1 is already running. Board: round 6, lives 1, cash 650. Wait for the running Round to end with wait_for, then retry. In Sandbox the game counts a Round as running all Match long, so no Round can be started there.',
+  },
+  {
     name: 'an Ability Target the game refused',
     tool: 'use_ability',
     args: { tower: 3, onTower: 9 },
@@ -241,6 +249,38 @@ const ROWS: Row[] = [
     args: { tower: 3, onTower: 99 },
     reply: inMatch({ error: error('rejected_by_game', 'There is no Tower #99 to use Overclock on.', { reason: 'invalid_target', refusedBy: 'mod', tower: 3, validTargets: [3, 5] }) }),
     text: 'Nothing reached the game (invalid_target): There is no Tower #99 to use Overclock on. Board: round 6, lives 1, cash 650. Pick a valid target (#3, #5); get_tower with tower 3 lists them.',
+  },
+  {
+    name: 'an Ability Target the mod cannot drive yet points at other Abilities, not a broken build',
+    tool: 'use_ability',
+    args: { tower: 3, at: { x: 0, y: 40 } },
+    reply: inMatch({
+      error: error('unsupported', 'use_ability cannot use Darkshift yet (RepositionTowerInput): built but has not run live.', {
+        capability: 'prim.PrimeAbility.RepositionTowerInput',
+        reason: 'built but has not run live',
+        unproven: true,
+      }),
+    }),
+    text: 'use_ability cannot use Darkshift yet (RepositionTowerInput): built but has not run live. Board: round 6, lives 1, cash 650. use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.',
+  },
+  {
+    name: 'an Ability the mod has not mapped points at other Abilities, not a broken build',
+    tool: 'use_ability',
+    args: { tower: 3 },
+    reply: inMatch({ error: error('unsupported', 'use_ability cannot use Ambush Tech (AmbushTechInput): opened by the Tech Bot\'s own button.', { capability: 'prim.PrimeAbility.other', reason: "opened by the Tech Bot's own button" }) }),
+    text: "use_ability cannot use Ambush Tech (AmbushTechInput): opened by the Tech Bot's own button. Board: round 6, lives 1, cash 650. use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.",
+  },
+  {
+    name: 'an Ability Target the game build broke says so, so the caller reports it',
+    tool: 'use_ability',
+    args: { tower: 3, onTower: 5 },
+    reply: inMatch({
+      error: error('unsupported', 'This game build does not support prim.PrimeAbility.OverclockInput: OverclockInput.CursorUp not found', {
+        capability: 'prim.PrimeAbility.OverclockInput',
+        reason: 'OverclockInput.CursorUp not found',
+      }),
+    }),
+    text: 'This game build does not support prim.PrimeAbility.OverclockInput: OverclockInput.CursorUp not found. Board: round 6, lives 1, cash 650. This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.',
   },
   {
     name: 'a popup button that would not press',

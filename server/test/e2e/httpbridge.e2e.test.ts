@@ -239,14 +239,17 @@ describe('design examples end to end over HTTP', () => {
     const h = await mcpOver(host.gameDir);
     try {
       const status = await h.client.callTool({ name: 'get_status', arguments: {} });
-      // FakeWorld degrades what GameWorld always degrades (the hero skin buttons, not pinned live; position
-      // and tower-then-position Ability Targets, not run live or not mapped), so get_status names them.
+      // FakeWorld degrades what GameWorld always degrades (the hero skin buttons, not pinned live; the
+      // Ability Targets built but not run live, and those use_ability cannot drive), so get_status names them.
       const said = textOf(status);
       expect(said).toMatch(/^In a Match: race 'Bloon Sprint'\. Actions are NOT allowed \(Flaggable Mode\)\. Reads work\. Degraded: /);
-      // The reasons are Core's own (AbilityTargets.OtherUnmapped, PositionUnverified): only their names and gist are checked here.
+      // The reasons are Core's own (AbilityTargets.OtherUnmapped, AbilityInputs.Unproven): only their names and gist are checked here.
       expect(said).toMatch(/prim\.PressButton\.hero_skin \([^)]*not pinned/);
-      expect(said).toMatch(/prim\.PrimeAbility\.other \(tower-then-position and multi-point Ability Targets .* are not mapped\)/);
-      expect(said).toMatch(/prim\.PrimeAbility\.position \(position Ability Targets .* have not run live; research 07\)\.$/);
+      expect(said).toMatch(/prim\.PrimeAbility\.other \(Ability Targets use_ability cannot drive .*\)/);
+      // One capability per input class: OverclockInput, RepositionTowerInput and RedeployInput have run live.
+      for (const cap of ['BloodSacrificeInput', 'TechBotInput', 'TechBotUnlinkInput', 'DoorGunnerInput', 'SelectPointInput', 'DeployInput', 'SubTowerDeployInput'])
+        expect(said).toMatch(new RegExp(`prim\\.PrimeAbility\\.${cap} \\([^)]*\\(${cap}\\)[^)]* built but has not run live; research 09, live checks\\)`));
+      for (const cap of ['OverclockInput', 'RepositionTowerInput', 'RedeployInput']) expect(said).not.toMatch(new RegExp(`prim\\.PrimeAbility\\.${cap} \\(`));
       const refused = await h.client.callTool({ name: 'place_tower', arguments: { towerType: 'Ninja Monkey', at: { x: 10, y: -30 } } });
       expect(refused.isError).toBe(true);
       expect(textOf(refused)).toBe(

@@ -62,6 +62,9 @@ function rejected(details: Record<string, unknown>, tool: string): string {
       return 'It is locked in the Profile; get_profile lists the Unlocks.';
     case 'not_ready':
       if (tool === 'dismiss_popup') return 'The popup is still opening; call dismiss_popup again in a moment.';
+      if (tool === 'play_round' || tool === 'start_round')
+        // Live, 58.2: in Sandbox the game's AreRoundsActive() is true for the whole Match.
+        return 'Wait for the running Round to end with wait_for, then retry. In Sandbox the game counts a Round as running all Match long, so no Round can be started there.';
       return 'It is not ready yet; get_tower shows the cooldown.';
     case 'none_owned':
       return 'None is owned; get_profile lists owned Powers and Insta Monkeys.';
@@ -137,6 +140,11 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
     case 'save_exists':
       return `Call continue_save to resume it, or start_match with onSave: "overwrite" to replace it (ask the user first).`;
     case 'unsupported':
+      // An Ability Target the mod has not mapped (prim.PrimeAbility.other), or built but not yet
+      // proven live (unproven: true): nothing is broken. Any other degraded capability, Ability
+      // Targets included, is a game build that broke part of the mod.
+      if (d.unproven === true || d.capability === 'prim.PrimeAbility.other')
+        return 'use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.';
       return 'This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.';
     case 'unsupported_by_mod':
       return 'Update the btd6-mcp mod to use this tool.';

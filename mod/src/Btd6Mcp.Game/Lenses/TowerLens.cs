@@ -58,7 +58,9 @@ public sealed partial class GameWorld
             {
                 if (a == null || a.IsPassive) continue;
                 var inputMode = AbilityInputClass(a);
-                var target = AbilityTargetOf(inputMode);
+                var target = AbilityInputs.TargetOf(inputMode);
+                var shown = string.IsNullOrEmpty(inputMode) || inputMode == UnreadableInputClass ? null : inputMode;
+                var unsupported = AbilityInputs.WhyUnsupported(shown, target, _capabilities);
                 abilities.Add(new AbilityView(
                     Id: AbilityIdOf(a),
                     Name: GameAccess.Localize(a.model?.displayName),
@@ -66,8 +68,12 @@ public sealed partial class GameWorld
                     Ready: a.IsReady && !a.IsActive && a.CanUseAbility(),
                     CooldownRemainingSec: Math.Max(0, Math.Round(a.CooldownRemaining, 1)),
                     Target: target,
-                    ValidTargets: target == AbilityTargets.Tower ? ValidTargetsOf(bridge, a) : null,
-                    InputMode: string.IsNullOrEmpty(inputMode) || inputMode == UnreadableInputClass ? null : inputMode));
+                    // The input's data (GetCustomInputData) is read only for a target the mod may
+                    // use: outside its mode that read has run live only for OverclockInput.
+                    ValidTargets: target is AbilityTargets.Tower or AbilityTargets.TowerThenPosition && unsupported == null
+                        ? ValidTargetsOf(bridge, a) : null,
+                    InputMode: shown,
+                    Unsupported: unsupported));
             }
 
         return new TowerDetailView(
@@ -143,48 +149,33 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// The Ability Target an input class asks for. Class names are the <c>GetCustomInputClass</c>
-    /// literals of the 58.2 interop, read statically; none has run live yet (research 07). Tower
-    /// targets are the inputs that select on <c>CursorUp</c>, which Commit runs: <c>OverclockInput</c>
-    /// was decoded; <c>BloodSacrificeInput</c>, <c>TechBotInput</c> and <c>TechBotUnlinkInput</c> are
-    /// taken to work alike (UNVERIFIED). <c>DoorGunnerInput</c> selects on <c>CursorDown</c>, which
-    /// Commit does not run, so it is <see cref="AbilityTargets.Other"/>. Anything not listed, or a
-    /// class that could not be read, is <see cref="AbilityTargets.Other"/>, so an unknown mode is
-    /// named rather than guessed at.
-    /// </summary>
-    internal static string AbilityTargetOf(string? inputClass)
-    {
-        if (string.IsNullOrEmpty(inputClass)) return AbilityTargets.None;
-        return inputClass switch
-        {
-            "OverclockInput" or "BloodSacrificeInput" or "TechBotInput" or "TechBotUnlinkInput"
-                => AbilityTargets.Tower,
-            "RepositionTowerInput" or "DeployInput" or "SubTowerDeployInput" or "SelectPointInput"
-                => AbilityTargets.Position,
-            _ => AbilityTargets.Other,
-        };
-    }
-
-    /// <summary>
     /// The Tower Ids the game will accept as the target, from the data its own targeting mode reads
-    /// (<c>OverclockInput.Init</c> calls <c>GetCustomInputData()</c>), less the Paragons that
-    /// <c>OverclockInput.CursorUp</c> refuses after the list (<c>IsParagon</c> and not
-    /// <c>isParagonMode</c>). Null when the data is not Overclock's or anything fails: then only the
-    /// list is missing, the Ability still works. UNVERIFIED live: that reading it outside the
-    /// targeting mode has no side effects.
+    /// (each input's <c>Init</c> calls <c>GetCustomInputData()</c>): <c>OverclockCIData</c>, less the
+    /// Paragons that <c>OverclockInput.CursorUp</c> refuses after the list (<c>IsParagon</c> and not
+    /// <c>isParagonMode</c>); <c>DoorGunnerCIData</c> and <c>RedeployCIData</c>, whose inputs check
+    /// only <c>validTowerIds.Contains</c> (research 09 §3.6-3.7). The owner stays in Overclock's list:
+    /// outside Paragon mode the game does not exclude it (research 09 §4). Null when the data is none
+    /// of these or anything fails: then only the list is missing, the Ability still works. Read live
+    /// for Overclock (research 07); UNVERIFIED live for the other two.
     /// </summary>
     private static IReadOnlyList<int>? ValidTargetsOf(UnityToSimulation bridge, AbilityToSimulation a)
     {
         try
         {
-            var data = a.GetCustomInputData()?.TryCast<OverclockCIData>();
-            if (data?.validTowerIds == null) return null;
+            var data = a.GetCustomInputData();
+            if (data == null) return null;
             var ids = new List<int>();
-            foreach (var id in data.validTowerIds.ToList())
+            if (data.TryCast<OverclockCIData>() is { validTowerIds: { } oc } overclock)
             {
-                if (!data.isParagonMode && GameAccess.FindTower(bridge, id.Id) is { IsParagon: true }) continue;
-                ids.Add(id.Id);
+                foreach (var id in oc.ToList())
+                {
+                    if (!overclock.isParagonMode && GameAccess.FindTower(bridge, id.Id) is { IsParagon: true }) continue;
+                    ids.Add(id.Id);
+                }
             }
+            else if ((data.TryCast<DoorGunnerCIData>()?.validTowerIds ?? data.TryCast<RedeployCIData>()?.validTowerIds) is { } listed)
+                foreach (var id in listed.ToList()) ids.Add(id.Id);
+            else return null;
             ids.Sort();
             return ids;
         }
