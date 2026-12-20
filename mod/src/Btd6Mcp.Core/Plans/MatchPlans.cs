@@ -279,7 +279,6 @@ internal static class MatchPlans
             var ability = r.String("ability");
             var onTower = r.Int("onTower", min: 0);
             var at = r.Position("at");
-            if (onTower is not null && at is not null) r.Invalid("at", "pass onTower or at, not both");
             return ctx => UseAbilityRun(ctx, id!.Value, ability, onTower, at);
         }, stayOnRequiredScreen: true);
 
@@ -313,39 +312,89 @@ internal static class MatchPlans
             yield break;
         }
 
-        if (a.Target != AbilityTargets.Tower && a.Target != AbilityTargets.Position)
-            throw new PlanFailedException(Errors.Unsupported(CapabilityNames.PrimeAbility(AbilityTargets.Other), ctx.World.Probe()));
-        ctx.Require(CapabilityNames.PrimeAbility(a.Target));
-        if (a.Target == AbilityTargets.Position && (onTower is not null || at is null))
-            throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
-        if (a.Target == AbilityTargets.Tower && onTower is null && at is null)
-            throw Errors.RefusedByMod(RejectionReasons.Other,
-                $"{a.Name} needs a Tower: pass onTower" + (a.ValidTargets is { Count: > 0 } v ? $" (valid: {string.Join(", ", v.Select(t => "#" + t))})." : "."),
-                TargetRefusalDetails(id, a));
+        if (a.Target == AbilityTargets.Other)
+            throw new PlanFailedException(UnsupportedTarget(a, ctx.World.Probe()));
+        ctx.Require(AbilityInputs.CapabilityOf(a.InputMode, a.Target));
+        CheckTargetArgs(a, id, onTower, at);
         // A click on a Tower that is not on the board would land on nothing: refused before the press.
         if (onTower is int named && ctx.Board().Towers.All(t => t.Id != named))
             throw Errors.RefusedByMod(RejectionReasons.InvalidTarget, $"There is no Tower #{named} to use {a.Name} on.", TargetRefusalDetails(id, a));
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PrimeAbility(id, a.Id, a.Target)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to press {a.Name}.");
-        // The player's click on the target; the game decides whether it is a valid one.
+        // The player's pick of the target (for Redeploy the Tower, then the drop point); the game
+        // decides whether it is a valid one.
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidTarget,
-                $"The game refused {a.Name} " + (onTower is int t ? $"on Tower #{t}." : $"at {Show(at!)}."), TargetRefusalDetails(id, a));
+                $"The game refused {a.Name} " + Aim(onTower, at) + ".", TargetRefusalDetails(id, a, receipt.Value.Raw));
         ctx.PrimeClosed();
 
         var result = new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name };
-        // Only the Tower the game itself reports as the target: never the one asked for, echoed.
+        // Only what the game itself reports as the target: never what was asked for, echoed.
         if (receipt.Value.TowerId is int target) result["onTower"] = target;
-        if (at is not null) result["at"] = Pos(at);
+        if (a.Target == AbilityTargets.Tower)
+        {
+            // The click's spot, when the Tower was picked by position.
+            if (at is not null) result["at"] = Pos(at);
+        }
+        else if (receipt.Value.At is { } recorded) result["at"] = Pos(recorded);
+        else result["readBack"] = false;
         yield return new Step.Done(result);
     }
 
+    /// <summary>
+    /// The arguments an Ability Target takes, checked against what the tower lens reported before
+    /// anything is pressed: a Tower takes <c>onTower</c> or <c>at</c> on it, a position takes
+    /// <c>at</c>, and a Tower then a position takes both.
+    /// </summary>
+    private static void CheckTargetArgs(AbilityView a, int id, int? onTower, WorldPosition? at)
+    {
+        switch (a.Target)
+        {
+            case AbilityTargets.Position when onTower is not null || at is null:
+                throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} needs a position: pass at.", TargetRefusalDetails(id, a));
+            case AbilityTargets.Tower when onTower is not null && at is not null:
+                throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} takes one Tower: pass onTower or at, not both.", TargetRefusalDetails(id, a));
+            case AbilityTargets.Tower when onTower is null && at is null:
+                throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} needs a Tower: pass onTower" + (ValidList(a) is { Length: > 0 } v ? $" (valid: {v})" : "") + ".", TargetRefusalDetails(id, a));
+            case AbilityTargets.TowerThenPosition when onTower is null || at is null:
+                throw Errors.RefusedByMod(RejectionReasons.Other,
+                    $"{a.Name} needs a Tower then a position: pass onTower (the Tower to move" + (ValidList(a) is { Length: > 0 } v2 ? $", one of {v2}" : "") + ") and at (where to put it).",
+                    TargetRefusalDetails(id, a));
+        }
+    }
+
+    /// <summary>The valid target Tower Ids the tower lens listed, as "#1, #2"; empty when it listed none.</summary>
+    private static string ValidList(AbilityView a) =>
+        a.ValidTargets is { Count: > 0 } v ? string.Join(", ", v.Select(t => "#" + t)) : "";
+
+    private static string Aim(int? onTower, WorldPosition? at) => (onTower, at) switch
+    {
+        (int t, { } p) => $"on Tower #{t} to {Show(p)}",
+        (int t, null) => $"on Tower #{t}",
+        (null, { } p) => $"at {Show(p)}",
+        _ => "",
+    };
+
+    /// <summary>
+    /// An Ability whose Ability Target <c>use_ability</c> cannot drive: named, with the game's own
+    /// input class and why (research 09), under <c>prim.PrimeAbility.other</c>.
+    /// </summary>
+    private static ErrorBody UnsupportedTarget(AbilityView a, Capabilities caps)
+    {
+        var why = AbilityInputs.WhyUnsupported(a.InputMode, a.Target, caps) ?? AbilityInputs.UnknownClass;
+        var capability = CapabilityNames.PrimeAbility(AbilityTargets.Other);
+        return new ErrorBody(ErrorCodes.Unsupported,
+            $"use_ability cannot use {a.Name}" + (a.InputMode is { } m ? $" ({m})" : "") + $": {why}.", false,
+            new JsonObject { ["capability"] = capability, ["reason"] = why, ["ability"] = a.Id, ["inputMode"] = a.InputMode });
+    }
+
     /// <summary>The Tower whose Ability it is, and <c>validTargets</c> when the tower lens listed them, for the caller's next try.</summary>
-    private static JsonObject TargetRefusalDetails(int tower, AbilityView a)
+    private static JsonObject TargetRefusalDetails(int tower, AbilityView a, string? raw = null)
     {
         var details = new JsonObject { ["tower"] = tower };
+        if (raw is not null) details["raw"] = raw;
         if (a.ValidTargets is { } v)
         {
             var ids = new JsonArray();

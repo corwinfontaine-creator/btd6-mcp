@@ -9,7 +9,7 @@
  */
 import { z } from 'zod';
 
-export const PROTOCOL_VERSION = '1.8';
+export const PROTOCOL_VERSION = '1.9';
 export const PROTOCOL_HEADER = 'X-Btd6Mcp-Protocol';
 export const DEFAULT_PORT = 7643;
 export const MAX_WAIT_MS = 25_000;

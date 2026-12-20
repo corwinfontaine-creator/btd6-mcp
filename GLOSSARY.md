@@ -104,7 +104,7 @@ An activated effect a **Tower** gains from an upgrade or **Hero Level**, usable 
 _Avoid_: Skill, active
 
 **Ability Target**:
-What the player must pick after pressing an **Ability** before it fires: nothing, a **Tower** (Overclock, Ultraboost, Blood Sacrifice), a **World Position** (Darkshift, Mega Mine), or something btd6-mcp does not map yet (a **Tower** then a position, as Redeploy; several points, as Carpet Bomb; a pick on press rather than release, as Door Gunner). The game shows which **Towers** are valid targets. A click anywhere else does nothing, and the **Ability** stays unused.
+What the player must pick after pressing an **Ability** before it fires: nothing; a **Tower** (Overclock, Ultraboost, Blood Sacrifice, Door Gunner's pick-up); a **World Position** (Darkshift, Mega Mine, Spirit Walk); or a **Tower** then a **World Position** (Redeploy: the **Tower** to carry, then where to drop it). The game shows which **Towers** are valid targets, and checks a position the way it checks a placement. A click on an invalid target does nothing, and the **Ability** stays unused. How the pick is made differs by **Ability**: most take it when the click is released, Door Gunner when it is pressed, and Darkshift, Mega Mine and Redeploy through the same ghost the game shows when a **Tower** is placed. Several points (Carpet Bomb's path) and Ambush Tech's area are not **Ability Targets**: the game sets them beforehand through a **Tower**'s own buttons, and pressing the **Ability** takes no aim.
 _Avoid_: custom input, CIData, ability position (game-internal or wrong: Overclock takes a **Tower**, not a position)
 
 **Targeting Mode**:

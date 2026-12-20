@@ -276,8 +276,8 @@ public sealed class FakeWorld : IGameWorld
             {
                 var cd = t.Cooldown.TryGetValue(a.Id, out var c) ? c : 0;
                 return new AbilityView(a.Id, a.Name, cd <= 0, Math.Round(cd, 1), a.Target,
-                    a.Target == AbilityTargets.Tower ? ValidTargets(a).Select(v => v.Id).ToList() : null,
-                    a.InputModeOrDefault);
+                    a.Target is AbilityTargets.Tower or AbilityTargets.TowerThenPosition ? ValidTargets(t, a).Select(v => v.Id).ToList() : null,
+                    a.InputModeOrDefault, AbilityInputs.WhyUnsupported(a.InputModeOrDefault, a.Target, Probe()));
             }).ToList(),
             SellValue(t), type?.CanTargetPoint ?? false, paragon, IsHero(t) ? _hero!.Level : null);
     }
@@ -930,33 +930,74 @@ public sealed class FakeWorld : IGameWorld
 
     /// <summary>
     /// The click on an Ability Target while the Ability's targeting mode is open. Like the game's
-    /// own mode: a click on no Tower or on a Tower that is not a valid target does nothing, and the
-    /// mode stays open (<c>invalid_target</c>); a valid one fires the Ability and closes the mode.
+    /// own mode: a click on no Tower, on a Tower that is not a valid target, or at a point the game
+    /// would not place at does nothing, and the mode stays open (<c>invalid_target</c>); a valid one
+    /// fires the Ability and closes the mode. Beliefs, per Ability Target (research 09 §3):
+    /// <list type="bullet">
+    /// <item>a Tower (OverclockInput on release, DoorGunnerInput on press): one of the valid targets;</item>
+    /// <item>a position through the placement ghost (RepositionTowerInput, DeployInput): a point a
+    /// Tower could stand on (<c>CanPlaceTowerAt</c> in <c>TryPlace</c>) and, with a
+    /// <see cref="AbilitySpec.RangeLimit"/>, within it of the Tower (<c>RadiusPlacementRestriction</c>
+    /// or <c>DeployInput.IsPositionValid</c>); Darkshift then moves its own Tower there
+    /// (<c>Darkshift.EndDarkshift</c>: <c>PositionTower</c>);</item>
+    /// <item>a position by click (SelectPointInput): anywhere on the board;</item>
+    /// <item>a Tower then a position (RedeployInput): a valid Tower, then a point it could stand on;
+    /// <c>Redeploy.Activate</c> carries that Tower there.</item>
+    /// </list>
+    /// The receipt names the Tower and the point the game recorded, as GameWorld reads them back.
+    /// The move is at once here; in the game Darkshift waits <c>towerSpawnDelayFrames</c> and the
+    /// Redeploy heli flies over first.
     /// </summary>
     private Receipt CommitAbility(string id, int towerId, string abilityId, Primitive.Commit cm)
     {
         Receipt No(string reason, string? raw = null) => new(id, ReceiptStatus.Rejected, Reason: reason, Raw: raw);
+        const string keptOpen = "the game kept its targeting mode open (not a valid target)";
         if (!_towers.TryGetValue(towerId, out var owner)) { _abilityPrime = null; return No(RejectionReasons.Other, "no such tower"); }
         var a = AbilitiesOf(owner).First(x => x.Id == abilityId);
-        int? target = null;
-        if (a.Target == AbilityTargets.Tower)
+        var gesture = AbilityInputs.Known.TryGetValue(a.InputModeOrDefault ?? "", out var input) ? input.Gesture : null;
+        Tower? target = null;
+        WorldPosition? point = null;
+        switch (a.Target)
         {
-            var on = cm.OnTower is int o ? _towers.GetValueOrDefault(o) : TowerUnder(cm.At);
-            if (on is null || !ValidTargets(a).Contains(on))
-                return No(RejectionReasons.InvalidTarget, "the game kept its targeting mode open (not a valid target)");
-            target = on.Id;
+            case AbilityTargets.Tower:
+            {
+                var on = cm.OnTower is int o ? _towers.GetValueOrDefault(o) : TowerUnder(cm.At);
+                if (on is null || !ValidTargets(owner, a).Contains(on)) return No(RejectionReasons.InvalidTarget, keptOpen);
+                target = on;
+                break;
+            }
+            case AbilityTargets.TowerThenPosition:
+            {
+                var on = cm.OnTower is int o ? _towers.GetValueOrDefault(o) : null;
+                if (on is null || !ValidTargets(owner, a).Contains(on)) return No(RejectionReasons.InvalidTarget, keptOpen);
+                if (!CanStand(cm.At)) return No(RejectionReasons.InvalidTarget, keptOpen);
+                target = on;
+                point = cm.At;
+                break;
+            }
+            default:
+            {
+                var ok = gesture == AbilityGestures.Place ? CanStand(cm.At) : OnBoard(cm.At);
+                if (ok && a.RangeLimit is double r && Distance(owner.At, cm.At) > r) ok = false;
+                if (!ok) return No(RejectionReasons.InvalidTarget, keptOpen);
+                point = cm.At;
+                break;
+            }
         }
-        else if (!OnBoard(cm.At))
-            return No(RejectionReasons.InvalidTarget, "the game kept its targeting mode open (not a valid target)");
 
         owner.Cooldown[a.Id] = a.CooldownSec;
+        if (a.InputModeOrDefault == "RepositionTowerInput") owner.At = point!;
+        if (a.Target == AbilityTargets.TowerThenPosition) target!.At = point!;
         var data = new JsonObject { ["tower"] = owner.Id, ["ability"] = a.Id };
-        if (target is int tid) data["target"] = tid;
-        else data["at"] = new JsonObject { ["x"] = cm.At.X, ["y"] = cm.At.Y };
+        if (target is not null) data["target"] = target.Id;
+        if (point is not null) data["at"] = new JsonObject { ["x"] = point.X, ["y"] = point.Y };
+        else if (target is null) data["at"] = new JsonObject { ["x"] = cm.At.X, ["y"] = cm.At.Y };
         _journal.Append(GameEvents.AbilityCast, _match!.Round0 + 1, data);
         _abilityPrime = null;
-        return new Receipt(id, ReceiptStatus.Accepted, target);
+        return new Receipt(id, ReceiptStatus.Accepted, target?.Id, At: point);
     }
+
+    private static double Distance(WorldPosition a, WorldPosition b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
 
     /// <summary>
     /// The Tower a click at this spot selects: the nearest within <see cref="SelectionRadius"/>.
@@ -976,10 +1017,15 @@ public sealed class FakeWorld : IGameWorld
 
     /// <summary>
     /// The belief about the game's valid targets for a Tower Ability Target: every Tower in the
-    /// Match, the owner included, except Paragons and the banned Tower Types.
+    /// Match except Paragons, the banned Tower Types, Towers above <see cref="AbilitySpec.MaxTargetTier"/>,
+    /// and the owner when <see cref="AbilitySpec.ExcludesOwner"/>. Overclock keeps its owner
+    /// (research 09 §4: <c>TapTowerAbilityBehavior.IsBanned</c> never reads it outside Paragon mode).
     /// </summary>
-    private IEnumerable<Tower> ValidTargets(AbilitySpec a) =>
-        _towers.Values.Where(t => t.ParagonDegree is null && !a.BannedTargetTypes.Contains(t.Type)).OrderBy(t => t.Id);
+    private IEnumerable<Tower> ValidTargets(Tower owner, AbilitySpec a) =>
+        _towers.Values.Where(t => t.ParagonDegree is null && !a.BannedTargetTypes.Contains(t.Type)
+                                  && !(a.ExcludesOwner && t.Id == owner.Id)
+                                  && !(a.MaxTargetTier is int max && t.Tiers.Any(x => x > max)))
+            .OrderBy(t => t.Id);
 
     private IEnumerable<AbilitySpec> AbilitiesOf(Tower t) => TypeOf(t.Type)?.Abilities ?? Enumerable.Empty<AbilitySpec>();
 
@@ -1019,9 +1065,8 @@ public sealed class FakeWorld : IGameWorld
     private static readonly IReadOnlyDictionary<string, string> DefaultDegraded = new Dictionary<string, string>
     {
         [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
-        [CapabilityNames.PrimeAbility(AbilityTargets.Position)] = AbilityTargets.PositionUnverified,
         [CapabilityNames.PrimeAbility(AbilityTargets.Other)] = AbilityTargets.OtherUnmapped,
-    };
+    }.Concat(AbilityInputs.Unproven).ToDictionary(kv => kv.Key, kv => kv.Value);
 
     public Capabilities Probe() => new(DefaultDegraded.Where(kv => !_spec.Enabled.Contains(kv.Key))
         .Concat(_spec.Degraded.Where(kv => !DefaultDegraded.ContainsKey(kv.Key)))

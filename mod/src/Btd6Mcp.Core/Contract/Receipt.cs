@@ -8,12 +8,14 @@ namespace Btd6Mcp.Core.Contract;
 /// <see cref="Observation.Receipts"/> under the same <see cref="Id"/>.
 /// </summary>
 /// <param name="Status">One of <see cref="ReceiptStatus"/>.</param>
-/// <param name="TowerId">The new Tower's id when a placement was accepted.</param>
+/// <param name="TowerId">The new Tower's id when a placement was accepted; for a primed Ability's Commit, the Tower the game used it on.</param>
 /// <param name="Reason">When rejected: one of <see cref="RejectionReasons"/>.</param>
 /// <param name="Raw">Anything the game said verbatim, for diagnostics.</param>
 /// <param name="Capture">Set on an accepted <c>Capture</c> receipt: the frame and its sample points.</param>
+/// <param name="At">On an accepted Commit of a primed Ability with a position: the point the game itself
+/// recorded as the Ability Target, read back; null when it could not be read.</param>
 public sealed record Receipt(string Id, string Status, int? TowerId = null, string? Reason = null, string? Raw = null,
-    CaptureView? Capture = null);
+    CaptureView? Capture = null, WorldPosition? At = null);
 
 /// <summary>
 /// One captured frame (ADR 0008): a JPEG and World Position to pixel sample pairs for AffineFit.
