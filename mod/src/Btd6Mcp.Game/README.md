@@ -70,7 +70,7 @@ Hero Panel control ids: `level_up`, `spell:<CorvusSpellType>`, `shop:<Geraldo it
 
 Popups are never pressed implicitly: `LoadMatch` and `ContinueSave` refuse while a popup is open, and only `PressButton("popup:<label>")` or a popup button's path presses one. That includes the "Modded Client" popup, which Core's `press_popup` sends only with `userDecision: true` (an Account Decision the user made).
 
-Purchases (Monkey Knowledge, Heroes, upgrades, Power and Insta Monkey packs, the defeat-screen continue, Freeplay) have no primitive of their own: Core's Plans press the game's own buttons with `PressButton` at UiPaths. Those paths are not pinned yet, so Probe reports `prim.PressButton.shop_<kind>`, `prim.PressButton.hero_select` and `prim.PressButton.defeat_continue` degraded and their Plans answer `unsupported` (research 07, "Menu names"). Nothing here calls a method that takes a price or writes the Profile.
+Purchases (Monkey Knowledge, Heroes, upgrades, Power and Insta Monkey packs, the defeat-screen continue, Freeplay) have no primitive of their own: Core's Plans press the game's own buttons with `PressButton` at UiPaths. Those paths are not pinned yet, so Probe reports `prim.PressButton.shop_<kind>`, `prim.PressButton.hero_skin` and `prim.PressButton.defeat_continue` degraded and their Plans answer `unsupported` (research 07, "Menu names"). The hero select Screen is pinned live: its tiles are pressed through `hero:<towerId>`, found in `HeroUpgradeDetails.heroButtons` by `HeroButton.HeroId`. Nothing here calls a method that takes a price or writes the Profile.
 
 ## Journal events (ModEntry)
 

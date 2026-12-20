@@ -33,8 +33,11 @@ public static class CapabilityNames
     /// <summary>A shop's item and buy-button paths for one Purchase kind: <c>prim.PressButton.shop_&lt;kind&gt;</c>.</summary>
     public static string Shop(string kind) => "prim.PressButton.shop_" + kind;
 
-    /// <summary>The hero select Screen's hero, skin and select buttons.</summary>
+    /// <summary>The hero select Screen's Hero tiles and select button.</summary>
     public const string HeroSelect = "prim.PressButton.hero_select";
+
+    /// <summary>The hero select Screen's skin buttons.</summary>
+    public const string HeroSkin = "prim.PressButton.hero_skin";
 
     /// <summary>The defeat Screen's Monkey Money continue button.</summary>
     public const string DefeatContinue = "prim.PressButton.defeat_continue";

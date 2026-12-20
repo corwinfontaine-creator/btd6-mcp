@@ -198,6 +198,57 @@ public class MenuTests
     }
 
     [Fact]
+    public void Choose_hero_presses_the_heros_tile_by_id_then_the_games_select_button()
+    {
+        var rig = new CoreRig(Menu);
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(new[] { "hero:Quincy", "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero" }, rig.World.Pressed);
+        Assert.Equal("Quincy", rig.World.SelectedHero);
+    }
+
+    [Fact]
+    public void Choose_hero_does_not_press_select_when_the_game_already_shows_the_hero_as_selected()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", \"screen\""));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(new[] { "hero:Quincy" }, rig.World.Pressed);
+        Assert.Equal("Quincy", rig.World.SelectedHero);
+    }
+
+    [Fact]
+    public void Choose_hero_with_a_skin_is_unsupported_while_skin_buttons_are_not_pinned_and_presses_nothing()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"",
+            "\"degraded\": {\"prim.PressButton.hero_skin\": \"not pinned\"}, \"screen\""));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy","skin":"Cyber Quincy"}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Empty(rig.World.Pressed);
+        Assert.Null(rig.World.SelectedHero);
+    }
+
+    [Fact]
+    public void Start_match_with_a_hero_selects_it_on_the_hero_screen_before_loading()
+    {
+        var rig = new CoreRig(Menu);
+
+        var first = rig.Run("start_match", """{"map":"Monkey Meadow","difficulty":"Hard","hero":"Quincy"}""", waitMs: 0);
+        var done = first.Ticket is { } t ? rig.Await(t) : first;
+
+        Assert.True(done.Ok, done.Raw);
+        Assert.Equal(new[] { "hero:Quincy", "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero" }, rig.World.Pressed);
+        Assert.Equal("Quincy", rig.World.SelectedHero);
+        Assert.Equal("in_match", (string?)done.Body["screen"]!["id"]);
+    }
+
+    [Fact]
     public void Start_match_from_the_title_screen_presses_start_reaches_the_main_menu_then_loads_the_match()
     {
         var rig = new CoreRig(Menu.Replace("\"main_menu\"", "\"title\""));

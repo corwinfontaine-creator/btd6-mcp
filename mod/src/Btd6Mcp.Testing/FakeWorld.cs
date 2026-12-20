@@ -117,6 +117,7 @@ public sealed class FakeWorld : IGameWorld
         _kp = spec.Profile.KnowledgePoints;
         _xp = spec.Profile.Xp;
         _hero = spec.Hero;
+        SelectedHero = spec.SelectedHero;
         if (spec.Match is { } m && spec.Mode is { } mode) _match = NewMatchState(m, mode);
         foreach (var t in spec.Towers)
         {
@@ -367,14 +368,23 @@ public sealed class FakeWorld : IGameWorld
             list.Add(new UiButton(UiPaths.BuyButton(sel.Kind), Price(_shelfPrice[item.Id]), CanBuy(item)));
         if (_screen == ScreenIds.HeroSelect)
         {
-            list.AddRange(_spec.TowerTypes.Where(t => t.Kind == TowerTypeKinds.Hero).Select(t => new UiButton(UiPaths.HeroButton(t.Id), t.Name, !t.Locked)));
-            list.Add(new UiButton(UiPaths.HeroConfirm, "Select", true));
+            // Like the game (live, 58.2): every tile has the same path and a price or its own name for a label.
+            list.AddRange(_spec.TowerTypes.Where(t => t.Kind == TowerTypeKinds.Hero)
+                .Select(t => new UiButton(HeroTileObject, t.Locked ? Price(t.Cost) : "HeroBtn(Clone)", true)));
+            if (DisplayedHero is { } shown)
+                list.Add(new UiButton(UiPaths.HeroConfirm, shown == SelectedHero ? UiPaths.HeroSelectedLabel : UiPaths.HeroSelectLabel, true));
         }
         if (_screen == ScreenIds.Victory) list.Add(new UiButton(UiPaths.FreeplayButton, "Free Play", true));
         if (_screen == ScreenIds.Defeat)
             list.Add(new UiButton(UiPaths.DefeatContinueButton, Price(_spec.DefeatContinuePrice), _mm >= _spec.DefeatContinuePrice));
         return list;
     }
+
+    /// <summary>The GameObject path every hero select tile shares (live, 58.2).</summary>
+    public const string HeroTileObject = "/Canvas/HeroDetailsScreen/LeftSideGroup/VerticalGroup/HeroSelectButtons/SelectHero/Heroes/HeroBtn(Clone)";
+
+    /// <summary>The Hero the hero screen's detail panel shows: the last tile pressed, else the selected Hero.</summary>
+    private string? DisplayedHero => _pendingHero ?? SelectedHero;
 
     private static string Price(double p) => p.ToString("#,0", CultureInfo.InvariantCulture);
 
@@ -594,6 +604,8 @@ public sealed class FakeWorld : IGameWorld
                     _afterTransition = null;
                     return new Receipt(id, ReceiptStatus.Pending);
                 }
+                // The hero screen opens on the selected Hero's details.
+                if (target == ScreenIds.HeroSelect) _pendingHero = null;
                 TransitionTo(target);
                 return Ok();
             }
@@ -685,15 +697,14 @@ public sealed class FakeWorld : IGameWorld
         }
         if (_screen == ScreenIds.HeroSelect)
         {
-            var hero = _spec.TowerTypes.FirstOrDefault(t => t.Kind == TowerTypeKinds.Hero && UiPaths.HeroButton(t.Id) == path);
+            var hero = _spec.TowerTypes.FirstOrDefault(t => t.Kind == TowerTypeKinds.Hero && UiPaths.HeroTile(t.Id) == path);
             if (hero is not null)
             {
                 if (hero.Locked) return No(RejectionReasons.Locked);
                 _pendingHero = hero.Id;
                 return Ok();
             }
-            if (path.StartsWith(UiPaths.HeroSkinButton(""), StringComparison.Ordinal)) return Ok();
-            if (path == UiPaths.HeroConfirm) { SelectedHero = _pendingHero ?? SelectedHero; return Ok(); }
+            if (path == UiPaths.HeroConfirm && DisplayedHero is { } shown) { SelectedHero = shown; return Ok(); }
         }
         if (_screen == ScreenIds.Title && path == UiPaths.TitleStart)
         {

@@ -42,7 +42,7 @@ Status: **unverified-live** unless marked otherwise. Pinned 2026-12-19 from prim
 |---|---|---|---|
 | main_menu | `MainMenuUi` | no (reached by START, `CloseAllMenus`) | **verified live** (this file); Mod Helper `Api/Testing/ModTest.cs` `MainMenuScene` at gurrenm3/BTD-Mod-Helper@1ba9e4e; knowledge-dumper `Mod.cs` |
 | monkey_knowledge | `KnowledgeMainUI` | yes | Antonzlo/btd6-knowledge-dumper@2d1fb0e (2026-12-02) `Mod.cs`: `Menus.OpenMenu("KnowledgeMainUI", null, false)` from the main menu; `SceneNames.KnowledgeMainUI` |
-| hero_select | `HeroDetailsUI` | yes | knowledge-dumper `Mod.cs`: `Menus.OpenMenu("HeroDetailsUI", null, false)`, buttons `HeroUpgradeDetails.heroButtons`; `SceneNames.HeroDetailsUI` |
+| hero_select | `HeroDetailsUI` | yes | **verified live** (58.2, see "The hero select Screen" below); knowledge-dumper `Mod.cs`: `Menus.OpenMenu("HeroDetailsUI", null, false)`, buttons `HeroUpgradeDetails.heroButtons`; `SceneNames.HeroDetailsUI` |
 | mode_select | `ModeSelectUI` | no (needs Map and Difficulty picked first) | knowledge-dumper `Mod.cs` (sets `selectedMap`/`selectedDifficulty`, then opens it); Mod Helper `UI/Modded/RoundSetChanger.cs` `SceneNames.ModeSelectUI` |
 | difficulty_select | `DifficultySelectUI` | no | Mod Helper `RoundSetChanger.cs` `SceneNames.DifficultySelectUI` |
 | map_select | `MapSelectUI` | no | Mod Helper `Api/UI/MapSelectUI.cs` (`SceneManager.GetSceneByName("MapSelectUI")`); `SceneNames.MapSelectUI` |
@@ -52,9 +52,16 @@ Status: **unverified-live** unless marked otherwise. Pinned 2026-12-19 from prim
 What the mod does with this (`UiPaths.MenuForScreen`, `UiPaths.OpenableScreens`, Probe):
 
 - `prim.OpenMenu.<screen>` is ok only for `monkey_knowledge` and `hero_select`, and GameWorld also refuses a name that differs from the live `SceneNames` value. Every other Screen is degraded, so no Plan opens it.
-- **No shop or buy-button path is pinned.** Neither Mod Helper nor MegaKnowledge (doombubbles/MegaKnowledge@aa178af, `KnowledgeMenu.cs`: selection through `KnowledgeSkillTree.BtnClicked`, no buy button) nor knowledge-dumper presses a purchase button, so `prim.PressButton.shop_<kind>` is degraded for all six kinds (`monkey_knowledge`, `hero`, `tower`, `upgrade`, `power`, `insta`), as are `prim.PressButton.hero_select` (`choose_hero`, `start_match` with `hero`) and `prim.PressButton.defeat_continue`. Those Plans answer `unsupported` before touching the game. Pin each with the debug `ui_inspect` lens on a live run, then drop its degraded entry.
+- **No shop or buy-button path is pinned.** Neither Mod Helper nor MegaKnowledge (doombubbles/MegaKnowledge@aa178af, `KnowledgeMenu.cs`: selection through `KnowledgeSkillTree.BtnClicked`, no buy button) nor knowledge-dumper presses a purchase button, so `prim.PressButton.shop_<kind>` is degraded for all six kinds (`monkey_knowledge`, `hero`, `tower`, `upgrade`, `power`, `insta`), as are `prim.PressButton.hero_skin` (`choose_hero` with `skin`) and `prim.PressButton.defeat_continue`. `prim.PressButton.hero_select` is pinned live (below). Those Plans answer `unsupported` before touching the game. Pin each with the debug `ui_inspect` lens on a live run, then drop its degraded entry.
 - Recovery from a menu that never settles: `CloseMenus` force-closes the stuck menu (`MenuManager.ForceCloseMenu(name, true)`, present in the 58.2 interop) and calls `CloseAllMenus()`, the knowledge-dumper's way back to the main menu (`ToMainMenu`). Mod Helper's `ModTest.EnsureOnMainMenuWithNoPopUps` waits for the transition and then calls `GoToMainMenu()`. The stuck case has not been replayed live.
 
+### The hero select Screen (live, 58.2, `ui_inspect` on `HeroDetailsUI`)
+
+- **Every Hero tile has the same path**, `/Canvas/HeroDetailsScreen/LeftSideGroup/VerticalGroup/HeroSelectButtons/SelectHero/Heroes/HeroBtn(Clone)`, for all 20 tiles, and their labels are prices ("5,000") or `HeroBtn(Clone)`. A tile cannot be pressed by path.
+- The mod presses a tile through the reserved path `hero:<towerId>` (`UiPaths.HeroTile`). GameWorld finds the tile in the game's own `HeroUpgradeDetails.heroButtons` (a `List<HeroButton>`) by `HeroButton.HeroId`, and runs that tile's own `Button.onClick`, or `HeroButton.OnClick()` when the tile has no Button. Members checked with the signature printer against the 58.2 interop: `HeroUpgradeDetails.heroButtons`, `HeroUpgradeDetails.HeroButtonClicked(String heroId)`, `HeroUpgradeDetails.SetAndSaveHero()`, `HeroUpgradeDetails.selectButton`, `HeroUpgradeDetails.selectButtonText`, `HeroButton.HeroId`, `HeroButton.OnClick()`, `HeroButton.heroModel` (`HeroDetailsModel`, a `TowerDetailsModel` with `towerId`), `HeroButton.hasPurchasedHero`. The tile's click wiring itself is unverified-live (pressing a tile by `HeroId` has not been replayed yet).
+- After a tile is pressed, the detail panel shows the select button at `/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero` (`UiPaths.HeroConfirm`), labelled **"Select"**, or **"Selected"** when that Hero already is the selected one. Pressing it selected Obyn live; Back (`/Canvas/ForegroundScreen/Back/Back`) then returned to the main menu.
+- `choose_hero` presses the tile, reads the select button's label, presses it only when it reads "Select", and waits for "Selected". Any other label is refused as `ui_changed` without pressing. A locked Hero is refused before the hero Screen opens (the `tower_types` lens).
+- Skin buttons were not pinned: `prim.PressButton.hero_skin` stays degraded and `choose_hero` with `skin` answers `unsupported`.
 
 ## Live conformance, 2026-12-19 (mod 0.1.0, protocol 1.2, BTD6 58.2.12456)
 
@@ -84,7 +91,7 @@ Also confirmed in earlier runs the same day:
 - **An unknown menu name:** opening one (the old placeholder `StoreMenu`) left the game "transitioning" for good, until a restart. Menus are now opened only by sourced names, with a recovery step.
 
 Not yet verified live, and degraded until it is:
-- every Purchase kind, `choose_hero`, `continue_after_defeat`;
+- every Purchase kind, `continue_after_defeat`, and `choose_hero` end to end (its buttons are pinned above, so it is no longer degraded; `skin` still is);
 - Abilities that need a position;
 - Powers and Insta Monkeys (prime, then commit);
 - Hero Panels;

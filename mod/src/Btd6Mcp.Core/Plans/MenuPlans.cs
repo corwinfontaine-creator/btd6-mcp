@@ -260,7 +260,7 @@ internal static class MenuPlans
     // ---------------- choose_hero ----------------
 
     private static PlanSpec ChooseHero() => new("choose_hero", PlanKind.Action, ScreenRoutes.MenuPlanScreens,
-        new[] { "lens.names", "lens.tower_types", "prim.OpenMenu", "prim.PressButton" }, 30,
+        new[] { "lens.names", "lens.tower_types", "lens.ui", "prim.OpenMenu", "prim.PressButton" }, 30,
         Ex(("hero", "Quincy")),
         r =>
         {
@@ -277,12 +277,41 @@ internal static class MenuPlans
         if (type is { Locked: true })
             throw Errors.Rejected(RejectionReasons.Locked, $"{type.Name} is not unlocked; purchase it first.");
         ctx.Require(CapabilityNames.HeroSelect);
+        if (skin is not null) ctx.Require(CapabilityNames.HeroSkin);
         foreach (var s in RouteTo(ctx, ScreenIds.HeroSelect)) yield return s;
-        foreach (var s in Press(ctx, UiPaths.HeroButton(hero))) yield return s;
+        foreach (var s in Press(ctx, UiPaths.HeroTile(hero))) yield return s;
         if (skin is not null) foreach (var s in Press(ctx, UiPaths.HeroSkinButton(skin))) yield return s;
-        foreach (var s in Press(ctx, UiPaths.HeroConfirm)) yield return s;
+
+        // The detail panel now shows the pressed Hero: "Select", or "Selected" when it already is the one.
+        var shown = new Ref<Observation>();
+        foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => HeroConfirmLabel(o) is not null, shown,
+                     HeroPanelFrames, "the hero select button"))
+            yield return s;
+        var label = HeroConfirmLabel(shown.Value!)!;
+        if (IsLabel(label, UiPaths.HeroSelectLabel))
+        {
+            foreach (var s in Press(ctx, UiPaths.HeroConfirm)) yield return s;
+            var selected = new Ref<Observation>();
+            foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => IsLabel(HeroConfirmLabel(o), UiPaths.HeroSelectedLabel), selected,
+                         HeroPanelFrames, "the game to show the Hero as selected"))
+                yield return s;
+        }
+        else if (!IsLabel(label, UiPaths.HeroSelectedLabel))
+            throw Errors.Rejected(RejectionReasons.UiChanged,
+                $"The hero select button reads \"{label}\", not \"{UiPaths.HeroSelectLabel}\"; it was not pressed.",
+                new JsonObject { ["path"] = UiPaths.HeroConfirm, ["label"] = label });
         if (done) yield return new Step.Done(new JsonObject { ["hero"] = hero, ["skin"] = skin });
     }
+
+    /// <summary>About 1 s: the hero detail panel rebinds within a frame or two of a tile press.</summary>
+    private const int HeroPanelFrames = 60;
+
+    /// <summary>The hero select button's label, or null while it is not on the Screen.</summary>
+    private static string? HeroConfirmLabel(Observation o) =>
+        o.Ui?.Buttons.FirstOrDefault(b => b.Path == UiPaths.HeroConfirm)?.Text;
+
+    private static bool IsLabel(string? text, string label) =>
+        text is not null && string.Equals(text.Trim(), label, StringComparison.OrdinalIgnoreCase);
 
     // ---------------- restart / quit / freeplay ----------------
 

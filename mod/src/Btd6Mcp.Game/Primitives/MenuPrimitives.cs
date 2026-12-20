@@ -11,6 +11,7 @@ using Il2CppAssets.Scripts.Unity.Menu;
 using Il2CppAssets.Scripts.Unity.Scenes;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
+using Il2CppAssets.Scripts.Unity.UI_New.Main.HeroSelect;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using MelonLoader;
 using UnityEngine;
@@ -64,13 +65,20 @@ public sealed partial class GameWorld
             Need.Of<MenuManager>(nameof(MenuManager.ForceCloseMenu), 2),
             Need.Of<MenuManager>(nameof(MenuManager.IsTransitioning)),
             Need.Of<MenuManager>(nameof(MenuManager.GetCurrentMenuName), 0));
-        // The shop, hero and defeat button paths in UiPaths are placeholders no primary source pins:
+        // The shop, skin and defeat button paths in UiPaths are placeholders no primary source pins:
         // degraded, so their Plans answer unsupported instead of pressing guesses.
         foreach (var kind in UiPaths.Shop.Keys)
             yield return Spec(CapabilityNames.Shop(kind),
                 Need.Unmapped($"the {kind} shop's item and buy-button paths are not pinned from a primary source or a live run; research 07, Menu names"));
+        // Hero tiles through the game's own HeroUpgradeDetails.heroButtons; the select button by its path (live, 58.2).
         yield return Spec(CapabilityNames.HeroSelect,
-            Need.Unmapped("the hero select Screen's hero and select button paths are not pinned from a primary source or a live run; research 07, Menu names"));
+            Need.Of<HeroUpgradeDetails>(nameof(HeroUpgradeDetails.heroButtons)),
+            Need.Of<HeroButton>(nameof(HeroButton.HeroId)),
+            Need.Of<HeroButton>(nameof(HeroButton.OnClick), 0),
+            Need.Of<Button>(nameof(Button.onClick)),
+            Need.Of<GameObject>(nameof(GameObject.Find), 1));
+        yield return Spec(CapabilityNames.HeroSkin,
+            Need.Unmapped("the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names"));
         yield return Spec(CapabilityNames.DefeatContinue,
             Need.Unmapped("the defeat Screen's continue button path is not pinned from a primary source or a live run; research 07, Menu names"));
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.PressButton)),
@@ -189,6 +197,8 @@ public sealed partial class GameWorld
     {
         var path = p.UiPath ?? "";
         if (path == UiPaths.TitleStart) return PressTitleStart();
+        if (path.StartsWith(UiPaths.HeroTilePrefix, StringComparison.Ordinal))
+            return PressHeroTile(path.Substring(UiPaths.HeroTilePrefix.Length));
         Button? button = null;
         if (path.StartsWith(PopupButtonPrefix, StringComparison.Ordinal))
         {
@@ -214,6 +224,37 @@ public sealed partial class GameWorld
         if (!button.IsInteractable()) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the button is not interactable");
         button.onClick.Invoke();
         return _receipts.Accepted(Frame);
+    }
+
+    /// <summary>
+    /// A Hero's tile on the hero select Screen. Every tile shares one GameObject path (live, 58.2), so
+    /// the tile is found through the game's own <c>HeroUpgradeDetails.heroButtons</c> by
+    /// <c>HeroButton.HeroId</c>, and its own button's <c>onClick</c> runs, as a player's click does
+    /// (<c>HeroButton.OnClick()</c> when the tile has no Button). The game then shows that Hero's details.
+    /// </summary>
+    private Receipt PressHeroTile(string heroId)
+    {
+        var details = UnityEngine.Object.FindObjectOfType<HeroUpgradeDetails>();
+        if (details == null || !details.gameObject.activeInHierarchy)
+            return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the hero select Screen is not open");
+        var tiles = details.heroButtons;
+        if (tiles == null) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the hero tiles are not built yet");
+        foreach (var tile in tiles.ToList())
+        {
+            if (tile == null || tile.HeroId != heroId) continue;
+            if (!tile.gameObject.activeInHierarchy)
+                return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the tile of " + heroId + " is not shown");
+            var button = tile.GetComponent<Button>() ?? tile.GetComponentInChildren<Button>();
+            if (button == null)
+            {
+                tile.OnClick();
+                return _receipts.Accepted(Frame);
+            }
+            if (!button.IsInteractable()) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the tile of " + heroId + " is not interactable");
+            button.onClick.Invoke();
+            return _receipts.Accepted(Frame);
+        }
+        return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the hero select Screen has no tile for " + heroId);
     }
 
     /// <summary>START on the title screen: the game's own handler, as a player's click runs it.</summary>

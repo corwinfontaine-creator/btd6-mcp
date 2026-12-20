@@ -76,6 +76,9 @@ public sealed class WorldSpec
     public List<ShelfSpec> Shelf { get; set; } = new();
     public HeroSpec? Hero { get; set; }
 
+    /// <summary>The Hero the Profile has selected for new Matches; the hero screen shows it as "Selected".</summary>
+    public string? SelectedHero { get; set; }
+
     /// <summary>
     /// The Geraldo shop stock the game holds for the player. The real game keeps one whatever
     /// the Hero (found live in 58.2 with Quincy), so it shows in the Hero Panel only for Geraldo.

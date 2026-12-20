@@ -26,9 +26,9 @@ public static class PurchaseKinds
 /// <summary>
 /// DATA, not game content (ADR 0006 is not touched): the GameObject paths and menu names the
 /// Plans press, and the popup texts they expect. A layout change after a game update is a fix
-/// here, found by live conformance. <see cref="MainMenu"/> was verified live (research 07); the
-/// other menu names are pinned from primary sources (research 07, "Menu names") and are
-/// unverified-live. Every shop, hero and defeat button path is still a PLACEHOLDER: GameWorld
+/// here, found by live conformance. <see cref="MainMenu"/> and the hero select buttons were verified
+/// live (research 07); the other menu names are pinned from primary sources (research 07, "Menu
+/// names") and are unverified-live. Every shop, skin and defeat button path is still a PLACEHOLDER: GameWorld
 /// reports those capabilities degraded (<see cref="CapabilityNames"/>) until a live run pins them.
 /// FakeWorld serves exactly these paths.
 /// </summary>
@@ -90,9 +90,29 @@ public static class UiPaths
     /// <summary>The shop's buy button; its text is the price the game shows for the selected item.</summary>
     public static string BuyButton(string kind) => $"{MenuForScreen[Shop[kind].Screen]}/BuyButton";
 
-    public static string HeroButton(string hero) => $"HeroDetailsUI/HeroList/{hero}";
+    /// <summary>PressButton path prefix that names a hero select tile by its Hero's tower id.</summary>
+    public const string HeroTilePrefix = "hero:";
+
+    /// <summary>
+    /// A Hero's tile on the hero select Screen. A reserved path, not a GameObject path: every tile is
+    /// <c>.../SelectHero/Heroes/HeroBtn(Clone)</c> with a price for a label (live, 58.2), so GameWorld
+    /// finds the tile through the game's own <c>HeroUpgradeDetails.heroButtons</c> by
+    /// <c>HeroButton.HeroId</c> and presses that tile's own button.
+    /// </summary>
+    public static string HeroTile(string hero) => HeroTilePrefix + hero;
+
+    /// <summary>A skin button. A PLACEHOLDER: not pinned live, so <see cref="CapabilityNames.HeroSkin"/> is degraded.</summary>
     public static string HeroSkinButton(string skin) => $"HeroDetailsUI/Skins/{skin}";
-    public const string HeroConfirm = "HeroDetailsUI/SelectButton";
+
+    /// <summary>
+    /// The detail panel's select button for the Hero whose tile was pressed (live, 58.2). Its label is
+    /// <see cref="HeroSelectLabel"/>, or <see cref="HeroSelectedLabel"/> when that Hero already is the
+    /// selected one and pressing is not needed.
+    /// </summary>
+    public const string HeroConfirm = "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero";
+
+    public const string HeroSelectLabel = "Select";
+    public const string HeroSelectedLabel = "Selected";
 
     public const string FreeplayButton = "VictoryScreen/FreePlayButton";
 
