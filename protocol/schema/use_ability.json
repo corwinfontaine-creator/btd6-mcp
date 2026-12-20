@@ -20,7 +20,7 @@
       "maximum": 9007199254740991
     },
     "at": {
-      "description": "World Position, for Abilities that need a position; for one that needs a Tower, the Tower under it.",
+      "description": "World Position, for Abilities that need a position; for one that needs a Tower, the game picks the Tower under it.",
       "type": "object",
       "properties": {
         "x": {

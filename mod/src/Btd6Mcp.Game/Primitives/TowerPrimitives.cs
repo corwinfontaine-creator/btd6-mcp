@@ -35,6 +35,7 @@ public sealed partial class GameWorld
         yield return Spec(ProbeRunner.Prim(nameof(Primitive.ActivateAbility)),
             Need.Of<UnityToSimulation>(nameof(UnityToSimulation.ActivateAbility), 2),
             Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.IsReady)),
+            Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.IsActive)),
             Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.CanUseAbility), 0));
     }
 
@@ -178,8 +179,13 @@ public sealed partial class GameWorld
 
         var ability = FindAbility(tts, p.Ability);
         if (ability == null) return _receipts.Rejected(Frame, RejectionReasons.Other, "no Ability " + p.Ability + " on this Tower");
+        // The button's own checks: CheckAndActivateAbility returns unless IsReady and not IsActive.
+        if (ability.IsActive) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the Ability is still active");
         if (!ability.IsReady || !ability.CanUseAbility()) return _receipts.Rejected(Frame, RejectionReasons.NotReady);
-        if (!string.IsNullOrEmpty(AbilityInputClass(ability)))
+        var inputClass = AbilityInputClass(ability);
+        if (inputClass == UnreadableInputClass)
+            return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the Ability's targeting mode could not be read; nothing was pressed");
+        if (!string.IsNullOrEmpty(inputClass))
             return _receipts.Rejected(Frame, RejectionReasons.Other, "this Ability needs an Ability Target; use PrimeAbility");
 
         var towerId = p.TowerId;

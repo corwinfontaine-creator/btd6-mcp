@@ -4,15 +4,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { planArgSchemas, schemaFileText } from '../src/tools/schema.js';
-import { PROTOCOL_VERSION } from '../src/protocol/types.js';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'protocol', 'schema');
 
 describe('protocol/schema', () => {
-  it('speaks bridge protocol 1.7', () => {
-    expect(PROTOCOL_VERSION).toBe('1.7');
-  });
-
   it('has one committed schema per Plan, equal to the generated one (run pnpm gen:schema)', () => {
     const generated = planArgSchemas();
     const committed = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));

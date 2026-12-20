@@ -279,6 +279,7 @@ internal static class MatchPlans
             var ability = r.String("ability");
             var onTower = r.Int("onTower", min: 0);
             var at = r.Position("at");
+            if (onTower is not null && at is not null) r.Invalid("at", "pass onTower or at, not both");
             return ctx => UseAbilityRun(ctx, id!.Value, ability, onTower, at);
         }, stayOnRequiredScreen: true);
 
@@ -303,8 +304,8 @@ internal static class MatchPlans
         if (a.Target == AbilityTargets.None)
         {
             if (at is not null || onTower is not null)
-                throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} takes no target.");
-            ctx.Require(ProbeName(nameof(Primitive.ActivateAbility)));
+                throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} takes no target.");
+            ctx.Require(CapabilityNames.Prim(nameof(Primitive.ActivateAbility)));
             foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.ActivateAbility(id, a.Id)), receipt)) yield return s;
             if (receipt.Value!.Status == ReceiptStatus.Rejected)
                 throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused {a.Name}.");
@@ -316,11 +317,14 @@ internal static class MatchPlans
             throw new PlanFailedException(Errors.Unsupported(CapabilityNames.PrimeAbility(AbilityTargets.Other), ctx.World.Probe()));
         ctx.Require(CapabilityNames.PrimeAbility(a.Target));
         if (a.Target == AbilityTargets.Position && (onTower is not null || at is null))
-            throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
+            throw Errors.RefusedByMod(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
         if (a.Target == AbilityTargets.Tower && onTower is null && at is null)
-            throw Errors.Rejected(RejectionReasons.Other,
+            throw Errors.RefusedByMod(RejectionReasons.Other,
                 $"{a.Name} needs a Tower: pass onTower" + (a.ValidTargets is { Count: > 0 } v ? $" (valid: {string.Join(", ", v.Select(t => "#" + t))})." : "."),
-                ValidTargets(id, a));
+                TargetRefusalDetails(id, a));
+        // A click on a Tower that is not on the board would land on nothing: refused before the press.
+        if (onTower is int named && ctx.Board().Towers.All(t => t.Id != named))
+            throw Errors.RefusedByMod(RejectionReasons.InvalidTarget, $"There is no Tower #{named} to use {a.Name} on.", TargetRefusalDetails(id, a));
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PrimeAbility(id, a.Id, a.Target)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to press {a.Name}.");
@@ -328,19 +332,18 @@ internal static class MatchPlans
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidTarget,
-                $"The game refused {a.Name} " + (onTower is int t ? $"on Tower #{t}." : $"at {Show(at!)}."), ValidTargets(id, a));
+                $"The game refused {a.Name} " + (onTower is int t ? $"on Tower #{t}." : $"at {Show(at!)}."), TargetRefusalDetails(id, a));
         ctx.PrimeClosed();
 
         var result = new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name };
-        if ((receipt.Value.TowerId ?? onTower) is int target) result["onTower"] = target;
+        // Only the Tower the game itself reports as the target: never the one asked for, echoed.
+        if (receipt.Value.TowerId is int target) result["onTower"] = target;
         if (at is not null) result["at"] = Pos(at);
         yield return new Step.Done(result);
     }
 
-    private static string ProbeName(string primitive) => "prim." + primitive;
-
     /// <summary>The Tower whose Ability it is, and <c>validTargets</c> when the tower lens listed them, for the caller's next try.</summary>
-    private static JsonObject ValidTargets(int tower, AbilityView a)
+    private static JsonObject TargetRefusalDetails(int tower, AbilityView a)
     {
         var details = new JsonObject { ["tower"] = tower };
         if (a.ValidTargets is { } v)

@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using Btd6Mcp.Core.Contract;
+using Il2CppAssets.Scripts.Simulation.Towers.Behaviors.Abilities.Behaviors;
 using Il2CppAssets.Scripts.Unity.Bridge;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame.TowerSelectionMenu;
@@ -18,7 +20,8 @@ namespace Btd6Mcp.Game.World;
 ///
 /// Members read statically from the 58.2 interop (research 07). Not yet run live: the
 /// <c>AbilityButton</c> instance with no Tower selected, <c>CheckPrimes</c> entering the mode with no
-/// Tower selected, and <c>customInput</c> being null once the mode exits.
+/// Tower selected, <c>customInput</c> being null once the mode exits, and the target read back from
+/// <c>TapTowerAbilityBehavior.selectedTower</c>.
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -30,6 +33,7 @@ public sealed partial class GameWorld
         var mode = new[]
         {
             Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.GetCustomInputClass), 1),
+            Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.IsActive)),
             Need.Of<AbilityButton>(nameof(AbilityButton.CheckAndActivateAbility), 2),
             Need.Of<InGame>(nameof(InGame.InputManagers)),
             Need.Of<InputManager>(nameof(InputManager.inCustomMode)),
@@ -43,9 +47,9 @@ public sealed partial class GameWorld
         };
         yield return Spec(CapabilityNames.PrimeAbility(AbilityTargets.Tower), mode);
         yield return Spec(CapabilityNames.PrimeAbility(AbilityTargets.Position), Concat(mode,
-            Need.Unmapped("position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same CursorUp but have not run live; research 07")));
+            Need.Unmapped(AbilityTargets.PositionUnverified)));
         yield return Spec(CapabilityNames.PrimeAbility(AbilityTargets.Other),
-            Need.Unmapped("tower-then-position and multi-point Ability Targets (RedeployInput, AmbushTechInput, SelectMultiPointInput, ParagonCarpetBombSelectMultiPoint, unknown classes) are not mapped"));
+            Need.Unmapped(AbilityTargets.OtherUnmapped));
     }
 
     /// <summary>
@@ -61,6 +65,7 @@ public sealed partial class GameWorld
         if (alty == null) return _receipts.Rejected(Frame, RejectionReasons.Other, "no Ability " + p.Ability + " on this Tower");
 
         var im = RequireInput();
+        CloseForeignCustomMode(im);
         if (InAnyPrime(im)) return _receipts.Rejected(Frame, RejectionReasons.Other, "something is already primed; CancelPrime first");
 
         var target = AbilityTargetOf(AbilityInputClass(alty));
@@ -68,7 +73,9 @@ public sealed partial class GameWorld
             return _receipts.Rejected(Frame, RejectionReasons.Other, "this Ability takes no target; use ActivateAbility");
         if (target != p.Target)
             return _receipts.Rejected(Frame, RejectionReasons.UiChanged, $"the Ability's target is {target}, not {p.Target}");
-        // For the message only: the game's own button checks both again.
+        // For the message only: the game's own button checks these again (CheckAndActivateAbility
+        // returns at once unless IsReady and not IsActive).
+        if (alty.IsActive) return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the Ability is still active");
         if (!alty.IsReady || !alty.CanUseAbility()) return _receipts.Rejected(Frame, RejectionReasons.NotReady);
 
         // Any AbilityButton will do: on its targeted branch CheckAndActivateAbility reads only its
@@ -82,10 +89,12 @@ public sealed partial class GameWorld
             }
         if (button == null) return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "no Ability button found");
 
+        var before = im.customInput?.Pointer ?? IntPtr.Zero;
         button.CheckAndActivateAbility(alty, im);
-        // PrimeCustomInput sets customInput synchronously; none means the game said no.
-        if (im.customInput == null)
-            return _receipts.Rejected(Frame, RejectionReasons.NotReady, "the game did not open its targeting mode");
+        // PrimeCustomInput sets a new customInput synchronously; none means the button said no for
+        // a reason the checks above did not see (its static guard, or CanUseAbility's message).
+        if (im.customInput == null || im.customInput.Pointer == before)
+            return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "the Ability's button did not open its targeting mode");
 
         _primed = new PrimeInfo(AbilityPrime, AbilityIdOf(alty)) { TowerId = p.TowerId };
         return _receipts.Open(Frame, UntilPrimed(m => m.inCustomMode));
@@ -105,7 +114,9 @@ public sealed partial class GameWorld
         if (p.OnTower is int onTower)
         {
             var target = GameAccess.FindTower(bridge, onTower);
-            if (target == null) return NoTower(onTower);
+            // A click where no Tower is: the mode stays open, as for any invalid target.
+            if (target == null)
+                return _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "no Tower with id " + onTower);
             at = GameAccess.PositionOf(target);
         }
 
@@ -125,15 +136,19 @@ public sealed partial class GameWorld
 
         var towerId = primed.TowerId ?? -1;
         var abilityId = primed.Item;
-        var targetId = p.OnTower;
+        // Frames while a popup or the Level-up Overlay pauses the Match do not count: the queued
+        // ApplyCustomInputData runs only once the Match goes on.
+        long paused = 0;
         return _receipts.Open(Frame, (pending, frames) =>
         {
             if (!AbilityReady(towerId, abilityId))
             {
                 _primed = null;
-                return pending with { Status = ReceiptStatus.Accepted, TowerId = targetId };
+                // The Tower the game's own selection made the target, read back; never the one asked for.
+                return pending with { Status = ReceiptStatus.Accepted, TowerId = SelectedTargetOf(towerId, abilityId) };
             }
-            if (frames <= PrimeFrames) return null;
+            if (TopPopupObject() != null) paused++;
+            if (frames - paused <= PrimeFrames) return null;
             _primed = null;
             return pending with
             {
@@ -141,5 +156,38 @@ public sealed partial class GameWorld
                 Raw = "the targeting mode closed but the Ability did not activate",
             };
         });
+    }
+
+    /// <summary>
+    /// The Tower a Tower-target Ability was used on, as the sim holds it after the click:
+    /// <c>TapTowerAbilityBehavior.selectedTower</c> of the behaviour whose Ability this is (Overclock,
+    /// Ultraboost). Null when there is none or anything fails. UNVERIFIED live.
+    /// </summary>
+    private static int? SelectedTargetOf(int towerId, string abilityId)
+    {
+        try
+        {
+            var bridge = GameAccess.Bridge;
+            var tts = bridge == null ? null : GameAccess.FindTower(bridge, towerId);
+            var sim = bridge?.Simulation;
+            if (sim == null || tts?.Abilities == null) return null;
+            AbilityToSimulation? alty = null;
+            foreach (var a in tts.Abilities.ToList())
+                if (a != null && AbilityIdOf(a) == abilityId)
+                {
+                    alty = a;
+                    break;
+                }
+            if (alty?.ability == null) return null;
+            var want = alty.ability.Id.Id;
+            foreach (var b in sim.factory.Get<TapTowerAbilityBehavior>().ToList())
+                if (b?.ability != null && b.ability.Id.Id == want)
+                    return b.selectedTower == null ? null : b.selectedTower.Id.Id;
+            return null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 }

@@ -258,6 +258,65 @@ public class AbilityTargetTests
     }
 
     [Fact]
+    public void Overclock_given_both_a_tower_and_a_position_is_a_bad_request_and_presses_nothing()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":2,"at":{"x":0,"y":-100}}""");
+
+        Assert.Equal(400, r.Status);
+        Assert.Equal("bad_request", r.ErrorCode);
+        Assert.Contains("onTower or at, not both", r.Raw);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void Overclock_onto_a_tower_that_does_not_exist_is_invalid_target_with_nothing_pressed()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":999}""");
+
+        Assert.Equal("invalid_target", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Contains("There is no Tower #999", (string?)r.Body["error"]!["message"]);
+        Assert.Equal("[1,2,5,6,7]", r.Body["error"]!["details"]!["validTargets"]!.ToJsonString());
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Theory]
+    [InlineData("""{"tower":1}""")]
+    [InlineData("""{"tower":5,"onTower":2}""")]
+    [InlineData("""{"tower":1,"onTower":999}""")]
+    public void A_target_refused_before_anything_is_pressed_says_the_mod_refused_it(string args)
+    {
+        var r = Rig().Run("use_ability", args);
+
+        Assert.Equal("mod", (string?)r.Body["error"]!["details"]!["refusedBy"]);
+    }
+
+    [Fact]
+    public void A_target_the_game_refused_is_not_marked_as_refused_by_the_mod()
+    {
+        var r = Rig().Run("use_ability", """{"tower":1,"onTower":3}""");
+
+        Assert.Null(r.Body["error"]!["details"]!["refusedBy"]);
+    }
+
+    [Fact]
+    public void Overclock_reports_the_tower_the_game_says_it_buffed_not_the_one_asked_for()
+    {
+        // FakeWorld's click selects the nearest Tower within its radius: a click near the Druid
+        // reports the Druid even when the caller named it only by position.
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"at":{"x":43,"y":22}}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(2, (int)r.Result!["onTower"]!);
+        Assert.Equal("""{"x":43,"y":22}""", r.Result["at"]!.ToJsonString());
+    }
+
+    [Fact]
     public void In_a_flaggable_mode_overclock_presses_nothing()
     {
         var rig = new CoreRig(World.Replace("\"flaggable\": false", "\"flaggable\": true"));

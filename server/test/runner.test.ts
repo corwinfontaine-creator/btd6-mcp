@@ -258,3 +258,25 @@ describe('purchase args on the wire', () => {
     expect(fake.calls.filter((c) => c.endpoint === 'run')).toEqual([]);
   });
 });
+
+describe('Ability Targets over the recorded bridge (edge-ability-targets cassette)', () => {
+  it('get_tower names the valid Towers, use_ability refuses no target, a banned one, then Overclocks the Druid', async () => {
+    fake = FakeBridge.fromCassette(join(cassettes, 'edge-ability-targets.jsonl'));
+    h = await connect({ bridge: fake });
+    const tower = await h.client.callTool({ name: 'get_tower', arguments: { tower: 1 } });
+    expect(textOf(tower)).toContain('Overclock ready (needs a Tower: pass onTower, one of #1, #2, #4)');
+    const none = await h.client.callTool({ name: 'use_ability', arguments: { tower: 1 } });
+    expect(none.isError).toBe(true);
+    expect(textOf(none)).toContain('Nothing reached the game (other): Overclock needs a Tower: pass onTower (valid: #1, #2, #4).');
+    const banned = await h.client.callTool({ name: 'use_ability', arguments: { tower: 1, onTower: 3 } });
+    expect(textOf(banned)).toContain('The game refused (invalid_target): The game refused Overclock on Tower #3.');
+    const hit = await h.client.callTool({ name: 'use_ability', arguments: { tower: 1, onTower: 2 } });
+    expect(hit.isError).toBeFalsy();
+    expect(textOf(hit)).toContain('Used Overclock of Engineer Monkey #1 on Druid #2.');
+    const after = await h.client.callTool({ name: 'get_tower', arguments: { tower: 1 } });
+    expect(textOf(after)).toMatch(/Overclock in [\d.]+ s/);
+    const darkshift = await h.client.callTool({ name: 'use_ability', arguments: { tower: 4, at: { x: 0, y: -100 } } });
+    expect(darkshift.isError).toBe(true);
+    expect(textOf(darkshift)).toContain('prim.PrimeAbility.position');
+  });
+});

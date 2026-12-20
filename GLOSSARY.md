@@ -97,15 +97,19 @@ _Avoid_: Hero button, hero card
 
 **Targeting**:
 The rule a **Tower** uses to pick which bloon to attack (First, Last, Close, Strong, or a type-specific rule).
-_Avoid_: Target priority, AI mode, targeting mode (for an **Ability Target**)
+_Avoid_: Target priority, AI mode, targeting mode (that is an **Ability**'s **Targeting Mode**)
 
 **Ability**:
 An activated effect a **Tower** gains from an upgrade or **Hero Level**, usable again after a cooldown. Some need an **Ability Target**.
 _Avoid_: Skill, active
 
 **Ability Target**:
-What the player must pick after pressing an **Ability** before it fires: nothing, a **Tower** (Overclock, Ultraboost, Take Aim, Blood Sacrifice), or a **World Position** (Darkshift, Mega Mine). The game shows which **Towers** are valid targets. A click anywhere else does nothing, and the **Ability** stays unused.
+What the player must pick after pressing an **Ability** before it fires: nothing, a **Tower** (Overclock, Ultraboost, Blood Sacrifice), a **World Position** (Darkshift, Mega Mine), or something btd6-mcp does not map yet (a **Tower** then a position, as Redeploy; several points, as Carpet Bomb; a pick on press rather than release, as Door Gunner). The game shows which **Towers** are valid targets. A click anywhere else does nothing, and the **Ability** stays unused.
 _Avoid_: custom input, CIData, ability position (game-internal or wrong: Overclock takes a **Tower**, not a position)
+
+**Targeting Mode**:
+The input mode the game enters when an **Ability** with an **Ability Target** is pressed: it waits for the player's click on the target, shows the valid **Towers**, and closes once a click lands on a valid one (or when cancelled).
+_Avoid_: custom mode, CustomInput (game-internal), targeting (that is a **Tower**'s **Targeting**)
 
 **Hero Panel**:
 A **Hero**'s own in-match controls beyond **Abilities**, such as Geraldo's shop, Corvus's spellbook or Rosalia's modes.

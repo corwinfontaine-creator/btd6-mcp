@@ -10,9 +10,11 @@
 //
 // The abilities walkthrough is opt-in: it starts a Medium Deflation Match on
 // BTD6_LIVE_ABILITY_MAP (default Monkey Meadow), places an Engineer Monkey and a Druid, buys
-// the Engineer's Overclock (0-4-0) and uses it. It never overwrites a saved Match. When no
-// Tower with an Ability that needs a Tower ends up on the board (Cash short, locked, ...),
-// its Overclock steps are skipped and reported as such, not failed.
+// the Engineer's Overclock (0-4-0) and uses it, first onTower, then (once the cooldown is
+// over) at a spot just off the Druid. It never overwrites a saved Match. When no Tower with
+// an Ability that needs a Tower ends up on the board (Cash short, locked, ...), or the
+// cooldown does not end, those steps are skipped and reported as such. A run with any step
+// skipped exits 1: what it skipped is still unverified.
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { fileURLToPath } from 'node:url';
@@ -166,12 +168,28 @@ async function abilities(client: Client): Promise<[number, number, number]> {
   const dart = await step('place_tower', { towerType: 'Dart Monkey', at: grass });
   check('place_tower works after the cancel (ExitCustomMode released the input)', dart.isError ? text(dart) : undefined);
 
-  // 6. Onto the Druid.
+  // 6. Onto the Druid. result.onTower is the Tower the game reports it used (selectedTower), not an echo.
   const hit = await step('use_ability', { tower: eng, ability: found.ability.id, onTower: druid });
-  check(`${name} onto the Druid`, hit.isError ? text(hit) : hit.structuredContent?.result?.onTower === druid ? undefined : `onTower ${hit.structuredContent?.result?.onTower}`);
+  check(`${name} onto the Druid, as the game reports it`, hit.isError ? text(hit) : hit.structuredContent?.result?.onTower === druid ? undefined : `onTower ${hit.structuredContent?.result?.onTower} (absent: selectedTower was not read)`);
   check(`${name} is cooling down`, (await ready()) === false ? undefined : 'still ready after it fired');
   await step('screenshot');
   console.log('  (look at the screenshot: does the Druid show the Overclock buff?)');
+
+  // 7. Which Tower a click at `at` selects (FakeWorld believes: the nearest within 8 board units).
+  const druidAt = (await call(client, 'get_tower', { tower: druid })).structuredContent?.data?.tower?.at;
+  let cooled = false;
+  for (let i = 0; i < 24 && !cooled; i++) {
+    cooled = (await ready()) === true;
+    if (!cooled) await new Promise((res) => setTimeout(res, 5000));
+  }
+  if (!cooled || !druidAt) {
+    skipped++;
+    console.log(`\n  (skipped: ${!druidAt ? 'the Druid has no position' : `${name} did not cool down within 2 minutes (does its cooldown tick between Rounds?)`}; which Tower a click at \`at\` selects stays unverified)`);
+  } else {
+    const near = { x: druidAt.x + 3, y: druidAt.y + 2 };
+    const byAt = await step('use_ability', { tower: eng, ability: found.ability.id, at: near });
+    check(`${name} at ${JSON.stringify(near)}, just off the Druid, goes on the Druid`, byAt.isError ? text(byAt) : byAt.structuredContent?.result?.onTower === druid ? undefined : `onTower ${byAt.structuredContent?.result?.onTower}`);
+  }
 
   await step('quit_to_menu');
   return [passed, failed, skipped];
@@ -184,7 +202,9 @@ async function main() {
     if (mode === 'abilities') {
       const [passed, failed, skipped] = await abilities(client);
       console.log(`\nabilities: ${passed} passed, ${failed} failed, ${skipped} skipped`);
-      process.exitCode = failed ? 1 : 0;
+      // Skipped steps verified nothing: the capability stays unverified, so the run does not pass.
+      if (skipped > 0 && !failed) console.log('NOT PASSED: some steps were skipped; record them in research 07 as still unverified.');
+      process.exitCode = failed || skipped || passed === 0 ? 1 : 0;
       return;
     }
     if (mode === 'call') {

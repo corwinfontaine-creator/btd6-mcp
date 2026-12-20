@@ -25,6 +25,7 @@ public sealed partial class GameWorld
             Need.Of<TowerModel>(nameof(TowerModel.targetTypes)),
             Need.Of<TowerModel>(nameof(TowerModel.paragonUpgrade)),
             Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.CooldownRemaining)),
+            Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.IsActive)),
             Need.Of<AbilityToSimulation>(nameof(AbilityToSimulation.GetCustomInputClass), 1));
     }
 
@@ -61,11 +62,12 @@ public sealed partial class GameWorld
                 abilities.Add(new AbilityView(
                     Id: AbilityIdOf(a),
                     Name: GameAccess.Localize(a.model?.displayName),
-                    Ready: a.IsReady && a.CanUseAbility(),
+                    // As the Ability's button checks it: ready, not still active, and usable now.
+                    Ready: a.IsReady && !a.IsActive && a.CanUseAbility(),
                     CooldownRemainingSec: Math.Max(0, Math.Round(a.CooldownRemaining, 1)),
                     Target: target,
-                    ValidTargets: target == AbilityTargets.Tower ? ValidTargetsOf(a) : null,
-                    InputMode: string.IsNullOrEmpty(inputMode) ? null : inputMode));
+                    ValidTargets: target == AbilityTargets.Tower ? ValidTargetsOf(bridge, a) : null,
+                    InputMode: string.IsNullOrEmpty(inputMode) || inputMode == UnreadableInputClass ? null : inputMode));
             }
 
         return new TowerDetailView(
@@ -119,9 +121,14 @@ public sealed partial class GameWorld
     /// <summary>An Ability's id: its model's name, which is stable within a game build.</summary>
     internal static string AbilityIdOf(AbilityToSimulation a) => a.model?.name ?? a.ability.Id.Id.ToString();
 
+    /// <summary>What <see cref="AbilityInputClass"/> answers when the game threw: never a class name.</summary>
+    internal const string UnreadableInputClass = "?";
+
     /// <summary>
     /// The game's input class for the Ability's targeting mode, as its own button asks for it
-    /// (<c>GetCustomInputClass(true)</c>); null or empty when the press fires it, and null on any failure.
+    /// (<c>GetCustomInputClass(true)</c>); null or empty when the press fires it, and
+    /// <see cref="UnreadableInputClass"/> when the read failed, so a failure is never taken for
+    /// "no target".
     /// </summary>
     internal static string? AbilityInputClass(AbilityToSimulation a)
     {
@@ -131,21 +138,26 @@ public sealed partial class GameWorld
         }
         catch (Exception)
         {
-            return null;
+            return UnreadableInputClass;
         }
     }
 
     /// <summary>
     /// The Ability Target an input class asks for. Class names are the <c>GetCustomInputClass</c>
-    /// literals of the 58.2 interop; only <c>OverclockInput</c> has run live. Anything not listed is
-    /// <see cref="AbilityTargets.Other"/>, so an unknown mode is named rather than guessed at.
+    /// literals of the 58.2 interop, read statically; none has run live yet (research 07). Tower
+    /// targets are the inputs that select on <c>CursorUp</c>, which Commit runs: <c>OverclockInput</c>
+    /// was decoded; <c>BloodSacrificeInput</c>, <c>TechBotInput</c> and <c>TechBotUnlinkInput</c> are
+    /// taken to work alike (UNVERIFIED). <c>DoorGunnerInput</c> selects on <c>CursorDown</c>, which
+    /// Commit does not run, so it is <see cref="AbilityTargets.Other"/>. Anything not listed, or a
+    /// class that could not be read, is <see cref="AbilityTargets.Other"/>, so an unknown mode is
+    /// named rather than guessed at.
     /// </summary>
     internal static string AbilityTargetOf(string? inputClass)
     {
         if (string.IsNullOrEmpty(inputClass)) return AbilityTargets.None;
         return inputClass switch
         {
-            "OverclockInput" or "BloodSacrificeInput" or "DoorGunnerInput" or "TechBotInput" or "TechBotUnlinkInput"
+            "OverclockInput" or "BloodSacrificeInput" or "TechBotInput" or "TechBotUnlinkInput"
                 => AbilityTargets.Tower,
             "RepositionTowerInput" or "DeployInput" or "SubTowerDeployInput" or "SelectPointInput"
                 => AbilityTargets.Position,
@@ -155,18 +167,24 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// The Tower Ids the game will accept as the target, from the data its own targeting mode reads
-    /// (<c>OverclockInput.Init</c> calls <c>GetCustomInputData()</c>). Null when the data is not
-    /// Overclock's or anything fails: then only the list is missing, the Ability still works.
-    /// UNVERIFIED live: that reading it outside the targeting mode has no side effects.
+    /// (<c>OverclockInput.Init</c> calls <c>GetCustomInputData()</c>), less the Paragons that
+    /// <c>OverclockInput.CursorUp</c> refuses after the list (<c>IsParagon</c> and not
+    /// <c>isParagonMode</c>). Null when the data is not Overclock's or anything fails: then only the
+    /// list is missing, the Ability still works. UNVERIFIED live: that reading it outside the
+    /// targeting mode has no side effects.
     /// </summary>
-    private static IReadOnlyList<int>? ValidTargetsOf(AbilityToSimulation a)
+    private static IReadOnlyList<int>? ValidTargetsOf(UnityToSimulation bridge, AbilityToSimulation a)
     {
         try
         {
             var data = a.GetCustomInputData()?.TryCast<OverclockCIData>();
             if (data?.validTowerIds == null) return null;
             var ids = new List<int>();
-            foreach (var id in data.validTowerIds.ToList()) ids.Add(id.Id);
+            foreach (var id in data.validTowerIds.ToList())
+            {
+                if (!data.isParagonMode && GameAccess.FindTower(bridge, id.Id) is { IsParagon: true }) continue;
+                ids.Add(id.Id);
+            }
             ids.Sort();
             return ids;
         }

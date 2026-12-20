@@ -107,8 +107,26 @@ describe('read tools', () => {
     });
     const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 3 } });
     expect(textOf(result)).toContain(
-      'Abilities: Overclock ready (needs a Tower: #3, #5); Darkshift ready (needs a position: pass at); Redeploy ready (target not supported yet: RedeployInput).',
+      'Abilities: Overclock ready (needs a Tower: pass onTower, one of #3, #5); Darkshift ready (needs a position: pass at); Redeploy ready (needs a target use_ability does not support yet).',
     );
+    expect(textOf(result)).not.toContain('RedeployInput');
+  });
+
+  it('get_tower says when this game build does not support an Ability Target yet', async () => {
+    fake = new FakeBridge({ hello: { capabilities: { 'prim.PrimeAbility.position': { degraded: 'have not run live' } } } });
+    h = await connect({ bridge: fake, settings: { debug: true } });
+    fake.expect({
+      endpoint: 'observe',
+      reply: withData(inMatch(), {
+        tower: {
+          id: 6, type: 'SuperMonkey', tiers: '0-0-0', at: { x: 100, y: -60 }, targeting: 'First', targetingOptions: [], paths: [],
+          abilities: [{ id: 'Darkshift', name: 'Darkshift', ready: true, cooldownRemainingSec: 0, target: 'position' }],
+          sell: 1750,
+        },
+      }),
+    });
+    const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 6 } });
+    expect(textOf(result)).toContain('Darkshift ready (needs a position, which this game build does not support yet).');
   });
 
   it('get_tower on the Hero lists its Hero Panel controls', async () => {

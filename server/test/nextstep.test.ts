@@ -236,6 +236,13 @@ const ROWS: Row[] = [
     text: 'The game refused (invalid_target): The game refused Overclock on Tower #9. Board: round 6, lives 1, cash 650. Pick a valid target (#3, #5); get_tower with tower 3 lists them.',
   },
   {
+    name: 'a target the mod refused before pressing anything does not blame the game',
+    tool: 'use_ability',
+    args: { tower: 3, onTower: 99 },
+    reply: inMatch({ error: error('rejected_by_game', 'There is no Tower #99 to use Overclock on.', { reason: 'invalid_target', refusedBy: 'mod', tower: 3, validTargets: [3, 5] }) }),
+    text: 'Nothing reached the game (invalid_target): There is no Tower #99 to use Overclock on. Board: round 6, lives 1, cash 650. Pick a valid target (#3, #5); get_tower with tower 3 lists them.',
+  },
+  {
     name: 'a popup button that would not press',
     tool: 'dismiss_popup',
     args: { button: 'Continue', userDecision: true },

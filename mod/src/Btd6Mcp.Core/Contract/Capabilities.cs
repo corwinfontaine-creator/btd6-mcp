@@ -24,6 +24,10 @@ public sealed record Capabilities(IReadOnlyDictionary<string, CapabilityStatus> 
 /// </summary>
 public static class CapabilityNames
 {
+    /// <summary>A primitive, optionally one variant of it: <c>prim.&lt;primitive&gt;[.&lt;variant&gt;]</c>.</summary>
+    public static string Prim(string primitive, string? variant = null) =>
+        variant == null ? "prim." + primitive : "prim." + primitive + "." + variant;
+
     /// <summary>Opening the menu of one Screen by its menu name: <c>prim.OpenMenu.&lt;screen&gt;</c>.</summary>
     public static string OpenMenu(string screen) => "prim.OpenMenu." + screen;
 

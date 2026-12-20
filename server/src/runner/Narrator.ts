@@ -203,6 +203,9 @@ function errorText(call: Call, error: ErrorBody, env: Envelope, prev: BoardView 
       } else if (d.reason === 'invalid_placement') {
         const at = call.args.at as { x: number; y: number } | undefined;
         parts.push(`${spaced(s(call.args.towerType) ?? 'That Tower')} cannot stand at ${at ? pos(at) : 'that spot'}.`);
+      } else if (d.refusedBy === 'mod') {
+        // The mod refused it from what the game reported, before pressing anything.
+        parts.push(`Nothing reached the game (${s(d.reason) ?? 'other'}): ${error.message}`.replace(/:\s*$/, '.'));
       } else {
         parts.push(`The game refused (${s(d.reason) ?? 'other'}): ${error.message}`.replace(/:\s*$/, '.'));
       }

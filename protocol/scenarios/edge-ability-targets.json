@@ -21,19 +21,19 @@
     ]
   },
   "steps": [
-    { "call": "observe", "body": { "lenses": ["tower"], "args": { "tower": 1 } },
+    { "call": "observe", "body": { "lenses": ["tower", "hero"], "args": { "tower": 1 } },
       "expect": { "status": 200, "body": { "ok": true, "data": { "tower": { "abilities": [
         { "id": "AbilityModel_Overclock", "ready": true, "target": "tower", "validTargets": [1, 2, 4], "inputMode": "OverclockInput" } ] } } } } },
     { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 1 }, "waitMs": 25000 },
-      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "other", "validTargets": [1, 2, 4] } } } },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "other", "refusedBy": "mod", "validTargets": [1, 2, 4] } } } },
       "actuated": [] },
     { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 1, "onTower": 3 }, "waitMs": 25000 },
-      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "invalid_target", "validTargets": [1, 2, 4] } } } },
+      "expect": { "status": 200, "body": { "ok": false, "error": { "code": "rejected_by_game", "details": { "reason": "invalid_target", "refusedBy": null, "validTargets": [1, 2, 4] } } } },
       "actuated": ["PrimeAbility", "Commit", "CancelPrime"] },
     { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 1, "onTower": 2 }, "waitMs": 25000 },
       "expect": { "status": 200, "body": { "ok": true, "result": { "tower": 1, "ability": "AbilityModel_Overclock", "name": "Overclock", "onTower": 2 } } },
       "actuated": ["PrimeAbility", "Commit"] },
-    { "call": "observe", "body": { "lenses": ["tower"], "args": { "tower": 1 } },
+    { "call": "observe", "body": { "lenses": ["tower", "hero"], "args": { "tower": 1 } },
       "expect": { "status": 200, "body": { "ok": true, "data": { "tower": { "abilities": [ { "id": "AbilityModel_Overclock", "ready": false } ] } } } } },
     { "call": "run", "body": { "plan": "use_ability", "args": { "tower": 4, "at": { "x": 0, "y": -100 } }, "waitMs": 25000 },
       "expect": { "status": 200, "body": { "ok": false, "error": { "code": "unsupported", "details": { "capability": "prim.PrimeAbility.position" } } } },

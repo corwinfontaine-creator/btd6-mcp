@@ -89,10 +89,22 @@ public sealed partial class GameWorld
     private static bool InAnyPrime(InputManager im) =>
         im.inPowerMode || im.inInstaMode || im.inGeraldoShopItemMode || im.inCustomMode;
 
+    /// <summary>
+    /// A targeting mode the mod did not open (nothing is primed here): the game opened it itself,
+    /// as <c>AmbushTech.PerformCustomUIAction</c> does through <c>PrimeCustomAbilityInput</c> after an
+    /// untargeted press. No Plan owns it, so none would cancel it; it is closed the way
+    /// <see cref="CancelPrime"/> closes one, so it cannot block every later prime.
+    /// </summary>
+    private void CloseForeignCustomMode(InputManager im)
+    {
+        if (_primed == null && im.inCustomMode) im.ExitCustomMode();
+    }
+
     private Receipt Prime(Primitive.Prime p)
     {
         GameAccess.RequireBridge();
         var im = RequireInput();
+        CloseForeignCustomMode(im);
         if (InAnyPrime(im)) return _receipts.Rejected(Frame, RejectionReasons.Other, "something is already primed; CancelPrime first");
         return p.Kind switch
         {

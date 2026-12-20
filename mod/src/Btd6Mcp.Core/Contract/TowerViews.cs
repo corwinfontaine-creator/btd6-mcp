@@ -59,14 +59,22 @@ public static class AbilityTargets
     /// <summary>Nothing: the press fires it.</summary>
     public const string None = "none";
 
-    /// <summary>A Tower (Overclock, Ultraboost, Take Aim, Blood Sacrifice).</summary>
+    /// <summary>A Tower (Overclock, Ultraboost, Blood Sacrifice).</summary>
     public const string Tower = "tower";
 
     /// <summary>A World Position (Darkshift, Mega Mine).</summary>
     public const string Position = "position";
 
-    /// <summary>A Tower then a position, or several points: not mapped yet.</summary>
+    /// <summary>A Tower then a position, several points, or an input not mapped yet.</summary>
     public const string Other = "other";
+
+    /// <summary>Why <c>prim.PrimeAbility.position</c> starts degraded, in GameWorld and FakeWorld alike.</summary>
+    public const string PositionUnverified =
+        "position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same CursorUp but have not run live; research 07";
+
+    /// <summary>Why <c>prim.PrimeAbility.other</c> is degraded, in GameWorld and FakeWorld alike.</summary>
+    public const string OtherUnmapped =
+        "tower-then-position and multi-point Ability Targets (RedeployInput, AmbushTechInput, SelectMultiPointInput, ParagonCarpetBombSelectMultiPoint, DoorGunnerInput, unknown classes) are not mapped";
 }
 
 /// <summary>Paragon facts: the price to make one now, or the Paragon Degree once it is one.</summary>

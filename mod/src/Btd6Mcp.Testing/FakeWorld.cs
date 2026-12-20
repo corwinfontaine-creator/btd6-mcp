@@ -523,6 +523,8 @@ public sealed class FakeWorld : IGameWorld
                 if (!inMatch || !_towers.TryGetValue(pa.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
                 var a = AbilitiesOf(t).FirstOrDefault(x => x.Id == pa.Ability);
                 if (a is null) return No(RejectionReasons.Other, "no such ability");
+                // Like GameWorld: an Ability with no Ability Target is pressed through ActivateAbility.
+                if (a.Target == AbilityTargets.None) return No(RejectionReasons.Other, "this Ability takes no target; use ActivateAbility");
                 if (a.Target != pa.Target) return No(RejectionReasons.UiChanged, $"the Ability's target is {a.Target}, not {pa.Target}");
                 if (t.Cooldown.TryGetValue(a.Id, out var cd) && cd > 0) return No(RejectionReasons.NotReady);
                 if (_prime is not null || _abilityPrime is not null) return No(RejectionReasons.Other, "something is already primed");
@@ -1004,10 +1006,8 @@ public sealed class FakeWorld : IGameWorld
     private static readonly IReadOnlyDictionary<string, string> DefaultDegraded = new Dictionary<string, string>
     {
         [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
-        [CapabilityNames.PrimeAbility(AbilityTargets.Position)] =
-            "position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same CursorUp but have not run live; research 07",
-        [CapabilityNames.PrimeAbility(AbilityTargets.Other)] =
-            "tower-then-position and multi-point Ability Targets (RedeployInput, AmbushTechInput, SelectMultiPointInput, ParagonCarpetBombSelectMultiPoint, unknown classes) are not mapped",
+        [CapabilityNames.PrimeAbility(AbilityTargets.Position)] = AbilityTargets.PositionUnverified,
+        [CapabilityNames.PrimeAbility(AbilityTargets.Other)] = AbilityTargets.OtherUnmapped,
     };
 
     public Capabilities Probe() => new(DefaultDegraded.Where(kv => !_spec.Enabled.Contains(kv.Key))
