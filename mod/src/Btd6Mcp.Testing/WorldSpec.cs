@@ -146,6 +146,13 @@ public sealed class MatchSpec
     public bool FastForward { get; set; }
     public bool AutoStart { get; set; }
     public bool Flaggable { get; set; }
+
+    /// <summary>
+    /// The Round (1-based, as shown) at whose end the Profile levels up: the game pauses the Match
+    /// behind a "Level Up" page (button Next), then a Monkey Knowledge page with no Button that a
+    /// player clicks through (live, 58.2). Answered, it adds one Knowledge Point.
+    /// </summary>
+    public int? ProfileLevelUpAfterRound { get; set; }
 }
 
 public sealed class TowerTypeSpec

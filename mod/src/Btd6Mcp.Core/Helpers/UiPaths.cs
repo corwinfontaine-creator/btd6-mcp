@@ -139,6 +139,28 @@ public static class UiPaths
 
     public static bool IsAccountDecision(PopupView popup) => AccountDecisionPopups.Contains(popup.Title);
 
+    /// <summary>The title the mod gives the Profile level-up overlay's first page (/LevelUpCanvas/LevelUpScreen, button Next).</summary>
+    public const string LevelUpPage = "Level Up";
+
+    /// <summary>
+    /// Titles the mod gives the level-up overlay's pages that have no Button: a player clicks anywhere
+    /// on them (live, 58.2: "1 Monkey Knowledge Point!" after Next). GameWorld reports each with the one
+    /// button <see cref="TapThroughButton"/> and answers it with the page's own click handler
+    /// (<c>LevelUpKnowledgeScreen.OnClick</c>, <c>LevelUpMonkeyMoneyScreen.OnClick</c>), which needs
+    /// <see cref="CapabilityNames.LevelUpPages"/>.
+    /// </summary>
+    public const string KnowledgePointPage = "Monkey Knowledge Point";
+
+    /// <inheritdoc cref="KnowledgePointPage"/>
+    public const string MonkeyMoneyPage = "Level Up Monkey Money";
+
+    /// <summary>The button the mod names on a page a player clicks through.</summary>
+    public const string TapThroughButton = "Continue";
+
+    public static readonly IReadOnlyList<string> TapThroughPages = new[] { KnowledgePointPage, MonkeyMoneyPage };
+
+    public static bool IsTapThrough(PopupView popup) => TapThroughPages.Contains(popup.Title);
+
     /// <summary>The digits of a price label ("1,500" or "Buy 3") as a number; null if none.</summary>
     public static double? ParsePrice(string? text)
     {

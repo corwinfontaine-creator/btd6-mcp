@@ -79,6 +79,12 @@ function rejected(details: Record<string, unknown>, tool: string): string {
 }
 
 /** An account-decision popup: the user picks the button, then dismiss_popup says so. */
+/** How to answer a popup: dismiss_popup with one of its buttons, or the user's click when it shows none. */
+function answerPopup(buttons: string[], lead: string): string {
+  if (buttons.length === 0) return 'It shows no button the mod can press: ask the user to click through it in the game, then call get_status.';
+  return `${lead} dismiss_popup with one of: ${buttons.join(', ')}.`;
+}
+
 function askUser(buttons: string[]): string {
   return `ask the user which button to press (${buttons.join(', ')}), then call dismiss_popup with that button and userDecision: true.`;
 }
@@ -93,7 +99,7 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
     case 'unexpected_popup': {
       const buttons = list(d.buttons ?? screen?.popup?.buttons).map(String);
       if (d.accountDecision === true) return `It is a decision about the player's account: ${askUser(buttons)}`;
-      return `Read it, then call dismiss_popup with one of: ${buttons.join(', ')}.`;
+      return answerPopup(buttons, 'Read it, then call');
     }
     case 'busy':
       return 'Another Action is still running; wait for it (wait_for) and retry.';
@@ -127,8 +133,12 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
       return 'This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.';
     case 'unsupported_by_mod':
       return 'Update the btd6-mcp mod to use this tool.';
-    case 'wait_timeout':
-      return 'Nothing was undone; call wait_for to keep waiting.';
+    case 'wait_timeout': {
+      // The mod names a popup or full-screen overlay open over the game: it pauses the game.
+      const popup = d.popup as { buttons?: unknown } | undefined;
+      if (popup === undefined) return 'Nothing was undone; call wait_for to keep waiting.';
+      return `Nothing was undone; ${answerPopup(list(popup.buttons).map(String), 'answer the popup first: call')}`;
+    }
     case 'cancelled':
       switch (d.reason) {
         case 'match_restarted':

@@ -96,13 +96,15 @@ public sealed class PlanContext
         {
             if (frames >= maxFrames)
             {
-                var b = World.Observe(new LensSet(new[] { Lenses.Board })).Board;
+                var o = World.Observe(new LensSet(new[] { Lenses.Screen, Lenses.Board }));
+                var b = o.Board;
+                var details = new JsonObject
+                {
+                    ["round"] = b?.Round, ["lives"] = b?.Lives, ["cash"] = b?.Cash, ["receipt"] = r.Id,
+                };
                 throw new PlanFailedException(ErrorCodes.WaitTimeout,
-                    $"The game did not answer within {maxFrames} frames.",
-                    new JsonObject
-                    {
-                        ["round"] = b?.Round, ["lives"] = b?.Lives, ["cash"] = b?.Cash, ["receipt"] = r.Id,
-                    }, retryable: true);
+                    $"The game did not answer within {maxFrames} frames." + PopupOver(o.Screen.Popup, details),
+                    details, retryable: true);
             }
             yield return Step.NextFrame;
             frames++;
@@ -120,11 +122,30 @@ public sealed class PlanContext
             var obs = Observe(lenses);
             if (until(obs)) { into.Value = obs; yield break; }
             if (i >= maxFrames)
-                throw new PlanFailedException(ErrorCodes.WaitTimeout, $"Timed out waiting for {what}.",
-                    new JsonObject { ["round"] = obs.Board?.Round, ["lives"] = obs.Board?.Lives, ["cash"] = obs.Board?.Cash },
-                    retryable: true);
+            {
+                var details = new JsonObject { ["round"] = obs.Board?.Round, ["lives"] = obs.Board?.Lives, ["cash"] = obs.Board?.Cash };
+                throw new PlanFailedException(ErrorCodes.WaitTimeout,
+                    $"Timed out waiting for {what}." + PopupOver(obs.Screen.Popup, details), details, retryable: true);
+            }
             yield return Step.NextFrame;
         }
+    }
+
+    /// <summary>
+    /// For a timeout: the popup or full-screen overlay open over the game, which pauses it (live, 58.2:
+    /// the Profile level-up pages stalled every Action), named with the call that answers it. Adds it
+    /// to <paramref name="details"/> as <c>popup</c>; empty when none is open.
+    /// </summary>
+    private static string PopupOver(PopupView? popup, JsonObject details)
+    {
+        if (popup is null) return "";
+        var buttons = new JsonArray();
+        foreach (var x in popup.Buttons) buttons.Add(x);
+        details["popup"] = new JsonObject { ["title"] = popup.Title, ["body"] = popup.Body, ["buttons"] = buttons };
+        var open = $" \"{popup.Title}\" is open over the game";
+        if (UiPaths.IsAccountDecision(popup)) return open + "; it is a decision about the player's account, so ask the user which button to press.";
+        if (popup.Buttons.Count == 0) return open + " and shows no button the mod can press; a player clicks through it in the game.";
+        return open + $"; dismiss_popup with {{\"button\":\"{popup.Buttons[0]}\"}} answers it.";
     }
 
     /// <summary>Resolve a name against the live names of one kind (ADR 0006); fails unknown_name.</summary>

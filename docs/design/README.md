@@ -150,7 +150,7 @@ HTTP status covers transport and protocol only: `401 unauthorized`, `400 bad_req
 | `quote_expired` / `price_changed` | Phase 2 found an old quote or a different price; nothing bought | `quote` (a fresh one) | no |
 | `save_exists` | `start_match` on a **Map** with a saved **Match** and `onSave: "refuse"` | `map`, `round` | no |
 | `unsupported` | A capability the Plan needs is `degraded` | `capability`, `reason` | no |
-| `wait_timeout` | A Plan's own deadline passed; the game is untouched, calling again resumes | `round`, `lives`, `cash` | yes |
+| `wait_timeout` | A Plan's own deadline passed; the game is untouched, calling again resumes | `round`, `lives`, `cash`, `popup?` (`{title, body, buttons[]}` of a popup or full-screen overlay open over the game, which pauses it; the message names its `dismiss_popup` call) | yes |
 | `cancelled` | `match_restarted`, `match_quit`, `mod_restarted` or `client` | `reason` | no |
 | `game_exception` | An exception inside a step; the Plan ends, the next one runs | `type`, `frame` | no |
 
@@ -228,7 +228,7 @@ Wiki answers, decided while building them: section numbers are MediaWiki's flat 
 | `enter_freeplay` | Continue into **Freeplay** from the victory **Screen** | — | — | P `freeplay` |
 | `continue_after_defeat` | The defeat **Screen**'s **Monkey Money** continue: a **Purchase**, two phases | `confirm`, `quoteId?` | D | P `defeat_continue` (Purchase) |
 | `purchase` | Monkey Knowledge, a **Hero**, an upgrade or **Tower Type** unlock with XP, a **Power** or **Insta Monkey** pack, through the game's own buy flow. First call quotes, second commits | `item: {kind, id, quantity?}`, `confirm` (required), `quoteId?` | D; `requiresUserInteraction` when the setting is on | P `purchase` (Purchase) |
-| `dismiss_popup` | Press a named button on a popup an error reported. An **Account Decision** (the Modded Client popup) needs `userDecision: true`, set only after the user chose the button | `button`, `userDecision?` | — | P `press_popup` |
+| `dismiss_popup` | Press a named button on a popup an error reported. An **Account Decision** (the Modded Client popup) needs `userDecision: true`, set only after the user chose the button. A full-screen page a player clicks through (the **Profile** level-up's Monkey Knowledge page) is reported with the button Continue, answered by the page's own click handler; a popup showing no button the mod can press is refused unpressed | `button`, `userDecision?` | — | P `press_popup` |
 | `ui_inspect` *(only with `BTD6_MCP_DEBUG=1`)* | List the buttons on the current **Screen**, to pin research §4 Q18-21 | `path?` | ro | R `ui` |
 
 That is 32 tools (33 with the debug one). Names group by verb (`get_*`, `place_*`, `use_*`) so the list scans quickly. "Loadout" in the v1 scope is treated as the **Hero** choice (plus skin) until research 04 §3.4 defines it.

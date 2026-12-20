@@ -11,6 +11,7 @@ using Il2CppAssets.Scripts.Unity.Menu;
 using Il2CppAssets.Scripts.Unity.Scenes;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
+using Il2CppAssets.Scripts.Unity.UI_New.LevelUp;
 using Il2CppAssets.Scripts.Unity.UI_New.Main.HeroSelect;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using MelonLoader;
@@ -33,7 +34,8 @@ namespace Btd6Mcp.Game.World;
 /// the game's own buy buttons this way; nothing calls a method that takes a price.</item>
 /// </list>
 /// A popup is pressed only by an explicit PressButton naming it ("popup:&lt;label&gt;" or its path):
-/// the Plan behind <c>dismiss_popup</c>. LoadMatch and ContinueSave refuse while one is open
+/// the Plan behind <c>dismiss_popup</c>. A level-up page with no Button answers "popup:Continue" with
+/// the page's own <c>OnClick()</c>, what a player's click on it runs. LoadMatch and ContinueSave refuse while one is open
 /// rather than hide it.
 /// <para>The reserved path <see cref="UiPaths.TitleStart"/> ("title:start") is the title screen's
 /// START: it calls <c>TitleScreen.OnPlayButtonClicked()</c>, the handler START runs (research 07).
@@ -81,6 +83,12 @@ public sealed partial class GameWorld
             Need.Of<Button>(nameof(Button.onClick)),
             Need.Of<Button>(nameof(Button.IsInteractable), 0),
             Need.Of<GameObject>(nameof(GameObject.Find), 1));
+        // The Profile level-up pages with no Button, answered by their own click handlers (interop of 58.2;
+        // which handler the game's click runs is unverified-live, research 07).
+        yield return Spec(CapabilityNames.LevelUpPages,
+            Need.Of<GameObject>(nameof(GameObject.Find), 1),
+            Need.Of<LevelUpKnowledgeScreen>(nameof(LevelUpKnowledgeScreen.OnClick), 0),
+            Need.Of<LevelUpMonkeyMoneyScreen>(nameof(LevelUpMonkeyMoneyScreen.OnClick), 0));
         yield return Spec(CapabilityNames.HeroSkin,
             Need.Unmapped("the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names"));
         yield return Spec(CapabilityNames.DefeatContinue,
@@ -206,9 +214,17 @@ public sealed partial class GameWorld
         Button? button = null;
         if (path.StartsWith(PopupButtonPrefix, StringComparison.Ordinal))
         {
+            var label = GameAccess.Fold(path.Substring(PopupButtonPrefix.Length));
+            // A level-up page with no Button: its own click handler, as a player's click anywhere runs it.
+            if (TopPopupScreenObject() == null && OverlayNow() is { ClickThrough: { } click } page)
+            {
+                if (label != GameAccess.Fold(UiPaths.TapThroughButton))
+                    return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "\"" + page.Title + "\" has no button " + path.Substring(PopupButtonPrefix.Length));
+                click();
+                return _receipts.Accepted(Frame);
+            }
             var popup = TopPopupObject();
             if (popup == null) return _receipts.Rejected(Frame, RejectionReasons.UiChanged, "no popup is open");
-            var label = GameAccess.Fold(path.Substring(PopupButtonPrefix.Length));
             foreach (var b in PopupButtons(popup))
                 if (GameAccess.Fold(LabelOf(b)) == label || GameAccess.Fold(NameLabel(b)) == label)
                 {

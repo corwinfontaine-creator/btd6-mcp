@@ -60,7 +60,7 @@ public sealed class EndpointTests : IDisposable
         var r = host.Call("hello", "{}", "1.0");
 
         Assert.Equal(200, r.Status);
-        Assert.Equal("1.5", (string?)r.Body["protocol"]);
+        Assert.Equal("1.6", (string?)r.Body["protocol"]);
         Assert.Contains("127.0.0.1", host.ListenerName);
     }
 

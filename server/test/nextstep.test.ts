@@ -27,6 +27,8 @@ interface Row {
 }
 
 const DAILY_REWARD = { title: 'Daily Reward', body: 'Collect your reward', buttons: ['Collect'] };
+const LEVEL_UP = { title: 'Level Up', body: 'Rank 12', buttons: ['Next'] };
+const LEVEL_UP_UNKNOWN = { title: 'Level Up', body: 'Something new!', buttons: [] };
 const MODDED_CLIENT = { title: 'Modded Client', body: 'A modded client was detected.', buttons: ['Continue', 'Logout', 'Close Game'] };
 
 const ROWS: Row[] = [
@@ -73,6 +75,27 @@ const ROWS: Row[] = [
     text:
       "A popup is open: 'Modded Client': A modded client was detected. Nothing was done. " +
       "It is a decision about the player's account: ask the user which button to press (Continue, Logout, Close Game), then call dismiss_popup with that button and userDecision: true.",
+  },
+  {
+    name: 'a level-up page the mod can press nothing on is left to the user to click through',
+    tool: 'start_round',
+    args: {},
+    reply: onScreen('in_match', { popup: LEVEL_UP_UNKNOWN, error: error('unexpected_popup', 'A popup is open.', LEVEL_UP_UNKNOWN) }),
+    text:
+      "A popup is open: 'Level Up': Something new. Nothing was done. " +
+      'It shows no button the mod can press: ask the user to click through it in the game, then call get_status.',
+  },
+  {
+    name: 'a wait that timed out under an open popup names the dismiss_popup call',
+    tool: 'dismiss_popup',
+    args: { button: 'Next' },
+    reply: onScreen('in_match', {
+      popup: LEVEL_UP,
+      error: error('wait_timeout', 'The game did not answer within 30 frames. "Level Up" is open over the game; dismiss_popup with {"button":"Next"} answers it.', { popup: LEVEL_UP }, true),
+    }),
+    text:
+      'The game did not answer within 30 frames. "Level Up" is open over the game; dismiss_popup with {"button":"Next"} answers it. ' +
+      'Nothing was undone; answer the popup first: call dismiss_popup with one of: Next.',
   },
   {
     name: 'dismiss_popup on an account-decision popup without the user\'s choice asks for it',

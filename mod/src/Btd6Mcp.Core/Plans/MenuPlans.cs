@@ -377,6 +377,8 @@ internal static class MenuPlans
     /// account (<see cref="UiPaths.AccountDecisionPopups"/>) is pressed only with
     /// <c>userDecision: true</c>, the caller's word that the user chose that button; without it the
     /// answer is confirmation_required and nothing is pressed. No other Plan presses one.
+    /// A page a player clicks through (<see cref="UiPaths.TapThroughPages"/>) needs
+    /// <see cref="CapabilityNames.LevelUpPages"/>; a popup with no button at all is refused unpressed.
     /// </summary>
     private static IEnumerable<Step> PressPopupRun(PlanContext ctx, string input, bool userDecision)
     {
@@ -384,6 +386,10 @@ internal static class MenuPlans
                     ?? throw Errors.Rejected(RejectionReasons.Other, "No popup is open.");
         if (UiPaths.IsAccountDecision(popup) && !userDecision)
             throw Errors.AccountDecisionRequired(popup);
+        if (popup.Buttons.Count == 0)
+            throw Errors.Rejected(RejectionReasons.UiChanged,
+                $"\"{popup.Title}\" shows no button the mod can press, and the mod knows no handler for it; nothing was pressed. A player clicks through it in the game.");
+        if (UiPaths.IsTapThrough(popup)) ctx.Require(CapabilityNames.LevelUpPages);
         var label = PlanContext.ResolveIn("popup_button", input, popup.Buttons.Select(b => new NameEntry(b, b)).ToList());
         foreach (var s in PressPopupButton(ctx, UiPaths.PopupButton(label))) yield return s;
         var obs = new Ref<Observation>();

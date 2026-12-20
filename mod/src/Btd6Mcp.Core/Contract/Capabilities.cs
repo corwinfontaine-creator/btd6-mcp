@@ -41,6 +41,9 @@ public static class CapabilityNames
 
     /// <summary>The defeat Screen's Monkey Money continue button.</summary>
     public const string DefeatContinue = "prim.PressButton.defeat_continue";
+
+    /// <summary>The Profile level-up overlay's pages with no Button, answered by their own click handlers.</summary>
+    public const string LevelUpPages = "prim.PressButton.level_up_pages";
 }
 
 /// <summary>A capability's state: <c>"ok"</c>, or <c>{"degraded": "&lt;reason&gt;"}</c> on the wire.</summary>

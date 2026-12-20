@@ -43,6 +43,9 @@ public sealed class FakeWorld : IGameWorld
     {
         public PopupView View = new("", "", Array.Empty<string>());
         public Action<string>? OnPress;
+
+        /// <summary>The game pauses the Match behind it (the Profile level-up overlay).</summary>
+        public bool PausesMatch;
     }
 
     private sealed class MatchState
@@ -178,7 +181,7 @@ public sealed class FakeWorld : IGameWorld
             _afterLoad = null;
             done();
         }
-        if (_match is { Running: true } m && ScreenRoutes.MatchScreens.Contains(_screen) && _screen == ScreenIds.InMatch)
+        if (_match is { Running: true } m && ScreenRoutes.MatchScreens.Contains(_screen) && _screen == ScreenIds.InMatch && _popup is not { PausesMatch: true })
         {
             m.RoundLeft -= m.Fast ? 3 : 1;
             if (m.RoundLeft <= 0) EndRound(m);
@@ -825,6 +828,7 @@ public sealed class FakeWorld : IGameWorld
         _journal.Append(GameEvents.RoundEnded, round);
         m.Round0++;
         if (_hero is { TowerId: not null }) LevelUpHero(round);
+        if (m.Spec.ProfileLevelUpAfterRound == round) LevelUpProfile();
         if (m.Round0 > m.End0 && !m.Freeplay)
         {
             _journal.Append(GameEvents.Victory, round);
@@ -832,6 +836,26 @@ public sealed class FakeWorld : IGameWorld
             return;
         }
         if (m.AutoStart) StartRound(m);
+    }
+
+    /// <summary>
+    /// The Profile's level-up overlay, as the game shows it mid-Match: the Level Up page answered with
+    /// Next, then the Monkey Knowledge page. The mod reports that page with the one button Continue,
+    /// since the game's page has no Button (live, 58.2); the Match is paused behind both.
+    /// </summary>
+    private void LevelUpProfile()
+    {
+        _popup = new Popup
+        {
+            View = new PopupView(UiPaths.LevelUpPage, "Rank up!", new[] { "Next" }),
+            PausesMatch = true,
+            OnPress = _ => _popup = new Popup
+            {
+                View = new PopupView(UiPaths.KnowledgePointPage, "1 Monkey Knowledge Point!", new[] { UiPaths.TapThroughButton }),
+                PausesMatch = true,
+                OnPress = _ => _kp++,
+            },
+        };
     }
 
     private void LevelUpHero(int round)
