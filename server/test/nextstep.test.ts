@@ -283,6 +283,50 @@ const ROWS: Row[] = [
     text: 'This game build does not support prim.PrimeAbility.OverclockInput: OverclockInput.CursorUp not found. Board: round 6, lives 1, cash 650. This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.',
   },
   {
+    name: 'a Power the game refused off the Track is not called a Tower, and says where it goes',
+    tool: 'use_power',
+    args: { power: 'RoadSpikes', at: { x: 0, y: 60 } },
+    reply: inMatch({
+      error: error('rejected_by_game', 'The game refused RoadSpikes at (0, 60): not a point on the Track, so the game kept its power mode open. Nothing was used.', {
+        reason: 'invalid_placement', power: 'RoadSpikes', input: 'track', ownedBefore: 2, ownedAfter: 2,
+      }),
+    }),
+    text: 'The game refused (invalid_placement): The game refused RoadSpikes at (0, 60): not a point on the Track, so the game kept its power mode open. Nothing was used. Board: round 6, lives 1, cash 650. Road Spikes, Glue Trap, MOAB Mine and Camo Trap go on the Track; get_map shows where it runs.',
+  },
+  {
+    name: 'a Totem the game refused says to pick a spot a Tower could stand on',
+    tool: 'use_power',
+    args: { power: 'EnergisingTotem', at: { x: 0, y: 0 } },
+    reply: inMatch({
+      error: error('rejected_by_game', 'The game refused EnergisingTotem at (0, 0): it cannot stand there, so the game kept its placement mode open. Nothing was used.', {
+        reason: 'invalid_placement', power: 'EnergisingTotem', input: 'placement', ownedBefore: 3, ownedAfter: 3,
+      }),
+    }),
+    text: 'The game refused (invalid_placement): The game refused EnergisingTotem at (0, 0): it cannot stand there, so the game kept its placement mode open. Nothing was used. Board: round 6, lives 1, cash 650. Pick a spot a Tower could stand on: check_placement helps.',
+  },
+  {
+    name: 'a Power input class not yet proven live points at other tools, not a broken build',
+    tool: 'use_power',
+    args: { power: 'MonkeyBoost' },
+    reply: inMatch({
+      error: error('unsupported', 'use_power cannot use MonkeyBoost yet (instant): built but has not run live.', {
+        capability: 'prim.PrimePower.instant', reason: 'built but has not run live', power: 'MonkeyBoost', input: 'instant', unproven: true,
+      }),
+    }),
+    text: 'use_power cannot use MonkeyBoost yet (instant): built but has not run live. Board: round 6, lives 1, cash 650. use_power cannot use this Power yet; nothing was primed, and other tools still work.',
+  },
+  {
+    name: 'a prime that did not take says where the pointer must be',
+    tool: 'use_power',
+    args: { power: 'RoadSpikes', at: { x: -80, y: 0 } },
+    reply: inMatch({
+      error: error('rejected_by_game', 'The game did not prime RoadSpikes: the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu. Nothing was used.', {
+        reason: 'ui_changed', power: 'RoadSpikes', input: 'track',
+      }),
+    }),
+    text: 'The game refused (ui_changed): The game did not prime RoadSpikes: the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu. Nothing was used. Board: round 6, lives 1, cash 650. Ask the user to move the mouse over the map in the game window, then retry.',
+  },
+  {
     name: 'a popup button that would not press',
     tool: 'dismiss_popup',
     args: { button: 'Continue', userDecision: true },

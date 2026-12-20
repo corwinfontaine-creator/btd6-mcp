@@ -54,6 +54,10 @@ function rejected(details: Record<string, unknown>, tool: string): string {
     case 'cannot_afford':
       return 'Earn more Cash first (play_round), then retry.';
     case 'invalid_placement': {
+      if (tool === 'use_power')
+        return details.input === 'track'
+          ? 'Road Spikes, Glue Trap, MOAB Mine and Camo Trap go on the Track; get_map shows where it runs.'
+          : 'Pick a spot a Tower could stand on: check_placement helps.';
       const nearest = list(details.nearest) as Array<{ x: number; y: number }>;
       if (nearest.length > 0) return `Retry ${tool} at one of these: ${nearest.map(pos).join(', ')}.`;
       return 'Pick another spot: check_placement or screenshot helps.';
@@ -80,6 +84,8 @@ function rejected(details: Record<string, unknown>, tool: string): string {
     case 'tier5_taken':
       return 'Only one Tower of a Tower Type may hold each Tier 5 in a Match; get_tower shows which Upgrade Paths are still open.';
     case 'ui_changed':
+      // Research 10 section 2.1: the game enters power mode only while the real pointer is over the map.
+      if (tool === 'use_power') return 'Ask the user to move the mouse over the map in the game window, then retry.';
       // dismiss_popup on a page with no button: the mod knows no handler, so the user clicks through it.
       if (tool === 'dismiss_popup' && Array.isArray(details.buttons) && details.buttons.length === 0) return answerPopup([], '');
       return 'The game layout changed and the mod needs an update; nothing was pressed.';
@@ -140,9 +146,12 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
     case 'save_exists':
       return `Call continue_save to resume it, or start_match with onSave: "overwrite" to replace it (ask the user first).`;
     case 'unsupported':
-      // An Ability Target the mod has not mapped (prim.PrimeAbility.other), or built but not yet
-      // proven live (unproven: true): nothing is broken. Any other degraded capability, Ability
-      // Targets included, is a game build that broke part of the mod.
+      // An Ability Target or a Power the mod has not mapped (prim.PrimeAbility.other,
+      // prim.PrimePower.other), or built but not yet proven live (unproven: true): nothing is
+      // broken. Any other degraded capability, Ability Targets and Powers included, is a game
+      // build that broke part of the mod.
+      if (tool === 'use_power' && (d.unproven === true || d.capability === 'prim.PrimePower.other'))
+        return 'use_power cannot use this Power yet; nothing was primed, and other tools still work.';
       if (d.unproven === true || d.capability === 'prim.PrimeAbility.other')
         return 'use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.';
       return 'This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.';

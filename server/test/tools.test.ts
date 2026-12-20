@@ -62,7 +62,7 @@ const KEY_PARAMS: Record<string, string[]> = {
   set_targeting: ['tower', 'targeting', 'at'],
   use_ability: ['tower', 'ability', 'onTower', 'at'],
   use_hero_panel: ['control', 'item', 'at', 'onTower'],
-  use_power: ['power', 'at', 'onTower'],
+  use_power: ['power', 'at'],
   place_insta_monkey: ['towerType', 'tiers', 'at'],
   play_round: ['fastForward', 'timeoutSec'],
   wait_for: ['until', 'round', 'timeoutSec'],

@@ -272,11 +272,10 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'use_power',
     title: 'Use a Power',
     description:
-      "Use when using an owned Power through the game's own prime-then-commit mode. Screen: in a Match. Consumes one Power from the Profile. Returns the outcome and the Turn Report.",
+      "Use when using an owned Power through the game's own Power button and click. Screen: in a Match. How it is used depends on the Power: Monkey Boost, Cash Drop and Dart Time take no position (some cannot be used between Rounds); Road Spikes, Glue Trap, MOAB Mine and Camo Trap go on the Track (pass at on it); Energising Totem and the other Powers that place a Tower go where a Tower could stand (pass at). The game's Powers mode starts only while the mouse is over the map. get_status says which kinds this game build supports yet. The game decides whether to take it off the Profile (consumed: 0 when it did not, as in Sandbox). Returns what the game did: the placed Tower and point it read back (readBack: false when the mod could not read the point: it is then as asked, not confirmed), how many are left, and the Turn Report. A refusal uses nothing.",
     input: z.object({
       power: z.string().describe('Power id or name, from get_profile.'),
-      at: at.optional().describe('World Position, for Powers placed on the Map.'),
-      onTower: tower.optional().describe('Tower Id, for Powers applied to a Tower.'),
+      at: at.optional().describe('World Position: a point on the Track for a Track Power, or where a placed Power (Energising Totem) stands. Leave out for Powers that take no position.'),
     }),
     annotation: 'D',
     route: { kind: 'run', plan: 'use_power' },

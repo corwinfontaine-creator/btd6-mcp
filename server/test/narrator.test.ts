@@ -193,6 +193,42 @@ const ROWS: Row[] = [
     text: 'Used Darkshift of Super Monkey #4 at (30, 50) (as asked; the game did not confirm the target).',
   },
   {
+    name: 'a Power on the Track says where it went as asked, unconfirmed, and what is left',
+    before: { cash: 650, towers: [dart7()] },
+    tool: 'use_power',
+    args: { power: 'road spikes', at: { x: -80, y: 0 } },
+    plan: 'use_power',
+    after: inMatch({
+      result: { power: 'RoadSpikes', input: 'track', used: 1, consumed: 1, remaining: 1, readBack: false },
+      board: { cash: 650, towers: [dart7()] },
+    }),
+    text: 'Used Road Spikes at (-80, 0) (as asked; the game did not confirm the point). 1 left.',
+  },
+  {
+    name: 'a Power placed like a Tower names the Tower the game placed',
+    before: { cash: 650, towers: [dart7()] },
+    tool: 'use_power',
+    args: { power: 'Energising Totem', at: { x: 130, y: 90 } },
+    plan: 'use_power',
+    after: inMatch({
+      result: { power: 'EnergisingTotem', input: 'placement', used: 1, consumed: 1, remaining: 2, towerId: 12, at: { x: 130, y: 90 } },
+      board: { cash: 650, towers: [dart7()] },
+    }),
+    text: 'Used Energising Totem: Tower #12 at (130, 90). 2 left.',
+  },
+  {
+    name: 'a Power the game used but left on the Profile says so',
+    before: { cash: 650, towers: [dart7()] },
+    tool: 'use_power',
+    args: { power: 'MonkeyBoost' },
+    plan: 'use_power',
+    after: inMatch({
+      result: { power: 'MonkeyBoost', input: 'instant', used: 1, consumed: 0, remaining: 3 },
+      board: { cash: 650, towers: [dart7()] },
+    }),
+    text: 'Used Monkey Boost. The game did not take it off the Profile (3 left).',
+  },
+  {
     name: 'nothing changed: only the outcome',
     before: { cash: 650, towers: [dart7()] },
     tool: 'set_speed',

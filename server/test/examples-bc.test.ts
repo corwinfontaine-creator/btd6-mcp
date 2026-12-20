@@ -126,7 +126,7 @@ describe('example (c): an Action attempted in a race', () => {
     fake.expect({ endpoint: 'observe', body: { lenses: ['screen'] }, reply: onScreen('main_menu') });
     const status = await h.client.callTool({ name: 'get_status', arguments: {} });
     expect(textOf(status)).toBe(
-      'On the main menu. try-unproven is on: Ability Targets not yet proven live are switched on for a live conformance run; delete <game>/UserData/btd6-mcp/try-unproven and restart the game to switch them off.',
+      'On the main menu. try-unproven is on: Ability Targets and Power input classes not yet proven live are switched on for a live conformance run; delete <game>/UserData/btd6-mcp/try-unproven and restart the game to switch them off.',
     );
     expect((status.structuredContent as { tryUnproven?: boolean }).tryUnproven).toBe(true);
   });
