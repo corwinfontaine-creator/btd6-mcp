@@ -94,8 +94,9 @@ public sealed partial class GameWorld
     public const string TryUnprovenFile = "try-unproven";
 
     /// <summary>
-    /// For the live conformance run only (<c>pnpm conformance:live targets</c>): the Ability Targets
-    /// that are built but not proven live are not degraded, so the run can prove them. Set at start
+    /// For the live conformance run only (<c>pnpm conformance:live targets</c> and <c>powers</c>): the
+    /// Ability Targets and Power input classes that are built but not proven live are not degraded,
+    /// so the run can prove them. Set at start
     /// when <c>&lt;game&gt;/UserData/btd6-mcp/try-unproven</c> exists. They still go only through the
     /// game's own input classes (the Player Path); what is unproven is whether they commit.
     /// Reported in <c>hello.tryUnproven</c>, so get_status says why they read ok.
@@ -263,16 +264,28 @@ public sealed partial class GameWorld
             }
             ci.OnValidPositionCursorUp(pos, true);
         }
-        if (im.inPlacementMode)
-        {
-            im.entityPositionWorld = pos;
-            im.lastValidPosition = new Il2CppSystem.Nullable<UVector2>();
-            im.TryPlace();
-        }
+        if (im.inPlacementMode) PlaceGhostAt(im, pos);
         if (im.inCustomMode)
             return _receipts.Rejected(Frame, RejectionReasons.InvalidTarget, "the game would not place there (its placement rules refused the point)");
         if (im.inPlacementMode) im.ExitPlacementMode();
         return null;
+    }
+
+    /// <summary>
+    /// The placement half of the click on the Placement Ghost, shared by the placement-family
+    /// Ability Targets, the Powers placed like a Tower, Insta Monkeys and Geraldo shop items
+    /// (research 10 §2.3): <c>TryPlace</c> places at <c>entityPositionWorld</c>, not the cursor, and
+    /// snaps to <c>lastValidPosition</c> (filled from the real pointer) when that is set, so the ghost
+    /// is put at the target and the snap cleared first. The game makes every check and every
+    /// callback; nothing else is called. The cursor is the caller's to set, so the Ability path
+    /// stays the one proven live (research 07: it sets <c>cursorPositionWorld</c> once, before the
+    /// input's own <c>CursorUp</c>).
+    /// </summary>
+    private static void PlaceGhostAt(InputManager im, UVector2 pos)
+    {
+        im.entityPositionWorld = pos;
+        im.lastValidPosition = new Il2CppSystem.Nullable<UVector2>();
+        im.TryPlace();
     }
 
     /// <summary>

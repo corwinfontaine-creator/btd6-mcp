@@ -8,7 +8,7 @@
       "description": "Power id or name, from get_profile."
     },
     "at": {
-      "description": "World Position, for Powers placed on the Map.",
+      "description": "World Position: a point on the Track for a Track Power, or where a placed Power (Energising Totem) stands. Leave out for Powers that take no position.",
       "type": "object",
       "properties": {
         "x": {
@@ -24,12 +24,6 @@
         "x",
         "y"
       ]
-    },
-    "onTower": {
-      "description": "Tower Id, for Powers applied to a Tower.",
-      "type": "integer",
-      "minimum": -9007199254740991,
-      "maximum": 9007199254740991
     }
   },
   "required": [

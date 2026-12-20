@@ -200,7 +200,7 @@ function errorText(call: Call, error: ErrorBody, env: Envelope, prev: BoardView 
       const parts: string[] = [];
       if (d.reason === 'cannot_afford') {
         parts.push(`Not enough Cash: it costs ${num(n(d.price) ?? 0)}, you have ${num(n(d.have) ?? 0)}.`);
-      } else if (d.reason === 'invalid_placement') {
+      } else if (d.reason === 'invalid_placement' && call.tool !== 'use_power') {
         const at = call.args.at as { x: number; y: number } | undefined;
         parts.push(`${spaced(s(call.args.towerType) ?? 'That Tower')} cannot stand at ${at ? pos(at) : 'that spot'}.`);
       } else if (d.refusedBy === 'mod') {
@@ -288,8 +288,23 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
     }
     case 'use_hero_panel':
       return [`Used ${spaced(s(result.control) ?? s(args.control) ?? 'the control')}${args.item ? ` (${spaced(String(args.item))})` : ''}.`];
-    case 'use_power':
-      return [`Used Power ${spaced(s(result.power) ?? s(args.power) ?? '')}.`];
+    case 'use_power': {
+      const name = spaced(s(result.power) ?? s(args.power) ?? 'the Power');
+      // Where it went, as the game read it back (the result); a point the mod could not read back
+      // (readBack: false) is the one asked for, marked unconfirmed.
+      const unconfirmed = result.readBack === false;
+      const point = (result.at ?? (unconfirmed ? args.at : undefined)) as { x: number; y: number } | undefined;
+      const placed = n(result.towerId);
+      const t = byId(placed);
+      const where = placed !== undefined ? `: ${t ? towerName(t) : `Tower #${placed}`}${point ? ` at ${pos(point)}` : ''}` : point ? ` at ${pos(point)}` : '';
+      const caveat = unconfirmed ? ' (as asked; the game did not confirm the point)' : '';
+      const left = n(result.remaining);
+      // The game takes a Power off the Profile itself, and some modes (Sandbox) may not.
+      const profile = result.consumed === 0 ? ` The game did not take it off the Profile${left !== undefined ? ` (${num(left)} left)` : ''}.` : left !== undefined ? ` ${num(left)} left.` : '';
+      // A Profile change the mod did not expect, reported with the use (never as a refusal).
+      const anomaly = s(result.anomaly) ? ` ${s(result.anomaly)}` : '';
+      return [`Used ${name}${where}${caveat}.${profile}${anomaly}`];
+    }
     case 'play_round':
     case 'wait_for': {
       const round = n(result.round) ?? b?.round;
@@ -425,7 +440,7 @@ export class Narrator {
     if (degraded.length > 0) parts.push(`Degraded: ${degraded.join('; ')}.`);
     if (hello.tryUnproven === true)
       parts.push(
-        'try-unproven is on: Ability Targets not yet proven live are switched on for a live conformance run; delete <game>/UserData/btd6-mcp/try-unproven and restart the game to switch them off.',
+        'try-unproven is on: Ability Targets and Power input classes not yet proven live are switched on for a live conformance run; delete <game>/UserData/btd6-mcp/try-unproven and restart the game to switch them off.',
       );
     if (env.board && env.match) this.boards.set(env.match.id, env.board);
     return {

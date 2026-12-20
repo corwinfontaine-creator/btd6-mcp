@@ -4,6 +4,7 @@
 //   pnpm build && pnpm conformance:live                      # the default walkthrough
 //   pnpm conformance:live abilities                          # Ability Targets (Overclock onto a Tower)
 //   pnpm conformance:live targets                            # every Ability Target kind, in a Sandbox Match
+//   pnpm conformance:live powers                             # each owned Power once, in a Logs Sandbox Match
 //   pnpm conformance:live call <tool> '<json args>'          # one tool call, for exploring
 //
 // The walkthrough needs the game on the main menu, a profile where BTD6_LIVE_MAP (default Monkey
@@ -31,12 +32,25 @@
 // when the game starts; without it their checks are skipped; get_status then says try-unproven is
 // on. Mega Mine (Monkey Meadow has no water),
 // Spirit Walk (a Hero) and Carpet Bomb (a Paragon) are out of its reach and reported as such.
+//
+// The powers walkthrough is opt-in too (research 10): it starts a BTD6_LIVE_POWERS_MAP (default
+// Logs) Easy Sandbox Match, reads the owned Power counts, and uses each owned Power once the way
+// its input class needs (no position; a point on the Track; a spot a Tower could stand on), with
+// the result read back. Before the good use of each Track or placed Power it makes a bad one (off
+// the Track, on the Track) that must be refused with nothing used. After every call it checks that
+// a plain place_tower still works (no power or placement mode left open) and that no owned count
+// went down: if one did, Sandbox spends the Profile's Powers, and the run stops at once. All three
+// Power input classes passed it on 58.2 (research 07); a class still in PowerInputs.Unproven stays
+// degraded unless <game>/UserData/btd6-mcp/try-unproven exists when the game starts, and its uses
+// are then skipped, which the run says. The real mouse must
+// rest over the map in the game window: the game primes a Power only then (research 10 H4).
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { type PowerInputClass, powerInputOf } from '../src/tools/powers.js';
 
 const server = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.js');
 
@@ -451,12 +465,156 @@ async function targets(client: Client): Promise<[number, number, number]> {
   return [passed, failed, skipped];
 }
 
+/** Owned Power counts, by Power id, as get_profile reads them. */
+async function powerCounts(client: Client): Promise<Record<string, number>> {
+  const r = await call(client, 'get_profile', { sections: ['inventory'] });
+  const list: Array<{ id: string; count: number }> = r.structuredContent?.data?.inventory?.powers ?? [];
+  return Object.fromEntries(list.map((p) => [p.id, p.count]));
+}
+
+/**
+ * Where the walkthrough uses each Power it knows, on Logs, where the points were tried; the input
+ * class comes from the server's table (src/tools/powers.ts).
+ */
+const POWER_POINTS: Record<string, { at?: Pt; bad?: Pt }> = {
+  MonkeyBoost: {},
+  CashDrop: {},
+  DartTime: {},
+  Thrive: {},
+  // Live, 58.2 (research 10 §5): on the Track on Logs. The bad point is grass (a Dart Monkey stands there).
+  RoadSpikes: { at: { x: -80, y: 0 }, bad: { x: 0, y: 40 } },
+  GlueTrap: { at: { x: 22, y: -40 }, bad: { x: 0, y: 40 } },
+  MoabMine: { at: { x: 77, y: 0 }, bad: { x: 0, y: 40 } },
+  CamoTrap: { at: { x: -50, y: -32 }, bad: { x: 0, y: 40 } },
+  // (130, 90) is land on Logs (research 10 §5); the bad point is the Track.
+  EnergisingTotem: { at: { x: 130, y: 90 }, bad: { x: -50, y: -32 } },
+};
+
+/** A Power the walkthrough knows: its input class and its points. */
+function powerPlan(id: string): { input: PowerInputClass; at?: Pt; bad?: Pt } | undefined {
+  const input = powerInputOf(id);
+  const points = POWER_POINTS[id];
+  return input && points ? { input, ...points } : undefined;
+}
+
+/** Checks the walkthrough makes for a bad target: refused, says nothing used, counts held, input free. */
+const BAD_CHECKS = 4;
+/** Checks for a use: used, (placement) read back, counts held, input free. */
+const useChecks = (input: PowerInputClass) => (input === 'placement' ? 4 : 3);
+
+/**
+ * The powers walkthrough (research 10): each owned Power once in a Sandbox Match, with read-back,
+ * a bad target refused with nothing used, and the owned counts checked after every call.
+ * Returns [passed, failed, skipped].
+ */
+async function powers(client: Client): Promise<[number, number, number]> {
+  let passed = 0, failed = 0, skipped = 0;
+  const check = (what: string, why: string | undefined) => {
+    if (why) { failed++; console.log(`  ✗ FAIL ${what}: ${why}`); } else { passed++; console.log(`  ✓ ${what}`); }
+  };
+  const step = async (tool: string, args: Record<string, unknown> = {}) => {
+    console.log(`\n▶ ${tool} ${JSON.stringify(args)}`);
+    const r = await call(client, tool, args);
+    console.log('  ' + text(r).replace(/\n/g, '\n  '));
+    return r;
+  };
+  const skip = (n: number, why: string) => { skipped += n; console.log(`\n  (skipped ${n}: ${why})`); };
+  const near = (p: any, q: any, d = 2) => !!p && !!q && Math.abs(p.x - q.x) <= d && Math.abs(p.y - q.y) <= d;
+  const map = process.env.BTD6_LIVE_POWERS_MAP ?? 'Logs';
+  if (map !== 'Logs') console.log(`  (the Track and land points are Logs's; on ${map} they may be wrong)`);
+  // Dart Monkeys for the "input is free" checks, away from where the Powers go.
+  const freeSpots: Pt[] = [{ x: -130, y: -90 }, { x: -130, y: 90 }, { x: 0, y: 100 }, { x: 130, y: -90 }, { x: -100, y: 60 }, { x: 60, y: 100 }, { x: -60, y: 100 }, { x: 100, y: -60 }];
+  let free = 0;
+  const inputFree = async (what: string) => {
+    const spot = await spotFor(client, 'Dart Monkey', freeSpots[free++ % freeSpots.length]!);
+    const r = await step('place_tower', { towerType: 'Dart Monkey', at: spot });
+    check(`place_tower works after ${what} (no power or placement mode left open)`, r.isError ? text(r) : undefined);
+  };
+
+  const before = await powerCounts(client);
+  console.log(`  owned before the Match: ${JSON.stringify(before)}`);
+  let start = await step('start_match', { map, difficulty: 'Easy', mode: 'Sandbox' });
+  if (start.isError && await answerModdedClient(client, start)) start = await step('start_match', { map, difficulty: 'Easy', mode: 'Sandbox' });
+  const intro = start.structuredContent?.error?.code === 'unexpected_popup' && !/Modded Client/.test(text(start)) ? start.structuredContent?.error?.details?.buttons?.[0] : undefined;
+  if (start.isError && intro) {
+    await step('dismiss_popup', { button: intro });
+    start = await step('get_match');
+  }
+  if (start.isError) {
+    console.log(`  (stopped: the Sandbox Match did not start; Sandbox must be unlocked on ${map}, Easy, and the Map have no saved Match)`);
+    return [passed, failed + 1, skipped + 1];
+  }
+  const inMatch = await powerCounts(client);
+  check('the owned counts are the same in the Match as on the menu', JSON.stringify(inMatch) === JSON.stringify(before) ? undefined : `${JSON.stringify(inMatch)}`);
+
+  /** False (and the run stops) when any owned count went down: Sandbox would then spend the Profile's Powers. */
+  const countsHeld = async (after: string) => {
+    const now = await powerCounts(client);
+    const dropped = Object.keys(before).filter((id) => (now[id] ?? 0) < (before[id] ?? 0));
+    check(`no owned count went down after ${after}`, dropped.length ? dropped.map((id) => `${id} ${before[id]} → ${now[id] ?? 0}`).join(', ') : undefined);
+    return dropped.length === 0;
+  };
+  const stop = async () => {
+    console.log('\n  STOPPED: Sandbox spent a Profile Power. Do not run live Power tests in Sandbox again until research 07 records why.');
+    await step('quit_to_menu');
+    return [passed, failed, skipped] as [number, number, number];
+  };
+
+  const owned = Object.keys(before).filter((id) => (before[id] ?? 0) > 0);
+  for (const id of owned) {
+    const how = powerPlan(id);
+    if (!how) {
+      skip(1, `${id}: this walkthrough does not know where it goes; try it with \`call use_power\``);
+      continue;
+    }
+    const degraded = `${id}: its input class ${how.input} is degraded; create try-unproven and restart the game to try it`;
+    // A bad target first: refused, nothing used, nothing left open.
+    if (how.bad) {
+      const bad = await step('use_power', { power: id, at: how.bad });
+      if (/unsupported|cannot use .* yet/.test(text(bad))) {
+        // The use below is skipped with it.
+        skip(BAD_CHECKS + useChecks(how.input), degraded);
+        continue;
+      }
+      check(`${id} at ${JSON.stringify(how.bad)} (${how.input === 'track' ? 'off the Track' : 'on the Track'}) is refused with invalid_placement`, bad.isError && /invalid_placement/.test(text(bad)) ? undefined : 'expected invalid_placement');
+      check(`${id}'s refusal says nothing was used`, /Nothing was used/.test(text(bad)) ? undefined : 'no "Nothing was used"');
+      if (!(await countsHeld(`the refused ${id}`))) return stop();
+      await inputFree(`a refused ${id}`);
+    }
+    const cash = (await call(client, 'get_match')).structuredContent?.board?.cash;
+    const at = how.input === 'placement' ? await spotFor(client, 'Dart Monkey', how.at!) : how.at;
+    const go = await step('use_power', at ? { power: id, at } : { power: id });
+    if (/unsupported|cannot use .* yet/.test(text(go))) {
+      skip(useChecks(how.input), degraded);
+      continue;
+    }
+    const res = go.structuredContent?.result;
+    check(`${id} is used (${how.input})`, go.isError ? text(go) : res?.used === 1 && res?.input === how.input ? undefined : `result ${JSON.stringify(res)}`);
+    if (!go.isError && how.input === 'placement') {
+      const t = (go.structuredContent?.board?.towers ?? []).find((x: any) => x.id === res?.towerId);
+      check(`${id}'s Tower stands where the game read it back`, t && near(t.at, res?.at) && near(res?.at, at) ? undefined : `towerId ${res?.towerId}, at ${JSON.stringify(res?.at)}, board ${JSON.stringify(t?.at)}`);
+    }
+    if (!go.isError && how.input === 'track') console.log(`  (readBack ${res?.readBack}: the point is not read back; look at the screenshot for it at ${JSON.stringify(at)})`);
+    if (!go.isError && id === 'CashDrop') {
+      const later = (await call(client, 'get_match')).structuredContent?.board?.cash;
+      console.log(`  (Cash ${cash} → ${later}: Cash Drop drops a crate to collect, so Cash may not change at once)`);
+    }
+    await step('screenshot');
+    if (!(await countsHeld(id))) return stop();
+    await inputFree(id);
+  }
+  await step('quit_to_menu');
+  const after = await powerCounts(client);
+  check('the owned counts after leaving are the ones before the Match', JSON.stringify(after) === JSON.stringify(before) ? undefined : `${JSON.stringify(after)}`);
+  return [passed, failed, skipped];
+}
+
 async function main() {
   const [mode, tool, json] = process.argv.slice(2);
   const client = await connect();
   try {
-    if (mode === 'abilities' || mode === 'targets') {
-      const [passed, failed, skipped] = await (mode === 'targets' ? targets : abilities)(client);
+    if (mode === 'abilities' || mode === 'targets' || mode === 'powers') {
+      const [passed, failed, skipped] = await (mode === 'targets' ? targets : mode === 'powers' ? powers : abilities)(client);
       console.log(`\n${mode}: ${passed} passed, ${failed} failed, ${skipped} skipped`);
       // Skipped steps verified nothing: the capability stays unverified, so the run does not pass.
       if (skipped > 0 && !failed) console.log('NOT PASSED: some steps were skipped; record them in research 07 as still unverified.');

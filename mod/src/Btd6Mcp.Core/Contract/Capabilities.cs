@@ -40,6 +40,12 @@ public static class CapabilityNames
     /// </summary>
     public static string PrimeAbility(string target) => "prim.PrimeAbility." + target;
 
+    /// <summary>
+    /// Using a Power of one input class through the game's own power or placement mode:
+    /// <c>prim.PrimePower.&lt;class&gt;</c> (<see cref="PowerInputClasses"/>).
+    /// </summary>
+    public static string PrimePower(string inputClass) => "prim.PrimePower." + inputClass;
+
     /// <summary>A shop's item and buy-button paths for one Purchase kind: <c>prim.PressButton.shop_&lt;kind&gt;</c>.</summary>
     public static string Shop(string kind) => "prim.PressButton.shop_" + kind;
 

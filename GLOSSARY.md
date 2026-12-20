@@ -140,8 +140,16 @@ _Avoid_: Level-up screen, rank-up popup
 A **Tower Type**, **Upgrade**, **Hero** or **Map** the **Profile** has made available. Anything not yet unlocked is still described, marked as locked.
 
 **Power**:
-A consumable item owned in the **Profile** and used once in a **Match** for an immediate effect.
-_Avoid_: Consumable, item, boost
+A consumable item owned in the **Profile** and used once in a **Match** for an immediate effect. How the player uses one depends on the **Power**: some take no position (Monkey Boost, Cash Drop, Dart Time: a click anywhere on the map), some go on the **Track** (Road Spikes, Glue Trap, MOAB Mine: a click on it), and some are placed like a **Tower** with a **Placement Ghost** (Energising Totem), and stand on the board as a **Tower** afterwards. The game decides whether a use takes it off the **Profile**; some modes (most likely Sandbox) do not.
+_Avoid_: Consumable, item, boost; "power tower" for the **Tower** a placed **Power** leaves
+
+**Power input class**:
+How the game's own UI takes a **Power**'s click, one of three: `instant` (no position), `track` (a point on the **Track**) or `placement` (a **Placement Ghost**, then a **Tower** on the board). `use_power` reports it as `input`, and each class is its own capability, `prim.PrimePower.<class>`. A **Power** the mod has not mapped is `other` and is never used.
+_Avoid_: Power kind, power type, gesture
+
+**Track Power**:
+A **Power** of the `track` **Power input class**: Road Spikes, Glue Trap, MOAB Mine, Camo Trap. The game takes it only at a point on the **Track**, and leaves no **Tower**.
+_Avoid_: Trap, track item
 
 **Insta Monkey**:
 A pre-upgraded **Tower** owned in the **Profile**, placed once in a **Match** at no **Cash** cost and then gone from the **Profile**.

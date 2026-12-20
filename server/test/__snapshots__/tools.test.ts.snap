@@ -544,7 +544,7 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "at": {
-          "description": "World Position, for Powers placed on the Map.",
+          "description": "World Position: a point on the Track for a Track Power, or where a placed Power (Energising Totem) stands. Leave out for Powers that take no position.",
           "properties": {
             "x": {
               "description": "World Position x: board units, origin at the centre of the Map, positive to the right.",
@@ -560,12 +560,6 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
             "y",
           ],
           "type": "object",
-        },
-        "onTower": {
-          "description": "Tower Id, for Powers applied to a Tower.",
-          "maximum": 9007199254740991,
-          "minimum": -9007199254740991,
-          "type": "integer",
         },
         "power": {
           "description": "Power id or name, from get_profile.",

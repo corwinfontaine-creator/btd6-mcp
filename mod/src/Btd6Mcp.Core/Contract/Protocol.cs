@@ -7,8 +7,8 @@ namespace Btd6Mcp.Core.Contract;
 public static class ProtocolInfo
 {
     public const int Major = 1;
-    public const int Minor = 9;
-    public const string Version = "1.9";
+    public const int Minor = 10;
+    public const string Version = "1.10";
     public const string PathPrefix = "/v1/";
     public const string VersionHeader = "X-Btd6Mcp-Protocol";
     public const int DefaultPort = 7643;
@@ -46,7 +46,8 @@ public sealed record PlanInfo(string Name, PlanKind Kind);
 /// <summary>The <c>hello</c> reply (not an envelope).</summary>
 /// <param name="Capabilities">Capability name (for example "lens.hero", "prim.Prime.shop_item") to its state.</param>
 /// <param name="TryUnproven">True when the mod's <c>try-unproven</c> switch is on, so the Ability
-/// Targets that have not run live (<c>AbilityInputs.Unproven</c>) report ok; absent otherwise.</param>
+/// Targets and Power input classes that have not run live (<c>AbilityInputs.Unproven</c>,
+/// <c>PowerInputs.Unproven</c>) report ok; absent otherwise.</param>
 public sealed record HelloView(
     string Protocol,
     string Mod,
