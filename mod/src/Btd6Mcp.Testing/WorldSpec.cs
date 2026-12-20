@@ -94,6 +94,12 @@ public sealed class WorldSpec
     /// <summary>Capabilities Probe reports as degraded, with the reason.</summary>
     public Dictionary<string, string> Degraded { get; set; } = new();
 
+    /// <summary>
+    /// Capabilities FakeWorld degrades by default, as GameWorld does, that this world turns on: a
+    /// belief about a game build in which they work (for example <c>prim.PrimeAbility.position</c>).
+    /// </summary>
+    public List<string> Enabled { get; set; } = new();
+
     public double DefeatContinuePrice { get; set; } = 50;
     public int DefeatContinueLives { get; set; } = 1;
     public double SellRate { get; set; } = 0.7;

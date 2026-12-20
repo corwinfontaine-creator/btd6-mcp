@@ -511,6 +511,8 @@ public sealed class FakeWorld : IGameWorld
                 if (!inMatch || !_towers.TryGetValue(aa.TowerId, out var t)) return No(RejectionReasons.Other, "no such tower");
                 var a = AbilitiesOf(t).FirstOrDefault(x => x.Id == aa.Ability);
                 if (a is null) return No(RejectionReasons.Other, "no such ability");
+                // Like GameWorld: a targeted Ability goes through PrimeAbility, its own button.
+                if (a.Target != AbilityTargets.None) return No(RejectionReasons.Other, "needs an Ability Target");
                 if (t.Cooldown.TryGetValue(a.Id, out var cd) && cd > 0) return No(RejectionReasons.NotReady);
                 t.Cooldown[a.Id] = a.CooldownSec;
                 _journal.Append(GameEvents.AbilityCast, m!.Round0 + 1, new JsonObject { ["tower"] = t.Id, ["ability"] = a.Id });
@@ -994,15 +996,22 @@ public sealed class FakeWorld : IGameWorld
     // ---------------- Probe ----------------
 
     /// <summary>
-    /// What GameWorld always degrades, whatever the spec: the skin buttons are not pinned live
-    /// (research 07, "The hero select Screen"). A spec's <c>degraded</c> adds to these.
+    /// What GameWorld degrades whatever the build, with its reasons: the skin buttons are not pinned
+    /// live (research 07, "The hero select Screen"), and position and tower-then-position Ability
+    /// Targets have not run live or are not mapped. A spec's <c>degraded</c> adds to these, and its
+    /// <c>enabled</c> turns them on.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> AlwaysDegraded = new Dictionary<string, string>
+    private static readonly IReadOnlyDictionary<string, string> DefaultDegraded = new Dictionary<string, string>
     {
         [CapabilityNames.HeroSkin] = "the hero select Screen's skin buttons are not pinned from a primary source or a live run; research 07, Menu names",
+        [CapabilityNames.PrimeAbility(AbilityTargets.Position)] =
+            "position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same CursorUp but have not run live; research 07",
+        [CapabilityNames.PrimeAbility(AbilityTargets.Other)] =
+            "tower-then-position and multi-point Ability Targets (RedeployInput, AmbushTechInput, SelectMultiPointInput, ParagonCarpetBombSelectMultiPoint, unknown classes) are not mapped",
     };
 
-    public Capabilities Probe() => new(AlwaysDegraded.Concat(_spec.Degraded.Where(kv => !AlwaysDegraded.ContainsKey(kv.Key)))
+    public Capabilities Probe() => new(DefaultDegraded.Where(kv => !_spec.Enabled.Contains(kv.Key))
+        .Concat(_spec.Degraded.Where(kv => !DefaultDegraded.ContainsKey(kv.Key)))
         .ToDictionary(kv => kv.Key, kv => CapabilityStatus.Degraded(kv.Value)));
 
     // ---------------- scenario world operations ----------------

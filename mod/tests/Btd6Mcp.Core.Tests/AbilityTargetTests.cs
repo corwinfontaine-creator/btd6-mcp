@@ -138,4 +138,132 @@ public class AbilityTargetTests
         Assert.True((bool)Ability(rig, 1)["ready"]!);
         Assert.True(rig.Run("place_tower", """{"towerType":"Druid","at":{"x":0,"y":-100}}""").Ok);
     }
+
+    [Theory]
+    [InlineData("""{"tower":5,"onTower":2}""")]
+    [InlineData("""{"tower":5,"at":{"x":0,"y":0}}""")]
+    public void An_untargeted_ability_given_a_target_is_refused_with_nothing_pressed(string args)
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", args);
+
+        Assert.Equal("rejected_by_game", r.ErrorCode);
+        Assert.Contains("Artillery Bombardment takes no target.", (string?)r.Body["error"]!["message"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void An_untargeted_ability_still_only_presses_activate_ability()
+    {
+        var rig = Rig();
+
+        Assert.True(rig.Run("use_ability", """{"tower":5}""").Ok);
+        Assert.Equal(new[] { "ActivateAbility" }, rig.World.Actuated.Select(p => p.GetType().Name));
+    }
+
+    [Fact]
+    public void A_position_target_is_unsupported_until_a_live_run_proves_it()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":6,"at":{"x":0,"y":-100}}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Equal("prim.PrimeAbility.position", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Contains("have not run live", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    private static CoreRig PositionOn()
+    {
+        var spec = WorldSpec.Parse(World);
+        spec.Enabled.Add("prim.PrimeAbility.position");
+        return new CoreRig(spec);
+    }
+
+    [Fact]
+    public void A_position_target_once_enabled_is_pressed_then_clicked_at_the_spot()
+    {
+        var rig = PositionOn();
+
+        var r = rig.Run("use_ability", """{"tower":6,"at":{"x":0,"y":-100}}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal("""{"x":0,"y":-100}""", r.Result!["at"]!.ToJsonString());
+        Assert.Collection(rig.World.Actuated,
+            p => Assert.Equal(new Primitive.PrimeAbility(6, "Darkshift", AbilityTargets.Position), p),
+            p => Assert.Equal(new Primitive.Commit(new WorldPosition(0, -100)), p));
+    }
+
+    [Theory]
+    [InlineData("""{"tower":6,"onTower":2}""")]
+    [InlineData("""{"tower":6}""")]
+    public void A_position_target_needs_at_and_not_a_tower(string args)
+    {
+        var rig = PositionOn();
+
+        var r = rig.Run("use_ability", args);
+
+        Assert.Equal("rejected_by_game", r.ErrorCode);
+        Assert.Contains("Darkshift needs a position: pass at.", (string?)r.Body["error"]!["message"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void A_tower_then_position_target_is_unsupported()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":7,"onTower":2}""");
+
+        Assert.Equal("unsupported", r.ErrorCode);
+        Assert.Equal("prim.PrimeAbility.other", (string?)r.Body["error"]!["details"]!["capability"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void Degrading_tower_targets_leaves_untargeted_abilities_working()
+    {
+        var rig = new CoreRig(World, new() { ["prim.PrimeAbility.tower"] = "AbilityButton.CheckAndActivateAbility not found" });
+
+        var overclock = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.Equal("unsupported", overclock.ErrorCode);
+        Assert.Equal("prim.PrimeAbility.tower", (string?)overclock.Body["error"]!["details"]!["capability"]);
+        Assert.True(rig.Run("use_ability", """{"tower":5}""").Ok);
+    }
+
+    [Fact]
+    public void Degrading_untargeted_abilities_leaves_overclock_working()
+    {
+        var rig = new CoreRig(World, new() { ["prim.ActivateAbility"] = "ActivateAbility not found" });
+
+        Assert.True(rig.Run("use_ability", """{"tower":1,"onTower":2}""").Ok);
+        Assert.Equal("unsupported", rig.Run("use_ability", """{"tower":5}""").ErrorCode);
+    }
+
+    [Fact]
+    public void Overclock_cooling_down_is_not_ready_with_nothing_pressed()
+    {
+        var rig = Rig();
+        Assert.True(rig.Run("use_ability", """{"tower":1,"onTower":2}""").Ok);
+        rig.World.Actuated.Clear();
+
+        var again = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.Equal("not_ready", (string?)again.Body["error"]!["details"]!["reason"]);
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void In_a_flaggable_mode_overclock_presses_nothing()
+    {
+        var rig = new CoreRig(World.Replace("\"flaggable\": false", "\"flaggable\": true"));
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":2}""");
+
+        Assert.Equal("refused_flaggable_mode", r.ErrorCode);
+        Assert.Empty(rig.World.ActuatedActions);
+    }
 }

@@ -302,8 +302,8 @@ internal static class MatchPlans
         var receipt = new Ref<Receipt>();
         if (a.Target == AbilityTargets.None)
         {
-            if (at is not null)
-                throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
+            if (at is not null || onTower is not null)
+                throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} takes no target.");
             ctx.Require(ProbeName(nameof(Primitive.ActivateAbility)));
             foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.ActivateAbility(id, a.Id)), receipt)) yield return s;
             if (receipt.Value!.Status == ReceiptStatus.Rejected)
@@ -312,7 +312,11 @@ internal static class MatchPlans
             yield break;
         }
 
+        if (a.Target != AbilityTargets.Tower && a.Target != AbilityTargets.Position)
+            throw new PlanFailedException(Errors.Unsupported(CapabilityNames.PrimeAbility(AbilityTargets.Other), ctx.World.Probe()));
         ctx.Require(CapabilityNames.PrimeAbility(a.Target));
+        if (a.Target == AbilityTargets.Position && (onTower is not null || at is null))
+            throw Errors.Rejected(RejectionReasons.Other, $"{a.Name} needs a position: pass at.");
         if (a.Target == AbilityTargets.Tower && onTower is null && at is null)
             throw Errors.Rejected(RejectionReasons.Other,
                 $"{a.Name} needs a Tower: pass onTower" + (a.ValidTargets is { Count: > 0 } v ? $" (valid: {string.Join(", ", v.Select(t => "#" + t))})." : "."),
