@@ -54,21 +54,25 @@ public static class PowerInputs
     /// </summary>
     public const int PrimeFrames = 60;
 
-    /// <summary>Power id to its input class. Any other id is <see cref="PowerInputClasses.Other"/>.</summary>
+    /// <summary>
+    /// Power id to its input class. Any other id is <see cref="PowerInputClasses.Other"/>. The server
+    /// words its text from its own copy, <c>server/src/tools/powers.ts</c>: change both together.
+    /// </summary>
     public static readonly IReadOnlyDictionary<string, string> Known = new Dictionary<string, string>
     {
         // Research 10 §3: PowerModel.tower null, not a TrackPower.
         ["MonkeyBoost"] = PowerInputClasses.Instant,
         ["CashDrop"] = PowerInputClasses.Instant,
         ["DartTime"] = PowerInputClasses.Instant,
+        // From the export, not checked against 58.2 (not owned, so not in research 10 §3).
         ["Thrive"] = PowerInputClasses.Instant,
         ["SuperMonkeyStorm"] = PowerInputClasses.Instant,
-        // Research 10 §3: Simulation.Powers.TrackPower (RoadSpikes, GlueTrap, MoabMine; CamoTrap from the export).
+        // Research 10 §3: Simulation.Powers.TrackPower (RoadSpikes, GlueTrap, MoabMine; CamoTrap from the export, not checked).
         ["RoadSpikes"] = PowerInputClasses.Track,
         ["GlueTrap"] = PowerInputClasses.Track,
         ["MoabMine"] = PowerInputClasses.Track,
         ["CamoTrap"] = PowerInputClasses.Track,
-        // Research 10 §3: PowerModel.tower set (EnergisingTotem; the others from the export).
+        // Research 10 §3: PowerModel.tower set (EnergisingTotem; the others from the export, not checked).
         ["EnergisingTotem"] = PowerInputClasses.Placement,
         ["BananaFarmer"] = PowerInputClasses.Placement,
         ["TechBot"] = PowerInputClasses.Placement,

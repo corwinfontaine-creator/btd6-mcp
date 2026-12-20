@@ -155,3 +155,11 @@ On `fix/powers`, protocol 1.10. Nothing below is proven live; `pnpm conformance:
 - **H3, accounting.** Acceptance no longer needs the Profile to drop: GameWorld accepts on the Match's own `PowerInventory.GetPowerInventoryCount`/`Remaining`, the Profile's count, or (placement) a new Tower; `use_power` reports `consumed: 0` or `1`. FakeWorld believes Sandbox leaves the Profile as it was.
 - **H4, priming.** A prime that does not take within 60 frames is cleared with `ExitPowerMode` (which clears `powerButton` and `powerModel`, High) and refused `ui_changed`, naming the pointer; `CancelPrime` clears a stored Power too.
 - **H5** is not modelled: an instant Power refused between Rounds answers `rejected_by_game`/`other` with the mode closed.
+
+### 8.1 After review (still not run live)
+
+- **Prime wait.** `use_power` waits on the Power prime past `PowerInputs.PrimeFrames` (60), so a prime that does not take answers `ui_changed`, not `wait_timeout`. GameWorld's pending check acts only on the prime it was opened for, so a stale one cannot clear a later prime.
+- **Refusal causes.** A Power refused with the mode kept open and the Match's own `GetPowerInventoryRemaining` at none is `other`, not "not on the Track" (§2.2 step 3). `Simulation.GetPowerInventory` is probed with the Power capabilities; when it cannot be read and the Profile did not move, the refusal says the use is unknown, and `use_power` says "Nothing was used" only for `invalid_placement`, `ui_changed` and `none_owned`.
+- **Placed Powers.** Accepted only on a new Tower of the Power's own `TowerModel` (by name or base id): `GetAllTowers` also lists sub-towers. Refused at once when `TryPlace` left power mode open, read the way `PlaceGhost` reads an Ability's custom mode (Medium: that `TryPlace` leaves power mode on success, §2.3, is a static reading).
+- **`PlaceGhostAt`** no longer sets `cursorPositionWorld`; each caller does, so the Ability path proven live (research 07) is unchanged. The Insta Monkey and Geraldo shop item commit now go through it too (they had set only the cursor, §2.3).
+- **Profile anomaly.** A Power the game used while the Profile moved by more than one is a success with `anomaly`, not a refusal that would invite a retry.

@@ -206,29 +206,16 @@ public sealed partial class GameWorld
     /// within <see cref="PrimeFrames"/>, the stored Power is cleared with the game's own
     /// <c>ExitPowerMode</c> (which clears <c>powerButton</c> and <c>powerModel</c>), so a later move of
     /// the pointer onto the map cannot open the mode with no Plan to close it.
-    /// <para>
-    /// The check runs on every Observe while its receipt is pending, so it acts only on the prime it
-    /// was opened for (<paramref name="mine"/>): once that prime was cancelled or replaced, it
-    /// closes its receipt and touches neither <c>_primed</c> nor the game's mode, which belong to a later prime.
-    /// </para>
     /// </summary>
-    private ReceiptBook.Settle UntilPowerPrimed(PrimeInfo mine, bool placement) => (pending, frames) =>
-    {
-        if (!ReferenceEquals(_primed, mine))
-            return pending with { Status = ReceiptStatus.Rejected, Reason = RejectionReasons.Other, Raw = "the prime was cancelled or replaced" };
-        var im = CurrentInput();
-        if (im != null && im.inPowerMode && (!placement || im.inPlacementMode))
-            return pending with { Status = ReceiptStatus.Accepted };
-        if (frames <= PrimeFrames) return null;
-        _primed = null;
-        if (im != null && (im.inPowerMode || im.powerModel != null)) im.CancelAllPlacementActions();
-        if (im != null && im.powerModel != null) im.ExitPowerMode();
-        return pending with
+    private ReceiptBook.Settle UntilPowerPrimed(PrimeInfo mine, bool placement) => UntilPrimed(
+        m => m.inPowerMode && (!placement || m.inPlacementMode),
+        mine,
+        im =>
         {
-            Status = ReceiptStatus.Rejected, Reason = RejectionReasons.UiChanged,
-            Raw = "the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu",
-        };
-    };
+            if (im != null && (im.inPowerMode || im.powerModel != null)) im.CancelAllPlacementActions();
+            if (im != null && im.powerModel != null) im.ExitPowerMode();
+            return "the game did not enter its power mode: it does so only while the pointer is over the map, outside the Powers menu";
+        });
 
     private Receipt PrimeInsta(InputManager im, string item)
     {
@@ -273,12 +260,28 @@ public sealed partial class GameWorld
         return _receipts.Open(Frame, UntilPrimed(m => m.inGeraldoShopItemMode));
     }
 
-    private static ReceiptBook.Settle UntilPrimed(Func<InputManager, bool> primed) => (pending, frames) =>
-        CurrentInput() is { } im && primed(im)
-            ? pending with { Status = ReceiptStatus.Accepted }
-            : frames > PrimeFrames
-                ? pending with { Status = ReceiptStatus.Rejected, Reason = RejectionReasons.UiChanged, Raw = "the game did not enter its input mode" }
-                : null;
+    /// <summary>
+    /// Accepted once the game entered the input mode <paramref name="primed"/> reads; refused
+    /// <c>ui_changed</c> after <see cref="PrimeFrames"/>, once <paramref name="onTimeout"/> (when given)
+    /// cleared what the game stored and said why.
+    /// <para>
+    /// The check runs on every Observe while its receipt is pending. Given <paramref name="mine"/>,
+    /// it acts only on that prime: once it was cancelled or replaced, it closes its receipt and
+    /// touches neither <c>_primed</c> nor the game's mode, which belong to a later prime.
+    /// </para>
+    /// </summary>
+    private ReceiptBook.Settle UntilPrimed(Func<InputManager, bool> primed, PrimeInfo? mine = null, Func<InputManager?, string>? onTimeout = null) => (pending, frames) =>
+    {
+        if (mine != null && !ReferenceEquals(_primed, mine))
+            return pending with { Status = ReceiptStatus.Rejected, Reason = RejectionReasons.Other, Raw = "the prime was cancelled or replaced" };
+        var im = CurrentInput();
+        if (im != null && primed(im)) return pending with { Status = ReceiptStatus.Accepted };
+        if (frames <= PrimeFrames) return null;
+        if (onTimeout == null)
+            return pending with { Status = ReceiptStatus.Rejected, Reason = RejectionReasons.UiChanged, Raw = "the game did not enter its input mode" };
+        _primed = null;
+        return pending with { Status = ReceiptStatus.Rejected, Reason = RejectionReasons.UiChanged, Raw = onTimeout(im) };
+    };
 
     /// <summary>
     /// Commit the open prime where the player would click: the cursor's world position is set to

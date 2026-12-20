@@ -3,6 +3,7 @@
  * mod reports facts; only the server knows tool names.
  */
 import type { ScreenView } from '../protocol/types.js';
+import { powerNames } from '../tools/powers.js';
 import { num, place, pos } from './words.js';
 
 export interface HintError {
@@ -56,7 +57,7 @@ function rejected(details: Record<string, unknown>, tool: string): string {
     case 'invalid_placement': {
       if (tool === 'use_power')
         return details.input === 'track'
-          ? 'Road Spikes, Glue Trap, MOAB Mine and Camo Trap go on the Track; get_map shows where it runs.'
+          ? `${powerNames('track')} go on the Track; get_map shows where it runs.`
           : 'Pick a spot a Tower could stand on: check_placement helps.';
       const nearest = list(details.nearest) as Array<{ x: number; y: number }>;
       if (nearest.length > 0) return `Retry ${tool} at one of these: ${nearest.map(pos).join(', ')}.`;

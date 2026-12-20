@@ -49,6 +49,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { type PowerInputClass, powerInputOf } from '../src/tools/powers.js';
 
 const server = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.js');
 
@@ -470,20 +471,35 @@ async function powerCounts(client: Client): Promise<Record<string, number>> {
   return Object.fromEntries(list.map((p) => [p.id, p.count]));
 }
 
-/** How the walkthrough uses each Power it knows (research 10 §3); points are for Logs, where they were tried. */
-const POWERS: Record<string, { input: 'instant' | 'track' | 'placement'; at?: Pt; bad?: Pt }> = {
-  MonkeyBoost: { input: 'instant' },
-  CashDrop: { input: 'instant' },
-  DartTime: { input: 'instant' },
-  Thrive: { input: 'instant' },
+/**
+ * Where the walkthrough uses each Power it knows, on Logs, where the points were tried; the input
+ * class comes from the server's table (src/tools/powers.ts).
+ */
+const POWER_POINTS: Record<string, { at?: Pt; bad?: Pt }> = {
+  MonkeyBoost: {},
+  CashDrop: {},
+  DartTime: {},
+  Thrive: {},
   // Live, 58.2 (research 10 §5): on the Track on Logs. The bad point is grass (a Dart Monkey stands there).
-  RoadSpikes: { input: 'track', at: { x: -80, y: 0 }, bad: { x: 0, y: 40 } },
-  GlueTrap: { input: 'track', at: { x: 22, y: -40 }, bad: { x: 0, y: 40 } },
-  MoabMine: { input: 'track', at: { x: 77, y: 0 }, bad: { x: 0, y: 40 } },
-  CamoTrap: { input: 'track', at: { x: -50, y: -32 }, bad: { x: 0, y: 40 } },
+  RoadSpikes: { at: { x: -80, y: 0 }, bad: { x: 0, y: 40 } },
+  GlueTrap: { at: { x: 22, y: -40 }, bad: { x: 0, y: 40 } },
+  MoabMine: { at: { x: 77, y: 0 }, bad: { x: 0, y: 40 } },
+  CamoTrap: { at: { x: -50, y: -32 }, bad: { x: 0, y: 40 } },
   // (130, 90) is land on Logs (research 10 §5); the bad point is the Track.
-  EnergisingTotem: { input: 'placement', at: { x: 130, y: 90 }, bad: { x: -50, y: -32 } },
+  EnergisingTotem: { at: { x: 130, y: 90 }, bad: { x: -50, y: -32 } },
 };
+
+/** A Power the walkthrough knows: its input class and its points. */
+function powerPlan(id: string): { input: PowerInputClass; at?: Pt; bad?: Pt } | undefined {
+  const input = powerInputOf(id);
+  const points = POWER_POINTS[id];
+  return input && points ? { input, ...points } : undefined;
+}
+
+/** Checks the walkthrough makes for a bad target: refused, says nothing used, counts held, input free. */
+const BAD_CHECKS = 4;
+/** Checks for a use: used, (placement) read back, counts held, input free. */
+const useChecks = (input: PowerInputClass) => (input === 'placement' ? 4 : 3);
 
 /**
  * The powers walkthrough (research 10): each owned Power once in a Sandbox Match, with read-back,
@@ -501,6 +517,7 @@ async function powers(client: Client): Promise<[number, number, number]> {
     console.log('  ' + text(r).replace(/\n/g, '\n  '));
     return r;
   };
+  const skip = (n: number, why: string) => { skipped += n; console.log(`\n  (skipped ${n}: ${why})`); };
   const near = (p: any, q: any, d = 2) => !!p && !!q && Math.abs(p.x - q.x) <= d && Math.abs(p.y - q.y) <= d;
   const map = process.env.BTD6_LIVE_POWERS_MAP ?? 'Logs';
   if (map !== 'Logs') console.log(`  (the Track and land points are Logs's; on ${map} they may be wrong)`);
@@ -544,18 +561,18 @@ async function powers(client: Client): Promise<[number, number, number]> {
 
   const owned = Object.keys(before).filter((id) => (before[id] ?? 0) > 0);
   for (const id of owned) {
-    const how = POWERS[id];
+    const how = powerPlan(id);
     if (!how) {
-      skipped++;
-      console.log(`\n  (skipped ${id}: this walkthrough does not know where it goes; try it with \`call use_power\`)`);
+      skip(1, `${id}: this walkthrough does not know where it goes; try it with \`call use_power\``);
       continue;
     }
+    const degraded = `${id}: its input class ${how.input} is degraded; create try-unproven and restart the game to try it`;
     // A bad target first: refused, nothing used, nothing left open.
     if (how.bad) {
       const bad = await step('use_power', { power: id, at: how.bad });
       if (/unsupported|cannot use .* yet/.test(text(bad))) {
-        skipped += 4;
-        console.log(`  (skipped ${id}: its input class ${how.input} is degraded; create try-unproven and restart the game to try it)`);
+        // The use below is skipped with it.
+        skip(BAD_CHECKS + useChecks(how.input), degraded);
         continue;
       }
       check(`${id} at ${JSON.stringify(how.bad)} (${how.input === 'track' ? 'off the Track' : 'on the Track'}) is refused with invalid_placement`, bad.isError && /invalid_placement/.test(text(bad)) ? undefined : 'expected invalid_placement');
@@ -567,8 +584,7 @@ async function powers(client: Client): Promise<[number, number, number]> {
     const at = how.input === 'placement' ? await spotFor(client, 'Dart Monkey', how.at!) : how.at;
     const go = await step('use_power', at ? { power: id, at } : { power: id });
     if (/unsupported|cannot use .* yet/.test(text(go))) {
-      skipped += 3;
-      console.log(`  (skipped ${id}: its input class ${how.input} is degraded; create try-unproven and restart the game to try it)`);
+      skip(useChecks(how.input), degraded);
       continue;
     }
     const res = go.structuredContent?.result;
