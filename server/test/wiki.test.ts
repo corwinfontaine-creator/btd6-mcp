@@ -59,6 +59,16 @@ const MEADOW = [
   '',
 ].join('\n');
 
+describe('search_wiki with no matches', () => {
+  it('says so and suggests other words', async () => {
+    h = await connect({ wiki: new FixtureWiki(PAGES) });
+    const result = await h.client.callTool({ name: 'search_wiki', arguments: { query: 'zebra' } });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toBe(`No Bloons Wiki pages match "zebra". Try other words, such as a Map, Tower Type or Mode name.\n${NOTICE}`);
+    expect(result.structuredContent).toMatchObject({ ok: true, pages: [] });
+  });
+});
+
 describe('read_wiki over FixtureWiki', () => {
   it('without a section, gives the lead text and the numbered sections', async () => {
     h = await connect({ wiki: new FixtureWiki({ 'Monkey Meadow/Strategies': MEADOW }) });

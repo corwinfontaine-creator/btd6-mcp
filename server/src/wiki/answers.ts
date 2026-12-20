@@ -18,7 +18,7 @@ export interface WikiAnswer {
 function findSection(outline: WikiOutline, asked: number | string): WikiSection | undefined {
   const index = typeof asked === 'number' ? asked : /^\d+$/.test(asked.trim()) ? Number(asked.trim()) : undefined;
   if (index !== undefined) return outline.sections.find((s) => s.index === index);
-  const heading = asked.trim().toLowerCase();
+  const heading = String(asked).trim().toLowerCase();
   return outline.sections.find((s) => s.heading.toLowerCase() === heading);
 }
 
@@ -122,6 +122,10 @@ export async function searchWiki(wiki: Wiki, input: Record<string, unknown>): Pr
     pages = await wiki.search(query, limit);
   } catch (error) {
     return failed(error);
+  }
+  if (pages.length === 0) {
+    const text = `No Bloons Wiki pages match "${query}". Try other words, such as a Map, Tower Type or Mode name.\n${NOTICE}`;
+    return { text, structured: { ok: true, query, pages, attribution: ATTRIBUTION }, isError: false };
   }
   const lines = pages.map((p, i) => `${i + 1}. ${p.title}: ${p.url}${p.snippet ? ` (${p.snippet})` : ''}`);
   const text = [`Bloons Wiki pages for "${query}":`, ...lines, 'Read one with read_wiki.', NOTICE].join('\n');
