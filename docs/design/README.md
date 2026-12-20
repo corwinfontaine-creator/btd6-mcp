@@ -145,7 +145,7 @@ HTTP status covers transport and protocol only: `401 unauthorized`, `400 bad_req
 | `busy` | An exclusive Action or Purchase Plan is running | `ticket`, `plan` | yes |
 | `refused_flaggable_mode` | ActionGate (ADR 0005) | `mode`, `readsAllowed: true` | no |
 | `unknown_name` | NameResolver found none or several | `kind`, `suggestions[]` | no |
-| `rejected_by_game` | The game's own check said no on the **Player Path** | `reason ∈ cannot_afford \| invalid_placement \| locked \| not_ready \| none_owned \| tower_limit \| tier_blocked \| ui_changed \| other`, plus `price`/`have`, `nearest[]` (placement), `reachedTiers` (upgrade), `raw` | no |
+| `rejected_by_game` | The game's own check said no on the **Player Path** | `reason ∈ cannot_afford \| invalid_placement \| locked \| not_ready \| none_owned \| tower_limit \| tier_blocked \| tier5_taken \| ui_changed \| other`, plus `price`/`have`, `nearest[]` (placement), `reachedTiers` and `heldBy` (upgrade; `heldBy` is the Tower holding a taken Tier 5), `raw` | no |
 | `confirmation_required` | Purchase phase 1: the normal first answer. Also `press_popup` on an **Account Decision** without `userDecision: true`: ask the user which button, then call again | `quote: {quoteId, item, price, currency, balance, balanceAfter, expiresInSec}`; or `{title, buttons[], reason: "account_decision"}` | no |
 | `quote_expired` / `price_changed` | Phase 2 found an old quote or a different price; nothing bought | `quote` (a fresh one) | no |
 | `save_exists` | `start_match` on a **Map** with a saved **Match** and `onSave: "refuse"` | `map`, `round` | no |

@@ -71,7 +71,7 @@ One of a **Tower Type**'s three upgrade lines (top, middle, bottom), each with f
 _Avoid_: Branch, lane, crosspath (a crosspath is a combination of paths)
 
 **Tier**:
-How far a **Tower** has been upgraded along one **Upgrade Path**, from 0 to 5. A **Tower**'s tiers are written top-middle-bottom, as in 2-0-4.
+How far a **Tower** has been upgraded along one **Upgrade Path**, from 0 to 5. A **Tower**'s tiers are written top-middle-bottom, as in 2-0-4. In a **Match**, only one **Tower** of each **Tower Type** may reach Tier 5 on each **Upgrade Path**: a second one is refused as taken (`tier5_taken`), not as locked.
 _Avoid_: Level (reserved for **Heroes**)
 
 **Paragon**:

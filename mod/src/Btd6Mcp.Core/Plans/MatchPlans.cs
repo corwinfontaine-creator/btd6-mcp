@@ -154,9 +154,15 @@ internal static class MatchPlans
             var pv = d.Paths.First(x => x.Path == path);
             var cash = ctx.Board().Cash;
             if (!pv.Allowed)
+            {
+                var details = new JsonObject { ["price"] = pv.NextPrice, ["have"] = cash, ["reachedTiers"] = d.Tiers, ["spent"] = spent, ["path"] = path };
+                if (pv.HeldBy is { } holder) details["heldBy"] = holder;
                 throw Errors.Rejected(pv.Reason ?? RejectionReasons.Other,
-                    $"Stopped at {d.Tiers}: the next {PathName(path)} Tier is not available ({pv.Reason}).",
-                    new JsonObject { ["price"] = pv.NextPrice, ["have"] = cash, ["reachedTiers"] = d.Tiers, ["spent"] = spent, ["path"] = path });
+                    pv.HeldBy is { } by
+                        ? $"Stopped at {d.Tiers}: only one {pv.NextName ?? $"{PathName(path)} Tier 5"} per Match, and Tower #{by} has it."
+                        : $"Stopped at {d.Tiers}: the next {PathName(path)} Tier is not available ({pv.Reason}).",
+                    details);
+            }
             var receipt = new Ref<Receipt>();
             foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Upgrade(id, path)), receipt)) yield return s;
             if (receipt.Value!.Status == ReceiptStatus.Rejected)

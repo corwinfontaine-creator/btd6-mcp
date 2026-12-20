@@ -55,6 +55,34 @@ describe('read tools', () => {
     expect(result.structuredContent).toMatchObject({ data: { tower: { id: 7 } } });
   });
 
+  it('get_tower names the Tower holding a taken Tier 5 instead of calling it locked', async () => {
+    await start();
+    fake.expect({
+      endpoint: 'observe',
+      reply: withData(inMatch(), {
+        tower: {
+          id: 2,
+          type: 'BombShooter',
+          tiers: '0-4-0',
+          at: { x: 40, y: 20 },
+          targeting: 'First',
+          targetingOptions: ['First'],
+          paths: [
+            { path: 0, tier: 0, nextName: 'Bigger Bombs', nextPrice: 380, allowed: true },
+            { path: 1, tier: 4, nextName: 'MOAB Eliminator', nextPrice: 28080, allowed: false, reason: 'tier5_taken', heldBy: 1 },
+            { path: 2, tier: 0, nextName: 'Extra Range', nextPrice: 215, allowed: true },
+          ],
+          abilities: [],
+          sell: 9000,
+        },
+      }),
+    });
+    const result = await h.client.callTool({ name: 'get_tower', arguments: { tower: 2 } });
+    expect(textOf(result)).toContain(
+      "middle 4 → 5 'MOAB Eliminator' 28,080 (tier5_taken: only one MOAB Eliminator per Match, and Bomb Shooter #1 has it);",
+    );
+  });
+
   it('get_tower on the Hero lists its Hero Panel controls', async () => {
     await start();
     fake.expect({

@@ -878,12 +878,16 @@ public sealed class FakeWorld : IGameWorld
     }
 
     /// <summary>The game's crosspath rule, mimicked: at most two paths upgraded, at most one past Tier 2.</summary>
-    private static string? Blocked(Tower t, int path)
+    private string? Blocked(Tower t, int path)
     {
         if (t.ParagonDegree is not null || t.Tiers[path] >= 5) return RejectionReasons.TierBlocked;
         var next = (int[])t.Tiers.Clone();
         next[path]++;
         if (next.Count(x => x > 0) > 2 || next.Count(x => x > 2) > 1) return RejectionReasons.TierBlocked;
+        // Like the game's IsUpgradeLocked (live, 58.2): one Tier 5 per Upgrade Path per Tower Type per
+        // Match, reported as locked, the same as a Profile lock.
+        if (next[path] == 5 && _towers.Values.Any(o => o.Id != t.Id && o.Type == t.Type && o.Tiers[path] == 5))
+            return RejectionReasons.Locked;
         return null;
     }
 

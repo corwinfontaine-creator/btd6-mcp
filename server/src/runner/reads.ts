@@ -24,7 +24,12 @@ function tower(data: Rec): string[] {
     const name = PATHS[Number(p.path)] ?? `path ${p.path}`;
     if (p.nextPrice === undefined || p.nextPrice === null) return `${name} ${p.tier} (max)`;
     const label = p.nextName ? ` '${p.nextName}'` : '';
-    return `${name} ${p.tier} → ${Number(p.tier) + 1}${label} ${num(Number(p.nextPrice))}${p.allowed ? '' : ` (${p.reason ?? 'blocked'})`}`;
+    // One Tier 5 per Upgrade Path per Tower Type per Match: name the Tower that holds it.
+    const why =
+      p.reason === 'tier5_taken' && p.heldBy !== undefined && p.heldBy !== null
+        ? `tier5_taken: only one ${p.nextName ?? `${name} Tier 5`} per Match, and ${spaced(String(t.type))} #${p.heldBy} has it`
+        : (p.reason ?? 'blocked');
+    return `${name} ${p.tier} → ${Number(p.tier) + 1}${label} ${num(Number(p.nextPrice))}${p.allowed ? '' : ` (${why})`}`;
   });
   // A Hero has no Upgrade Paths, whatever the lens sends.
   if (paths.length > 0 && typeof t.level !== 'number') parts.push(`Upgrades: ${paths.join('; ')}.`);

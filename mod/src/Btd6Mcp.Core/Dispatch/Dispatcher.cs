@@ -151,7 +151,10 @@ public sealed class Dispatcher
         if (lenses.Contains(Lenses.Names) && namesKind is null && !args.Has("names")) errors.Add(new ArgError("/args/names", "required by the names lens"));
         if (errors.Count > 0) return BadRequest(errors.ToArray());
 
-        var set = new LensSet(lenses.Contains(Lenses.Screen) ? lenses : lenses.Prepend(Lenses.Screen).ToList(),
+        var read = lenses.Contains(Lenses.Screen) ? lenses : lenses.Prepend(Lenses.Screen).ToList();
+        // The tower lens needs the board to tell a taken Tier 5 from a Profile lock (TierFiveRule).
+        if (lenses.Contains(Lenses.Tower) && !read.Contains(Lenses.Board)) read = read.Append(Lenses.Board).ToList();
+        var set = new LensSet(read,
             tower, pType is null || px is null || py is null ? null : new PlacementQuery(pType, px.Value, py.Value), namesKind, uiPath);
 
         var env = await _runner.OnMain(() =>
@@ -170,6 +173,7 @@ public sealed class Dispatcher
                 }
             }
             var obs = _raw.Observe(set);
+            if (obs.Tower is { } detail) obs = obs with { Tower = TierFiveRule.Classify(detail, obs.Board?.Towers) };
             var data = new JsonObject();
             foreach (var l in lenses)
             {

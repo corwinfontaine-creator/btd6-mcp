@@ -54,6 +54,9 @@ public static class RejectionReasons
     public const string NoneOwned = "none_owned";
     public const string TowerLimit = "tower_limit";
     public const string TierBlocked = "tier_blocked";
+
+    /// <summary>Another Tower of the same Tower Type already holds Tier 5 on that Upgrade Path in this Match.</summary>
+    public const string Tier5Taken = "tier5_taken";
     public const string UiChanged = "ui_changed";
     public const string Other = "other";
 }

@@ -128,6 +128,21 @@ const ROWS: Row[] = [
     text: 'Not enough Cash: it costs 230, you have 110. Dart Monkey #7 reached 0-0-1. Board: round 6, lives 1, cash 110. Earn more Cash first (play_round), then retry.',
   },
   {
+    name: 'an upgrade to a Tier 5 another Tower holds names that Tower',
+    tool: 'upgrade_tower',
+    args: { tower: 2, to: '0-5-0' },
+    reply: inMatch({
+      error: error('rejected_by_game', 'Stopped at 0-4-0: only one MOAB Eliminator per Match, and Tower #1 has it.', {
+        reason: 'tier5_taken',
+        reachedTiers: '0-4-0',
+        price: 28080,
+        have: 100000,
+        heldBy: 1,
+      }),
+    }),
+    text: 'The game refused (tier5_taken): Stopped at 0-4-0: only one MOAB Eliminator per Match, and Tower #1 has it. The Tower reached 0-4-0. Board: round 6, lives 1, cash 650. Only one Tower of a Tower Type may hold each Tier 5 in a Match; upgrade another Upgrade Path instead.',
+  },
+  {
     name: 'a saved Match on the Map',
     tool: 'start_match',
     args: { map: 'Monkey Meadow', difficulty: 'Hard' },
