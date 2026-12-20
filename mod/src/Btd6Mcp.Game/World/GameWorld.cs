@@ -156,7 +156,8 @@ public sealed partial class GameWorld : IGameWorld
     private static string CapabilityOf(Primitive p) => p switch
     {
         Primitive.Prime prime => ProbeRunner.Prim(nameof(Primitive.Prime), prime.Kind),
-        Primitive.PrimeAbility pa => CapabilityNames.PrimeAbility(pa.Target),
+        // Which one depends on the Ability's input class: PrimeAbility checks it once it has read it.
+        Primitive.PrimeAbility => ProbeRunner.Prim(nameof(Primitive.PrimeAbility)),
         // A menu name of a Screen whose capability is degraded is refused here, before the game sees it.
         Primitive.OpenMenu om when UiPaths.ScreenOfMenuName(om.Name) is { } screen => CapabilityNames.OpenMenu(screen),
         _ => ProbeRunner.Prim(p.GetType().Name),
