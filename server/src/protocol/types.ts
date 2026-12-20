@@ -239,5 +239,7 @@ export const Hello = z.looseObject({
   plans: z.array(PlanInfo),
   lenses: z.array(z.string()),
   capabilities: z.record(z.string(), CapabilityStatus),
+  /** True when the mod's try-unproven switch is on (Ability Targets not proven live report ok); absent otherwise. */
+  tryUnproven: z.boolean().optional(),
 });
 export type Hello = z.infer<typeof Hello>;

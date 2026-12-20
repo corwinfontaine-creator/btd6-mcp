@@ -169,6 +169,30 @@ const ROWS: Row[] = [
     text: 'Used Overclock of Engineer Monkey #3 on Druid #5.',
   },
   {
+    name: 'an Ability whose target the game did not confirm says it went as asked, unconfirmed',
+    before: { cash: 650, towers: [dart7({ id: 3, type: 'EngineerMonkey' })] },
+    tool: 'use_ability',
+    args: { tower: 3, onTower: 3 },
+    plan: 'use_ability',
+    after: inMatch({
+      result: { tower: 3, ability: 'AbilityModel_Overclock', name: 'Overclock', readBack: false },
+      board: { cash: 650, towers: [dart7({ id: 3, type: 'EngineerMonkey' })] },
+    }),
+    text: 'Used Overclock of Engineer Monkey #3 on itself (as asked; the game did not confirm the target).',
+  },
+  {
+    name: 'a Darkshift whose Tower had not moved reports the point as asked, unconfirmed',
+    before: { cash: 650, towers: [dart7({ id: 4, type: 'SuperMonkey' })] },
+    tool: 'use_ability',
+    args: { tower: 4, at: { x: 30, y: 50 } },
+    plan: 'use_ability',
+    after: inMatch({
+      result: { tower: 4, ability: 'DarkKnightDarkshift', name: 'Darkshift', readBack: false },
+      board: { cash: 650, towers: [dart7({ id: 4, type: 'SuperMonkey' })] },
+    }),
+    text: 'Used Darkshift of Super Monkey #4 at (30, 50) (as asked; the game did not confirm the target).',
+  },
+  {
     name: 'nothing changed: only the outcome',
     before: { cash: 650, towers: [dart7()] },
     tool: 'set_speed',

@@ -246,9 +246,10 @@ describe('design examples end to end over HTTP', () => {
       // The reasons are Core's own (AbilityTargets.OtherUnmapped, AbilityInputs.Unproven): only their names and gist are checked here.
       expect(said).toMatch(/prim\.PressButton\.hero_skin \([^)]*not pinned/);
       expect(said).toMatch(/prim\.PrimeAbility\.other \(Ability Targets use_ability cannot drive .*\)/);
-      for (const cap of ['position', 'position_place', 'tower_press', 'tower_then_position'])
-        expect(said).toMatch(new RegExp(`prim\\.PrimeAbility\\.${cap} \\(.* are built but have not run live; research 09, live checks\\)`));
-      expect(said).not.toMatch(/prim\.PrimeAbility\.tower \(/);
+      // One capability per input class: only OverclockInput has run live.
+      for (const cap of ['BloodSacrificeInput', 'TechBotInput', 'TechBotUnlinkInput', 'DoorGunnerInput', 'SelectPointInput', 'RepositionTowerInput', 'DeployInput', 'SubTowerDeployInput', 'RedeployInput'])
+        expect(said).toMatch(new RegExp(`prim\\.PrimeAbility\\.${cap} \\([^)]*\\(${cap}\\)[^)]* built but has not run live; research 09, live checks\\)`));
+      expect(said).not.toMatch(/prim\.PrimeAbility\.OverclockInput \(/);
       const refused = await h.client.callTool({ name: 'place_tower', arguments: { towerType: 'Ninja Monkey', at: { x: 10, y: -30 } } });
       expect(refused.isError).toBe(true);
       expect(textOf(refused)).toBe(

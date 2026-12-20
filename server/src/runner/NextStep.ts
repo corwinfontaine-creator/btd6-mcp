@@ -137,8 +137,10 @@ export function hint(error: HintError, screen: ScreenView | undefined, tool: str
     case 'save_exists':
       return `Call continue_save to resume it, or start_match with onSave: "overwrite" to replace it (ask the user first).`;
     case 'unsupported':
-      // An Ability Target the mod has not mapped, or built but not yet proven live: nothing is broken.
-      if (typeof d.capability === 'string' && d.capability.startsWith('prim.PrimeAbility.'))
+      // An Ability Target the mod has not mapped (prim.PrimeAbility.other), or built but not yet
+      // proven live (unproven: true): nothing is broken. Any other degraded capability, Ability
+      // Targets included, is a game build that broke part of the mod.
+      if (d.unproven === true || d.capability === 'prim.PrimeAbility.other')
         return 'use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.';
       return 'This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.';
     case 'unsupported_by_mod':

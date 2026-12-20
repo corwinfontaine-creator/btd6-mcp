@@ -246,8 +246,33 @@ const ROWS: Row[] = [
     name: 'an Ability Target the mod cannot drive yet points at other Abilities, not a broken build',
     tool: 'use_ability',
     args: { tower: 3, at: { x: 0, y: 40 } },
-    reply: inMatch({ error: error('unsupported', 'This game build does not support prim.PrimeAbility.position_place: built but has not run live', { capability: 'prim.PrimeAbility.position_place', reason: 'built but has not run live' }) }),
-    text: 'This game build does not support prim.PrimeAbility.position_place: built but has not run live. Board: round 6, lives 1, cash 650. use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.',
+    reply: inMatch({
+      error: error('unsupported', 'use_ability cannot use Darkshift yet (RepositionTowerInput): built but has not run live.', {
+        capability: 'prim.PrimeAbility.RepositionTowerInput',
+        reason: 'built but has not run live',
+        unproven: true,
+      }),
+    }),
+    text: 'use_ability cannot use Darkshift yet (RepositionTowerInput): built but has not run live. Board: round 6, lives 1, cash 650. use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.',
+  },
+  {
+    name: 'an Ability the mod has not mapped points at other Abilities, not a broken build',
+    tool: 'use_ability',
+    args: { tower: 3 },
+    reply: inMatch({ error: error('unsupported', 'use_ability cannot use Ambush Tech (AmbushTechInput): opened by the Tech Bot\'s own button.', { capability: 'prim.PrimeAbility.other', reason: "opened by the Tech Bot's own button" }) }),
+    text: "use_ability cannot use Ambush Tech (AmbushTechInput): opened by the Tech Bot's own button. Board: round 6, lives 1, cash 650. use_ability cannot use this Ability yet; nothing was pressed, and other Abilities and tools still work.",
+  },
+  {
+    name: 'an Ability Target the game build broke says so, so the caller reports it',
+    tool: 'use_ability',
+    args: { tower: 3, onTower: 5 },
+    reply: inMatch({
+      error: error('unsupported', 'This game build does not support prim.PrimeAbility.OverclockInput: OverclockInput.CursorUp not found', {
+        capability: 'prim.PrimeAbility.OverclockInput',
+        reason: 'OverclockInput.CursorUp not found',
+      }),
+    }),
+    text: 'This game build does not support prim.PrimeAbility.OverclockInput: OverclockInput.CursorUp not found. Board: round 6, lives 1, cash 650. This game build broke that part of the mod; other tools still work, and get_status lists what is degraded.',
   },
   {
     name: 'a popup button that would not press',

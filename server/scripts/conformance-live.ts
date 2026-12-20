@@ -19,12 +19,16 @@
 //
 // The targets walkthrough is opt-in too: it starts a Monkey Meadow Sandbox Match (difficulty
 // BTD6_LIVE_TARGETS_DIFFICULTY, default Easy; Sandbox must be unlocked there), places and upgrades
-// an Engineer 0-4-0 (Overclock), a Super Monkey 0-0-3 (Darkshift), a Heli Pilot 0-5-0 (Redeploy;
-// Door Gunner too when its Monkey Knowledge is on) and a Dart Monkey to move, runs Rounds until each
-// Ability is ready, and for each Ability Target kind makes a valid use with read-back, a bad target
-// refused with the Ability still ready, and Overclock on its own Engineer. The Ability Targets built
+// an Engineer 0-4-0 (Overclock), a Super Monkey 0-0-3 (Darkshift) next to the Track, a Heli Pilot
+// 0-5-0 (Redeploy; Door Gunner too when its Monkey Knowledge is on) and a Dart Monkey to move, runs
+// Rounds until each Ability is ready, and for each Ability Target kind makes a valid use with
+// read-back and a bad target refused with the Ability still ready. Overclock's valid use is on its
+// own Engineer: whether the game accepts that is what it checks. A pass proves the input classes it
+// ran (OverclockInput, RepositionTowerInput, RedeployInput, DoorGunnerInput), not others that share
+// their gesture. The Ability Targets built
 // but not proven live are degraded unless the file <game>/UserData/btd6-mcp/try-unproven exists
-// when the game starts; without it their checks are skipped. Mega Mine (Monkey Meadow has no water),
+// when the game starts; without it their checks are skipped; get_status then says try-unproven is
+// on. Mega Mine (Monkey Meadow has no water),
 // Spirit Walk (a Hero) and Carpet Bomb (a Paragon) are out of its reach and reported as such.
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -256,7 +260,7 @@ async function abilities(client: Client): Promise<[number, number, number]> {
 async function degradedTargets(client: Client): Promise<Set<string>> {
   const said = text(await call(client, 'get_status'));
   const caps = new Set<string>();
-  for (const m of said.matchAll(/prim\.PrimeAbility\.([a-z_]+) \(/g)) caps.add(m[1] ?? '');
+  for (const m of said.matchAll(/prim\.PrimeAbility\.([A-Za-z_]+) \(/g)) caps.add(m[1] ?? '');
   return caps;
 }
 
@@ -301,11 +305,11 @@ async function targets(client: Client): Promise<[number, number, number]> {
     }
     return (await tower(id))?.at;
   };
-  /** The placement ghost and the Targeting Mode are gone: a plain placement works again. */
+  /** The Placement Ghost and the Targeting Mode are gone: a plain placement works again. */
   const inputFree = async (what: string) => {
     const spot = await spotFor(client, 'Dart Monkey', { x: 100, y: 80 });
     const r = await step('place_tower', { towerType: 'Dart Monkey', at: spot });
-    check(`place_tower works after ${what} (no Targeting Mode or placement ghost left open)`, r.isError ? text(r) : undefined);
+    check(`place_tower works after ${what} (no Targeting Mode or Placement Ghost left open)`, r.isError ? text(r) : undefined);
   };
 
   const difficulty = process.env.BTD6_LIVE_TARGETS_DIFFICULTY ?? 'Easy';
@@ -333,15 +337,18 @@ async function targets(client: Client): Promise<[number, number, number]> {
     return id;
   };
   const eng = await put('Engineer Monkey', { x: -60, y: -40 }, '0-4-0');
-  const druid = await put('Druid', { x: -60, y: 40 });
-  const sup = await put('Super Monkey', { x: 60, y: 40 }, '0-0-3');
+  // Next to the Track point the Darkshift refusal aims at, well within Dark Knight's range of 53,
+  // so the Track, not the radius, is what refuses it.
+  const trackPoint = { x: -100, y: -18 };
+  const sup = await put('Super Monkey', { x: -100, y: 22 }, '0-0-3');
   const heli = await put('Heli Pilot', { x: 100, y: -60 }, '0-5-0');
   const dart = await put('Dart Monkey', { x: 20, y: -60 });
   await step('get_match');
 
-  // ---- a Tower, on release: Overclock, then on its own Engineer (research 09 §4: the game allows it).
+  // ---- a Tower, on release: Overclock, then on its own Engineer (research 09 §4 reads the game as
+  // allowing it; not yet seen live).
   const oc = eng === undefined ? undefined : await ability(eng, (a) => a.target === 'tower');
-  if (eng === undefined || druid === undefined || !oc) skip(5, 'no Engineer 0-4-0 with Overclock, or no Druid (locked upgrade?)');
+  if (eng === undefined || !oc) skip(5, 'no Engineer 0-4-0 with Overclock (locked upgrade?)');
   else {
     check('Overclock lists its own Engineer as a valid target', (oc.validTargets ?? []).includes(eng) ? undefined : `validTargets ${JSON.stringify(oc.validTargets)}`);
     if (!(await waitReady(eng, oc.id))) skip(4, 'Overclock did not cool down');
@@ -358,23 +365,25 @@ async function targets(client: Client): Promise<[number, number, number]> {
     }
   }
 
-  // ---- a position, through the placement ghost: Darkshift (Dark Knight: within its range, 53).
+  // ---- a position, through the Placement Ghost: Darkshift (Dark Knight: within its range, 53).
   const ds = sup === undefined ? undefined : await ability(sup, (a) => a.target === 'position');
-  if (sup === undefined || !ds) skip(7, 'no Super Monkey 0-0-3 with Darkshift (locked upgrade?)');
-  else if (ds.unsupported) skip(7, `Darkshift is unsupported here: ${ds.unsupported}`);
+  if (sup === undefined || !ds) skip(6, 'no Super Monkey 0-0-3 with Darkshift (locked upgrade?)');
+  else if (ds.unsupported) skip(6, `Darkshift is unsupported here: ${ds.unsupported}`);
   else {
     console.log(`  (Darkshift's input class: ${ds.inputMode})`);
-    if (!(await waitReady(sup, ds.id))) skip(7, 'Darkshift did not cool down');
+    if (!(await waitReady(sup, ds.id))) skip(6, 'Darkshift did not cool down');
     else {
       const home = (await tower(sup))?.at;
-      const track = await step('use_ability', { tower: sup, ability: ds.id, at: { x: -100, y: -18 } });
-      check('Darkshift onto the Track is invalid_target', track.isError && /invalid_target/.test(text(track)) ? undefined : 'expected invalid_target');
+      const away = home ? Math.hypot(home.x - trackPoint.x, home.y - trackPoint.y) : Infinity;
+      const track = await step('use_ability', { tower: sup, ability: ds.id, at: trackPoint });
+      if (away > 45) skip(1, `the Super Monkey stands ${Math.round(away)} units from the Track point, so its range alone could refuse it`);
+      else check(`Darkshift onto the Track ${Math.round(away)} units away (within its range) is invalid_target`, track.isError && /invalid_target/.test(text(track)) ? undefined : 'expected invalid_target');
       check('Darkshift still ready after the refusal', (await ability(sup, (a) => a.id === ds.id))?.ready ? undefined : 'not ready');
       check('the Super Monkey did not move', near((await tower(sup))?.at, home) ? undefined : 'it moved');
       await inputFree('a refused Darkshift');
       const to = await spotFor(client, 'Super Monkey', { x: (home?.x ?? 60) + 30, y: home?.y ?? 40 });
       const go = await step('use_ability', { tower: sup, ability: ds.id, at: to });
-      check(`Darkshift to ${JSON.stringify(to)}, as the game reads it back`, go.isError ? text(go) : near(go.structuredContent?.result?.at, to) ? undefined : `result.at ${JSON.stringify(go.structuredContent?.result?.at)} (absent: teleportPos was not read)`);
+      check(`Darkshift to ${JSON.stringify(to)}, as the game reads it back`, go.isError ? text(go) : near(go.structuredContent?.result?.at, to) ? undefined : `result.at ${JSON.stringify(go.structuredContent?.result?.at)} (absent with readBack: false: teleportPos was not read, or the Super Monkey had not moved there yet)`);
       const landed = await settlesAt(sup, to);
       check('the Super Monkey stands at the Darkshift point', near(landed, to) ? undefined : `it stands at ${JSON.stringify(landed)}`);
     }
@@ -382,16 +391,16 @@ async function targets(client: Client): Promise<[number, number, number]> {
 
   // ---- a Tower then a position: Redeploy carries the Dart Monkey.
   const rd = heli === undefined ? undefined : await ability(heli, (a) => a.target === 'tower_then_position');
-  if (heli === undefined || dart === undefined || !rd) skip(8, 'no Heli Pilot 0-4-0+ with Redeploy, or no Dart Monkey (locked upgrade?)');
-  else if (rd.unsupported) skip(8, `Redeploy is unsupported here: ${rd.unsupported}`);
+  if (heli === undefined || dart === undefined || !rd) skip(7, 'no Heli Pilot 0-5-0 with Redeploy, or no Dart Monkey (locked upgrade?)');
+  else if (rd.unsupported) skip(7, `Redeploy is unsupported here: ${rd.unsupported}`);
   else {
     check('Redeploy lists the Dart Monkey as a Tower it may move', (rd.validTargets ?? []).includes(dart) ? undefined : `validTargets ${JSON.stringify(rd.validTargets)}`);
-    if (!(await waitReady(heli, rd.id))) skip(7, 'Redeploy did not cool down');
+    if (!(await waitReady(heli, rd.id))) skip(6, 'Redeploy did not cool down');
     else {
       const home = (await tower(dart))?.at;
       const half = await step('use_ability', { tower: heli, ability: rd.id, onTower: dart });
       check('Redeploy with no drop point is refused before anything is pressed', half.isError && /Nothing reached the game/.test(text(half)) ? undefined : 'expected a mod refusal');
-      const track = await step('use_ability', { tower: heli, ability: rd.id, onTower: dart, at: { x: -100, y: -18 } });
+      const track = await step('use_ability', { tower: heli, ability: rd.id, onTower: dart, at: trackPoint });
       check('Redeploy onto the Track is invalid_target', track.isError && /invalid_target/.test(text(track)) ? undefined : 'expected invalid_target');
       check('Redeploy still ready, the Dart Monkey where it was', (await ability(heli, (a) => a.id === rd.id))?.ready && near((await tower(dart))?.at, home) ? undefined : 'it fired or the Dart moved');
       await inputFree('a refused Redeploy');

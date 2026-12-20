@@ -57,7 +57,7 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'get_status',
     title: 'Game status',
     description:
-      'Use when starting, or when unsure what the game is doing. Screen: any. Returns the Screen, the Mode, whether Actions are allowed here, the mod and game versions, and any degraded capabilities.',
+      'Use when starting, or when unsure what the game is doing. Screen: any. Returns the Screen, the Mode, whether Actions are allowed here, the mod and game versions, any degraded capabilities, and whether try-unproven has switched on Ability Targets not yet proven live.',
     input: empty,
     annotation: 'ro',
     route: { kind: 'node', handler: 'status' },
@@ -241,12 +241,12 @@ export const CATALOG: readonly ToolSpec[] = Object.freeze([
     name: 'use_ability',
     title: 'Use an Ability',
     description:
-      "Use when activating a ready Ability of a Tower. Screen: in a Match. get_tower says what each Ability needs and whether this game build supports it yet: nothing; a Tower (pass onTower, or at on the Tower; an Engineer may Overclock itself); a position (pass at; the game checks it like a placement, and Darkshift only within its range); or a Tower then a position (Redeploy: pass onTower for the Tower to move and at for where to put it). Carpet Bomb takes no target: its path is set through Targeting. Returns whether it fired, the Tower and point the game recorded, and the Turn Report.",
+      "Use when activating a ready Ability of a Tower. Screen: in a Match. get_tower says what each Ability needs and whether this game build supports it yet: nothing; a Tower (pass onTower, or at on the Tower; an Engineer lists itself in validTargets, not yet confirmed live); a position (pass at; the game checks it like a placement, and Darkshift (Dark Knight) only within its range); or a Tower then a position (Redeploy: pass onTower for the Tower to move and at for where to put it). Carpet Bomb takes no target: its path is set through Targeting. Returns whether it fired, the Tower and point the game recorded (readBack: false when the mod could not read them back: the target is then as asked, not confirmed), and the Turn Report.",
     input: z.object({
       tower,
       ability: z.string().optional().describe('Ability id or name from get_tower; omit when the Tower has only one.'),
       onTower: tower.optional().describe('Tower Id of the target (get_tower lists the valid ones): the Tower to buff or pick up (Overclock, Door Gunner), or the Tower to move (Redeploy, with at).'),
-      at: at.optional().describe('World Position: where a position Ability goes (Darkshift, Mega Mine), or where Redeploy puts the Tower; for an Ability that needs only a Tower, the game picks the Tower under it.'),
+      at: at.optional().describe('World Position: where a position Ability goes (Darkshift; get_tower says which others take one), or where Redeploy puts the Tower; for an Ability that needs only a Tower, the game picks the Tower under it.'),
     }),
     annotation: '-',
     route: { kind: 'run', plan: 'use_ability' },

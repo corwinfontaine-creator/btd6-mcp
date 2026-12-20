@@ -119,6 +119,17 @@ describe('example (c): an Action attempted in a race', () => {
       'On the main menu. The mod targets 58.2, the game is 59.0. Degraded: prim.Prime.shop_item (InputManager.PrimeTowerShopItem not found).',
     );
   });
+
+  it('get_status says when try-unproven has switched on Ability Targets not yet proven live', async () => {
+    fake = new FakeBridge({ hello: { tryUnproven: true } });
+    h = await connect({ bridge: fake });
+    fake.expect({ endpoint: 'observe', body: { lenses: ['screen'] }, reply: onScreen('main_menu') });
+    const status = await h.client.callTool({ name: 'get_status', arguments: {} });
+    expect(textOf(status)).toBe(
+      'On the main menu. try-unproven is on: Ability Targets not yet proven live are switched on for a live conformance run; delete <game>/UserData/btd6-mcp/try-unproven and restart the game to switch them off.',
+    );
+    expect((status.structuredContent as { tryUnproven?: boolean }).tryUnproven).toBe(true);
+  });
 });
 
 describe('continue_after_defeat: the other Purchase tool', () => {
