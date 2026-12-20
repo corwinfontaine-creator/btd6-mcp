@@ -111,3 +111,90 @@ export class FixtureWiki implements Wiki {
     return { title: page, url: pageUrl(this.baseUrl, page), wikitext };
   }
 }
+
+/** The clock cache ages are judged against: epoch milliseconds. Tests inject one. */
+export type Clock = () => number;
+
+const TTL_MS = 60 * 60 * 1000;
+const TIMEOUT_MS = 10_000;
+export const USER_AGENT = 'btd6-mcp (+https://github.com/corwinfontaine-creator/btd6-mcp)';
+
+interface ApiError {
+  error?: { code?: string; info?: string };
+}
+interface ApiSearch {
+  query?: { search?: Array<{ title?: string; snippet?: string }> };
+}
+interface ApiParse {
+  parse?: {
+    title?: string;
+    sections?: Array<{ line?: string; level?: string; index?: string }>;
+    wikitext?: string;
+  };
+}
+
+/** Production adapter: the MediaWiki API of bloons.fandom.com (formatversion=2), cached for an hour. */
+export class BloonsWiki implements Wiki {
+  private readonly cache = new Map<string, { at: number; json: unknown }>();
+
+  constructor(
+    private readonly baseUrl = WIKI_BASE_URL,
+    private readonly fetchFn: typeof fetch = fetch,
+    private readonly clock: Clock = () => Date.now(),
+  ) {}
+
+  async search(query: string, limit: number): Promise<WikiHit[]> {
+    const json = (await this.api({ action: 'query', list: 'search', srsearch: query, srlimit: String(limit) })) as ApiSearch;
+    return (json.query?.search ?? []).flatMap((hit) => {
+      if (typeof hit.title !== 'string') return [];
+      const snippet = (hit.snippet ?? '').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim();
+      return [{ title: hit.title, url: pageUrl(this.baseUrl, hit.title), ...(snippet ? { snippet } : {}) }];
+    });
+  }
+
+  async outline(page: string): Promise<WikiOutline> {
+    const json = (await this.api({ action: 'parse', page, prop: 'sections', redirects: '1' })) as ApiParse;
+    const title = json.parse?.title ?? page;
+    // Sections a template brings in have indexes like "T-1" and cannot be read by number: leave them out.
+    const sections = (json.parse?.sections ?? []).flatMap((s) =>
+      typeof s.index === 'string' && /^\d+$/.test(s.index) && typeof s.line === 'string'
+        ? [{ index: Number(s.index), heading: s.line.replace(/<[^>]*>/g, ''), level: Number(s.level ?? 2) }]
+        : [],
+    );
+    const lead = await this.section(title, 0);
+    return { title, url: pageUrl(this.baseUrl, title), sections, lead: lead.wikitext };
+  }
+
+  async section(page: string, index: number): Promise<WikiPageText> {
+    const json = (await this.api({ action: 'parse', page, prop: 'wikitext', section: String(index), redirects: '1' })) as ApiParse;
+    const title = json.parse?.title ?? page;
+    return { title, url: pageUrl(this.baseUrl, title), wikitext: json.parse?.wikitext ?? '' };
+  }
+
+  private async api(params: Record<string, string>): Promise<unknown> {
+    const url = new URL('api.php', this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`);
+    for (const [k, v] of Object.entries({ ...params, format: 'json', formatversion: '2' })) url.searchParams.set(k, v);
+    const key = url.toString();
+    const now = this.clock();
+    const cached = this.cache.get(key);
+    if (cached && now - cached.at < TTL_MS) return cached.json;
+
+    let json: unknown;
+    try {
+      const response = await this.fetchFn(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!response.ok) throw new WikiError('unavailable', `it answered HTTP ${response.status}`);
+      json = await response.json();
+    } catch (error) {
+      if (error instanceof WikiError) throw error;
+      const reason = error instanceof Error && error.name === 'TimeoutError' ? `no answer in ${TIMEOUT_MS / 1000} s` : error instanceof Error ? error.message : String(error);
+      throw new WikiError('unavailable', reason);
+    }
+    const apiError = (json as ApiError).error;
+    if (apiError) {
+      if (apiError.code === 'missingtitle') throw new WikiError('missing_page', apiError.info ?? 'missing page');
+      throw new WikiError('unavailable', `${apiError.code ?? 'error'}: ${apiError.info ?? ''}`.trim());
+    }
+    this.cache.set(key, { at: now, json });
+    return json;
+  }
+}

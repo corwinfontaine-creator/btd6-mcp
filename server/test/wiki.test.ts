@@ -5,7 +5,7 @@
  * shape of real MediaWiki API answers with invented content.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { FixtureWiki } from '../src/wiki/Wiki.js';
+import { BloonsWiki, FixtureWiki } from '../src/wiki/Wiki.js';
 import { connect, textOf, type Harness } from './support/harness.js';
 
 const NOTICE =
@@ -248,5 +248,184 @@ describe('read_wiki errors name the next tool to call', () => {
       );
       expect(result.structuredContent).toMatchObject({ ok: false, error: { code: 'wiki_section_missing' } });
     }
+  });
+});
+
+/**
+ * BloonsWiki over an injected fetch. The JSON copies the shape of real
+ * bloons.fandom.com/api.php answers with formatversion=2 (checked with curl,
+ * 2026-12-19); titles and text are invented.
+ */
+describe('search_wiki and read_wiki over BloonsWiki', () => {
+  const T0 = Date.parse('2027-01-10T12:00:00.000Z');
+  type Call = { url: URL; headers: Headers; signal: AbortSignal | null | undefined };
+  let calls: Call[];
+  let now: number;
+  let answer: (params: URLSearchParams) => unknown;
+
+  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    calls.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
+    const body = answer(url.searchParams);
+    if (body instanceof Error) throw body;
+    if (typeof body === 'number') return new Response('oops', { status: body });
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+
+  const SECTIONS = {
+    parse: {
+      title: 'Fixture Map/Strategies',
+      pageid: 1,
+      redirects: [{ from: 'FM', to: 'Fixture Map/Strategies' }],
+      sections: [
+        { toclevel: 1, level: '2', line: 'Opening', number: '1', index: '1', fromtitle: 'Fixture_Map/Strategies', byteoffset: 20, anchor: 'Opening', linkAnchor: 'Opening' },
+        { toclevel: 2, level: '3', line: 'Round 1', number: '1.1', index: '2', fromtitle: 'Fixture_Map/Strategies', byteoffset: 60, anchor: 'Round_1', linkAnchor: 'Round_1' },
+        { toclevel: 1, level: '2', line: 'From a template', number: '2', index: 'T-1', fromtitle: 'Template:Fixture', byteoffset: null, anchor: 'From_a_template', linkAnchor: 'From_a_template' },
+      ],
+      showtoc: false,
+    },
+  };
+  const wikitext = (text: string) => ({ parse: { title: 'Fixture Map/Strategies', pageid: 1, redirects: [], wikitext: text } });
+
+  const routes = (params: URLSearchParams): unknown => {
+    if (params.get('list') === 'search') {
+      return {
+        batchcomplete: true,
+        continue: { sroffset: 2, continue: '-||' },
+        query: {
+          search: [
+            { ns: 0, title: 'Fixture Map/Strategies', pageid: 1, size: 900, wordcount: 150, snippet: 'a <span class="searchmatch">CHIMPS</span> plan', timestamp: '2026-10-28T04:17:37Z' },
+            { ns: 0, title: 'Least Cost Fixture', pageid: 2, size: 300, wordcount: 50, snippet: '', timestamp: '2026-10-01T00:00:00Z' },
+          ],
+        },
+      };
+    }
+    if (params.get('prop') === 'sections') return SECTIONS;
+    if (params.get('section') === '0') return wikitext('The [[Fixture Map]] lead.');
+    if (params.get('section') === '1') return wikitext('==Opening==\nPlace a [[Sniper Monkey]].\n===Round 1===\nWait.');
+    return { error: { code: 'nosuchsection', info: 'There is no section.', docref: 'See the API help.' } };
+  };
+
+  const wiki = () => new BloonsWiki('https://wiki.test', fakeFetch, () => now);
+
+  afterEach(() => {
+    calls = [];
+  });
+
+  it('searches with the MediaWiki search API and lists titles, URLs and plain snippets', async () => {
+    calls = [];
+    now = T0;
+    answer = routes;
+    h = await connect({ wiki: wiki() });
+    const result = await h.client.callTool({ name: 'search_wiki', arguments: { query: 'CHIMPS strategy', limit: 2 } });
+    expect(textOf(result)).toBe(
+      [
+        'Bloons Wiki pages for "CHIMPS strategy":',
+        '1. Fixture Map/Strategies: https://wiki.test/wiki/Fixture_Map/Strategies (a CHIMPS plan)',
+        '2. Least Cost Fixture: https://wiki.test/wiki/Least_Cost_Fixture',
+        'Read one with read_wiki.',
+        NOTICE,
+      ].join('\n'),
+    );
+    expect(calls).toHaveLength(1);
+    const { url, headers, signal } = calls[0]!;
+    expect(`${url.origin}${url.pathname}`).toBe('https://wiki.test/api.php');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      action: 'query',
+      list: 'search',
+      srsearch: 'CHIMPS strategy',
+      srlimit: '2',
+      format: 'json',
+      formatversion: '2',
+    });
+    expect(headers.get('user-agent')).toBe('btd6-mcp (+https://github.com/corwinfontaine-creator/btd6-mcp)');
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('reads the outline from the sections and the lead, follows redirects, and skips sections that come from templates', async () => {
+    calls = [];
+    now = T0;
+    answer = routes;
+    h = await connect({ wiki: wiki() });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'FM' } });
+    expect(textOf(result)).toBe(
+      [
+        'Fixture Map/Strategies: https://wiki.test/wiki/Fixture_Map/Strategies',
+        'The Fixture Map lead.',
+        '',
+        'Sections (read one with read_wiki and its number or heading):',
+        '1 Opening',
+        '  2 Round 1',
+        NOTICE,
+      ].join('\n'),
+    );
+    const params = calls.map((c) => Object.fromEntries(c.url.searchParams));
+    expect(params).toEqual([
+      { action: 'parse', page: 'FM', prop: 'sections', redirects: '1', format: 'json', formatversion: '2' },
+      { action: 'parse', page: 'Fixture Map/Strategies', prop: 'wikitext', section: '0', redirects: '1', format: 'json', formatversion: '2' },
+    ]);
+  });
+
+  it('reads one section by its index', async () => {
+    calls = [];
+    now = T0;
+    answer = routes;
+    h = await connect({ wiki: wiki() });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'FM', section: 'opening' } });
+    expect(textOf(result)).toBe(
+      [
+        'Fixture Map/Strategies, section 1 Opening: https://wiki.test/wiki/Fixture_Map/Strategies#Opening',
+        '## Opening',
+        'Place a Sniper Monkey.',
+        '### Round 1',
+        'Wait.',
+        NOTICE,
+      ].join('\n'),
+    );
+    expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({ prop: 'wikitext', section: '1' });
+  });
+
+  it('caches answers for an hour', async () => {
+    calls = [];
+    now = T0;
+    answer = routes;
+    h = await connect({ wiki: wiki() });
+    const search = () => h!.client.callTool({ name: 'search_wiki', arguments: { query: 'CHIMPS' } });
+    await search();
+    now = T0 + 59 * 60_000;
+    await search();
+    expect(calls).toHaveLength(1);
+    now = T0 + 61 * 60_000;
+    await search();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('a missing page (missingtitle) points to search_wiki', async () => {
+    calls = [];
+    now = T0;
+    answer = () => ({ error: { code: 'missingtitle', info: "The page you specified doesn't exist.", docref: 'See the API help.' } });
+    h = await connect({ wiki: wiki() });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Nowhere' } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('The Bloons Wiki has no page "Nowhere". Call search_wiki to find its exact title.');
+  });
+
+  it('a network failure or a bad status is a clear error, not a crash, for both tools', async () => {
+    calls = [];
+    now = T0;
+    answer = () => new TypeError('fetch failed');
+    h = await connect({ wiki: wiki() });
+    const search = await h.client.callTool({ name: 'search_wiki', arguments: { query: 'CHIMPS' } });
+    expect(search.isError).toBe(true);
+    expect(textOf(search)).toBe(
+      'The Bloons Wiki could not be reached (fetch failed). Call search_wiki or read_wiki again in a minute, or go on without the wiki.',
+    );
+    expect(search.structuredContent).toMatchObject({ ok: false, error: { code: 'wiki_unavailable' } });
+    answer = () => 503;
+    const read = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'FM' } });
+    expect(read.isError).toBe(true);
+    expect(textOf(read)).toBe(
+      'The Bloons Wiki could not be reached (it answered HTTP 503). Call search_wiki or read_wiki again in a minute, or go on without the wiki.',
+    );
   });
 });

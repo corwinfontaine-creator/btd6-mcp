@@ -117,7 +117,12 @@ async function read(wiki: Wiki, page: string, asked: number | string | undefined
 export async function searchWiki(wiki: Wiki, input: Record<string, unknown>): Promise<WikiAnswer> {
   const query = String(input.query ?? '');
   const limit = typeof input.limit === 'number' ? input.limit : 5;
-  const pages = await wiki.search(query, limit);
+  let pages;
+  try {
+    pages = await wiki.search(query, limit);
+  } catch (error) {
+    return failed(error);
+  }
   const lines = pages.map((p, i) => `${i + 1}. ${p.title}: ${p.url}${p.snippet ? ` (${p.snippet})` : ''}`);
   const text = [`Bloons Wiki pages for "${query}":`, ...lines, 'Read one with read_wiki.', NOTICE].join('\n');
   return { text, structured: { ok: true, query, pages, attribution: ATTRIBUTION }, isError: false };
