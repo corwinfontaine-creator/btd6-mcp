@@ -7,7 +7,7 @@
     "match": { "cash": 650, "roundFrames": 100000 },
     "towerTypes": [
       { "id": "EngineerMonkey", "name": "Engineer Monkey", "cost": 350,
-        "abilities": [ { "id": "AbilityModel_Overclock", "name": "Overclock", "cooldownSec": 45, "target": "tower", "bannedTargetTypes": ["Sentry"] } ] },
+        "abilities": [ { "id": "AbilityModel_Overclock", "name": "Overclock", "cooldownSec": 45, "target": "tower", "startCooldownFraction": 0.3333333333333333, "bannedTargetTypes": ["Sentry"] } ] },
       { "id": "Druid", "name": "Druid", "cost": 400 },
       { "id": "Sentry", "name": "Sentry", "cost": 0 },
       { "id": "SuperMonkey", "name": "Super Monkey", "cost": 2500,

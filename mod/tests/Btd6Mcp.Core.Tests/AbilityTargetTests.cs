@@ -24,7 +24,7 @@ public class AbilityTargetTests
           "towerTypes": [
             { "id": "EngineerMonkey", "name": "Engineer Monkey", "cost": 350,
               "abilities": [ { "id": "AbilityModel_Overclock", "name": "Overclock", "cooldownSec": 45, "target": "tower",
-                               "bannedTargetTypes": ["Sentry"] } ] },
+                               "startCooldownFraction": 0.3333333333333333, "bannedTargetTypes": ["Sentry"] } ] },
             { "id": "Druid", "name": "Druid", "cost": 400 },
             { "id": "Sentry", "name": "Sentry", "cost": 0 },
             { "id": "BoomerangMonkey", "name": "Boomerang Monkey", "cost": 315 },
@@ -263,6 +263,48 @@ public class AbilityTargetTests
         Assert.True(rig.Run("start_round", "{}").Ok);
         rig.Step(15 * 60 + 1);
         Assert.True(rig.Run("use_ability", $$"""{"tower":{{eng}},"onTower":2}""").Ok);
+    }
+
+    [Fact]
+    public void An_ability_with_no_observed_start_cooldown_is_ready_as_soon_as_it_is_bought()
+    {
+        // Only Overclock was seen starting on a cooldown (58.2), and AbilityModel.startOffCooldown
+        // makes it per model, so FakeWorld assumes no start cooldown unless a spec names one.
+        var rig = Rig();
+        var placed = rig.Run("place_tower", """{"towerType":"Mortar Monkey","at":{"x":-100,"y":20}}""");
+        Assert.True(placed.Ok, placed.Raw);
+
+        Assert.True((bool)Ability(rig, (int)placed.Result!["towerId"]!)["ready"]!);
+    }
+
+    [Fact]
+    public void A_cooldown_does_not_tick_while_a_popup_pauses_the_round()
+    {
+        // Inferred, not observed live: the Profile level-up overlay pauses the Match behind it,
+        // so the Round does not advance and neither does a cooldown.
+        var rig = new CoreRig("""
+            {
+              "screen": "in_match",
+              "mode": { "map": "Tutorial", "difficulty": "Medium", "mode": "Deflation", "flaggable": false },
+              "match": { "cash": 650, "gameRound": 5, "roundFrames": 20, "autoStart": true, "profileLevelUpAfterRound": 6 },
+              "towerTypes": [
+                { "id": "EngineerMonkey", "name": "Engineer Monkey", "cost": 350,
+                  "abilities": [ { "id": "AbilityModel_Overclock", "name": "Overclock", "cooldownSec": 45, "target": "tower",
+                                   "startCooldownFraction": 0.3333333333333333 } ] }
+              ]
+            }
+            """);
+        var placed = rig.Run("place_tower", """{"towerType":"Engineer Monkey","at":{"x":-100,"y":20}}""");
+        Assert.True(placed.Ok, placed.Raw);
+        var eng = (int)placed.Result!["towerId"]!;
+        Assert.True(rig.Run("start_round", "{}").Ok);
+        rig.Step(40);
+        Assert.Equal("Level Up", (string?)rig.Observe("screen").Body["screen"]!["popup"]!["title"]);
+        var before = (double)Ability(rig, eng)["cooldownRemainingSec"]!;
+
+        rig.Step(60 * 5);
+
+        Assert.Equal(before, (double)Ability(rig, eng)["cooldownRemainingSec"]!);
     }
 
     [Fact]

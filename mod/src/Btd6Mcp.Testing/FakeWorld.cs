@@ -189,7 +189,8 @@ public sealed class FakeWorld : IGameWorld
             m.RoundLeft -= m.Fast ? 3 : 1;
             if (m.RoundLeft <= 0) EndRound(m);
         }
-        // Cooldowns tick only while a Round runs, and not while a popup pauses it (live, 58.2).
+        // Cooldowns tick only while a Round runs (live, 58.2), and not while a popup pauses the
+        // Match (inferred from the pause, not observed live).
         if (_match is { Running: true } && _popup is not { PausesMatch: true })
             foreach (var t in _towers.Values)
                 foreach (var k in t.Cooldown.Keys.ToList())
@@ -916,7 +917,8 @@ public sealed class FakeWorld : IGameWorld
     private Tower AddTower(string type, int[] tiers, WorldPosition at, double invested)
     {
         var t = new Tower { Id = _nextTower++, Type = type, Tiers = tiers, At = at, Invested = invested };
-        // A Tower bought in the Match starts its Abilities cooling down (live, 58.2: Overclock).
+        // A Tower bought in the Match starts an Ability cooling down only when its spec says so
+        // (live, 58.2: Overclock, a third of its cooldown; per model in the game).
         foreach (var a in AbilitiesOf(t))
             t.Cooldown[a.Id] = a.CooldownSec * a.StartCooldownFraction;
         _towers[t.Id] = t;

@@ -188,10 +188,13 @@ public sealed class AbilitySpec
     public double CooldownSec { get; set; } = 30;
 
     /// <summary>
-    /// The share of <see cref="CooldownSec"/> a Tower bought in the Match starts cooling down with.
-    /// Live, 58.2: a freshly bought Overclock (45 s) was cooling down for 14.9 s, about a third.
+    /// The share of <see cref="CooldownSec"/> a Tower bought in the Match starts cooling down with;
+    /// 0 (ready at once) unless a spec names one. Per model in the game (the interop has
+    /// <c>AbilityModel.startOffCooldown</c>, and <c>resetCooldownOnTierUpgrade</c>), and observed
+    /// only once: live, 58.2, a freshly bought Overclock (45 s) was cooling down for 14.9 s, about a
+    /// third. Whether a third holds for any other Ability is unverified.
     /// </summary>
-    public double StartCooldownFraction { get; set; } = 1.0 / 3;
+    public double StartCooldownFraction { get; set; }
 
     /// <summary>Its Ability Target: one of <see cref="AbilityTargets"/>.</summary>
     public string Target { get; set; } = AbilityTargets.None;

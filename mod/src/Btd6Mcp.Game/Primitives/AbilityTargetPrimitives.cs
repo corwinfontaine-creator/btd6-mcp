@@ -163,9 +163,10 @@ public sealed partial class GameWorld
     /// <c>TapTowerAbilityBehavior.selectedTower</c> (Overclock, Ultraboost) of the Ability's own
     /// behaviour, reached through <c>Ability.createdBehaviors</c>. Null when there is none or anything
     /// fails. Proven live (58.2): Overclock's behaviour is there with <c>selectedTower</c> set to the
-    /// Tower clicked, and that Tower is then <c>mutatedWith</c> "Overclock". Ability behaviours are
-    /// not root objects, so <c>Simulation.factory.Get&lt;TapTowerAbilityBehavior&gt;()</c> is empty
-    /// (and asking the factory for a behaviour type preceded two game crashes).
+    /// Tower clicked, and that Tower is then <c>mutatedWith</c> "Overclock". Behaviour types have no
+    /// factory of their own (<c>RootObjectTypeInfoNoFactory</c>, static read), so
+    /// <c>Simulation.factory.Get&lt;TapTowerAbilityBehavior&gt;()</c> returned empty, and asking the
+    /// factory for a behaviour type preceded two game crashes.
     /// </summary>
     private static int? SelectedTargetOf(int towerId, string abilityId)
     {

@@ -168,7 +168,7 @@ async function abilities(client: Client): Promise<[number, number, number]> {
   const found = await towerWithTargetedAbility(client);
   const druid = placed['Druid'];
   if (!found || druid === undefined) {
-    skipped += 4;
+    skipped += 11; // every check below: get_tower (2), steps 4 to 7 (9)
     console.log('\n  (skipped: no Tower with an Ability that needs a Tower, or no Druid, is on the board; the prices are above)');
     await step('quit_to_menu');
     return [passed, failed, skipped];
@@ -182,7 +182,7 @@ async function abilities(client: Client): Promise<[number, number, number]> {
 
   const ready = async () =>
     ((await call(client, 'get_tower', { tower: eng })).structuredContent?.data?.tower?.abilities ?? []).find((x: any) => x.id === found.ability.id)?.ready;
-  // A freshly bought Ability starts cooling down, and its cooldown ticks only while a Round runs
+  // A freshly bought Overclock starts cooling down (per model: AbilityModel.startOffCooldown), and its cooldown ticks only while a Round runs
   // (live, 58.2). Keep a Round running until it is ready (Deflation: 150 lives, no income).
   const waitReady = async (why: string) => {
     for (let i = 0; i < 36; i++) {
@@ -196,7 +196,7 @@ async function abilities(client: Client): Promise<[number, number, number]> {
     return false;
   };
   if (!(await waitReady('for the target checks'))) {
-    skipped += 4;
+    skipped += 9; // the checks of steps 4 (2), 5 (4), 6 (2) and 7 (1)
     console.log(`\n  (skipped: ${name} did not cool down within 3 minutes of Rounds; the target checks stay unverified)`);
     await step('quit_to_menu');
     return [passed, failed, skipped];
