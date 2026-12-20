@@ -144,3 +144,14 @@ It is red on `ok: false` / `invalid_placement`, and green on `ok: true` with the
 
 - H2's first prediction (the Totem following the mouse), H4, and whether Sandbox spends Powers (H3) all need the commit fixed first, or a pointer the user moves.
 - Read-back for each Power once a commit works: the Totem in the Tower list; Track Powers through `PowerManager.powerPlaceHistory` or the projectile list; Cash for Cash Drop; a rate change for Monkey Boost.
+
+## 8. What the fix built (not yet run live)
+
+On `fix/powers`, protocol 1.10. Nothing below is proven live; `pnpm conformance:live powers` (with `try-unproven`) is the check, and research 07 records the result.
+
+- **One capability per input class.** `PowerInputs` (Core) maps each Power to `instant`, `track` or `placement` (§3), each its own `prim.PrimePower.<class>`. All three stay degraded (`PowerInputs.Unproven`) until a live run proves them; `prim.PrimePower.other` (unmapped Powers) is always degraded. GameWorld refuses a prime whose `PowerModel.tower` disagrees with the class.
+- **H1, instant and track.** The commit is the game's own `InputManager.CursorUp()`, with `cursorPositionWorld` at the target and `cursorInWorld` set. `PrimePower` sets `ignoreFirstUp` (the `+0x12C` byte of §2.1 by a reading of `CursorUp`'s first guard, Medium), which makes the first `CursorUp` in a mode the swallowed release of the button press, so the click is a second call. Nothing calls `ActivatePower`, `CheckAndConsumePower` or `powerManager` (banned). Risk: `CursorUp`'s guard also calls `CancelAllPlacementActions` when unnamed flags (`+0x68`/`+0x6A`/`+0x6B`) are set and `InGame.HitScene` misses.
+- **H2, placement.** `PlaceGhostAt` (the ghost half of PR #7's `PlaceGhost`, now shared): `entityPositionWorld` at the target, `lastValidPosition` cleared, `TryPlace()`.
+- **H3, accounting.** Acceptance no longer needs the Profile to drop: GameWorld accepts on the Match's own `PowerInventory.GetPowerInventoryCount`/`Remaining`, the Profile's count, or (placement) a new Tower; `use_power` reports `consumed: 0` or `1`. FakeWorld believes Sandbox leaves the Profile as it was.
+- **H4, priming.** A prime that does not take within 60 frames is cleared with `ExitPowerMode` (which clears `powerButton` and `powerModel`, High) and refused `ui_changed`, naming the pointer; `CancelPrime` clears a stored Power too.
+- **H5** is not modelled: an instant Power refused between Rounds answers `rejected_by_game`/`other` with the mode closed.
