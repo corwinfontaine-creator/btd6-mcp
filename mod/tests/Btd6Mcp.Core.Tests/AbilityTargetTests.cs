@@ -120,6 +120,7 @@ public class AbilityTargetTests
         Assert.Equal("invalid_target", (string?)r.Body["error"]!["details"]!["reason"]);
         Assert.Contains("The game refused Overclock on Tower #3", (string?)r.Body["error"]!["message"]);
         Assert.Equal("[1,2,5,6,7]", r.Body["error"]!["details"]!["validTargets"]!.ToJsonString());
+        Assert.Equal(1, (int)r.Body["error"]!["details"]!["tower"]!);
         Assert.Equal(new[] { "PrimeAbility", "Commit", "CancelPrime" }, rig.World.Actuated.Select(p => p.GetType().Name));
         Assert.True((bool)Ability(rig, 1)["ready"]!);
         Assert.DoesNotContain(rig.Journal.Since(0), e => e.Kind == "ability_cast");
