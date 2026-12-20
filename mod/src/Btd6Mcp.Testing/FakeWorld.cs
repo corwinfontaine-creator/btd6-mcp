@@ -334,7 +334,8 @@ public sealed class FakeWorld : IGameWorld
 
     private ProfileView Profile() => new(_mm, _kp, _xp, _ownedKnowledge.OrderBy(x => x).ToList(),
         _unlockedTowers.OrderBy(x => x).ToList(), _unlockedHeroes.OrderBy(x => x).ToList(), _spec.Profile.AccountFlagged,
-        SelectedHero);
+        // Like GameWorld, the Selected Hero is not read while Probe reports it degraded.
+        Probe().IsOk(CapabilityNames.SelectedHero) ? SelectedHero : null);
 
     private IReadOnlyList<NameEntry> Names(string kind) => kind switch
     {

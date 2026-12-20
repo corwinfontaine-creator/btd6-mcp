@@ -7,7 +7,7 @@ namespace Btd6Mcp.Core.Contract;
 
 /// <summary>
 /// Which lenses and primitives work in this game build, from <c>IGameWorld.Probe</c> (design §1.1).
-/// Keys: "lens.&lt;name&gt;" and "prim.&lt;Primitive&gt;[.&lt;variant&gt;]".
+/// Keys: "lens.&lt;name&gt;[.&lt;field&gt;]" and "prim.&lt;Primitive&gt;[.&lt;variant&gt;]".
 /// </summary>
 public sealed record Capabilities(IReadOnlyDictionary<string, CapabilityStatus> Entries)
 {
@@ -32,6 +32,12 @@ public static class CapabilityNames
 
     /// <summary>A shop's item and buy-button paths for one Purchase kind: <c>prim.PressButton.shop_&lt;kind&gt;</c>.</summary>
     public static string Shop(string kind) => "prim.PressButton.shop_" + kind;
+
+    /// <summary>
+    /// The profile lens's Selected Hero (<c>ProfileModel.primaryHero</c>), probed apart from the lens so
+    /// that losing it costs only <c>selectedHero</c> (and <c>choose_hero</c>'s stronger proof), not the Profile.
+    /// </summary>
+    public const string SelectedHero = "lens.profile.selected_hero";
 
     /// <summary>The hero select Screen's Hero tiles and select button.</summary>
     public const string HeroSelect = "prim.PressButton.hero_select";

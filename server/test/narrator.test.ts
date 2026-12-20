@@ -286,7 +286,7 @@ describe('choose_hero text', () => {
 
   it('says when only the select button closing confirmed it', async () => {
     expect(await run({ hero: 'Quincy', alreadySelected: false, confirmedBy: 'select_button_gone' })).toMatch(
-      /^Hero for new Matches: Quincy\. Only the select button closing confirmed it: the Profile could not be read\.( |$)/,
+      /^Hero for new Matches: Quincy\. Only the select button closing confirmed it: the Profile's Selected Hero could not be read\.( |$)/,
     );
   });
 });

@@ -313,7 +313,7 @@ function outcome(call: Call, env: Envelope, result: Result, prev: BoardView | un
       if (result.alreadySelected === true) return [`Hero for new Matches: ${hero}, already the Selected Hero.`];
       return [
         `Hero for new Matches: ${hero}.`,
-        result.confirmedBy === 'select_button_gone' ? 'Only the select button closing confirmed it: the Profile could not be read.' : '',
+        result.confirmedBy === 'select_button_gone' ? "Only the select button closing confirmed it: the Profile's Selected Hero could not be read." : '',
       ];
     }
     case 'dismiss_popup':

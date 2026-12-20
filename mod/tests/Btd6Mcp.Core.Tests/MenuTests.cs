@@ -258,6 +258,45 @@ public class MenuTests
         Assert.Equal("Quincy", (string?)rig.Observe("profile").Body["data"]!["profile"]!["selectedHero"]);
     }
 
+    private const string SelectedHeroDegraded =
+        "\"degraded\": { \"lens.profile.selected_hero\": \"ProfileModel.primaryHero not found\" }, \"screen\"";
+
+    [Fact]
+    public void Without_the_selected_hero_read_the_rest_of_the_profile_stays_readable()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", " + SelectedHeroDegraded));
+
+        var profile = rig.Observe("profile").Body["data"]!["profile"]!;
+
+        Assert.NotNull(profile["monkeyMoney"]);
+        Assert.Null((string?)profile["selectedHero"]);
+    }
+
+    [Fact]
+    public void Without_the_selected_hero_read_choose_hero_confirms_by_the_select_button_going_away()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"", SelectedHeroDegraded));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(new[] { "hero:Quincy", "/Canvas/HeroDetailsScreen/HeroSelectCosts/SelectHero" }, rig.World.Pressed);
+        Assert.Equal("Quincy", rig.World.SelectedHero);
+        Assert.Equal("select_button_gone", (string?)r.Result!["confirmedBy"]);
+    }
+
+    [Fact]
+    public void Without_the_selected_hero_read_a_hero_showing_no_select_button_is_not_claimed_as_selected()
+    {
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", " + SelectedHeroDegraded));
+
+        var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
+
+        Assert.Equal("wait_timeout", r.ErrorCode);
+        Assert.Contains("Select button", (string?)r.Body["error"]!["message"]);
+        Assert.Equal(new[] { "hero:Quincy" }, rig.World.Pressed);
+    }
+
     [Fact]
     public void Choose_hero_does_not_press_select_when_the_profile_already_has_the_hero_selected()
     {
@@ -289,7 +328,7 @@ public class MenuTests
     [Fact]
     public void Without_the_profile_lens_choose_hero_confirms_by_the_select_button_going_away()
     {
-        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"degraded\": { \"lens.profile\": \"ProfileModel.primaryHero not found\" }, \"screen\""));
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"degraded\": { \"lens.profile\": \"ProfileModel.monkeyMoney not found\" }, \"screen\""));
 
         var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
 
@@ -302,7 +341,7 @@ public class MenuTests
     [Fact]
     public void Without_the_profile_lens_a_hero_showing_no_select_button_is_not_claimed_as_selected()
     {
-        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", \"degraded\": { \"lens.profile\": \"ProfileModel.primaryHero not found\" }, \"screen\""));
+        var rig = new CoreRig(Menu.Replace("\"screen\"", "\"selectedHero\": \"Quincy\", \"degraded\": { \"lens.profile\": \"ProfileModel.monkeyMoney not found\" }, \"screen\""));
 
         var r = rig.Run("choose_hero", """{"hero":"Quincy"}""");
 

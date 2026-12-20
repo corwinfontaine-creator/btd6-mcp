@@ -291,9 +291,9 @@ internal static class MenuPlans
 
         // The Profile says which Hero is selected (live, 58.2: the select button goes inactive for the
         // selected Hero, and "Selected" is plain text, so the button cannot prove it). A degraded
-        // profile lens reads as null.
+        // profile lens, or a degraded Selected Hero read, leaves only the button.
         var profile = ctx.Observe(Lenses.Profile).Profile;
-        var profileReadable = profile is not null;
+        var profileReadable = profile is not null && ctx.World.Probe().IsOk(CapabilityNames.SelectedHero);
         if (profile?.SelectedHero == hero)
         {
             if (done) yield return new Step.Done(HeroChosen(hero, skin, alreadySelected: true, HeroConfirmedBy.Profile));
@@ -305,7 +305,7 @@ internal static class MenuPlans
         foreach (var s in ctx.WaitFor(new LensSet(new[] { Lenses.Ui }), o => HeroConfirmLabel(o) is not null, shown,
                      HeroPanelFrames, profileReadable
                          ? $"the Select button for {name}"
-                         : $"the Select button for {name}; the Profile cannot be read, so whether {name} already is the Selected Hero is unknown"))
+                         : $"the Select button for {name}; the Profile's Selected Hero cannot be read, so whether {name} already is the Selected Hero is unknown"))
             yield return s;
         var label = HeroConfirmLabel(shown.Value!)!;
         if (!IsLabel(label, UiPaths.HeroSelectLabel))
@@ -333,7 +333,7 @@ internal static class MenuPlans
         /// <summary>The Profile's Selected Hero is the Hero (<c>ProfileModel.primaryHero</c>).</summary>
         public const string Profile = "profile";
 
-        /// <summary>The Profile could not be read; the select button went away after the press. Weaker.</summary>
+        /// <summary>The Profile's Selected Hero could not be read; the select button went away after the press. Weaker.</summary>
         public const string SelectButtonGone = "select_button_gone";
     }
 
