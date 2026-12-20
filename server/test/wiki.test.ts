@@ -126,6 +126,19 @@ describe('read_wiki over FixtureWiki', () => {
 
 });
 
+describe('read_wiki with a heading used twice', () => {
+  it('reads the first and names the others by number', async () => {
+    h = await connect({ wiki: new FixtureWiki({ P: '==Tips==\nOne.\n==Hard==\nTwo.\n==Tips==\nThree.' }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'P', section: 'tips' } });
+    expect(textOf(result).split('\n').slice(0, 4)).toEqual([
+      'P, section 1 Tips: https://bloons.fandom.com/wiki/P#Tips',
+      '## Tips',
+      'One.',
+      'Section 3 has the same heading: read it by number.',
+    ]);
+  });
+});
+
 describe('read_wiki turns wikitext into plain text', () => {
   const read = async (wikitext: string) => {
     h = await connect({ wiki: new FixtureWiki({ Sample: `==Sample==\n${wikitext}` }) });
@@ -259,8 +272,20 @@ describe('read_wiki caps long answers', () => {
     const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Long' } });
     const text = textOf(result);
     expect(text.length).toBeLessThan(12_600);
-    expect(text).toContain('Lead cut at 12,000 characters.');
+    expect(text).toContain('Lead cut to keep this answer under 12,000 characters.');
     expect(text).toContain('\n1 Only\n');
+  });
+
+  it('keeps the whole outline answer under the cap, trimming a long section list with a note', async () => {
+    const headings = Array.from({ length: 400 }, (_, i) => `==Heading number ${i + 1}==\nText.`).join('\n');
+    h = await connect({ wiki: new FixtureWiki({ Huge: `${'x'.repeat(12_000)}\n${headings}` }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Huge' } });
+    const text = textOf(result);
+    expect(text.length).toBeLessThan(12_600);
+    expect(text).toContain('Lead cut to keep this answer under 12,000 characters.');
+    expect(text).toContain('\n1 Heading number 1\n');
+    expect(text).not.toContain('\n400 Heading number 400\n');
+    expect(text).toMatch(/\n\.\.\. and \d+ more sections, up to 400: read one by its number\.\n/);
   });
 });
 
@@ -289,8 +314,22 @@ describe('read_wiki errors name the next tool to call', () => {
       expect(textOf(result)).toBe(
         `Monkey Meadow/Strategies has no section "${section}". Call read_wiki with only the page to list its sections.`,
       );
-      expect(result.structuredContent).toMatchObject({ ok: false, error: { code: 'wiki_section_missing' } });
+      expect(result.structuredContent).toMatchObject({
+        ok: false,
+        error: { code: 'wiki_section_missing' },
+        title: 'Monkey Meadow/Strategies',
+        url: 'https://bloons.fandom.com/wiki/Monkey_Meadow/Strategies',
+        attribution: 'Bloons Wiki, CC BY-SA 3.0',
+      });
     }
+  });
+
+  it('section 0 is not a section number: the schema refuses it', async () => {
+    h = await connect({ wiki: new FixtureWiki({ 'Monkey Meadow/Strategies': MEADOW }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'Monkey Meadow/Strategies', section: 0 } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/section/);
+    expect(textOf(result)).not.toContain('has no section');
   });
 });
 

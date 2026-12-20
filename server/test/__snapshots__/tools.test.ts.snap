@@ -271,7 +271,7 @@ exports[`tool list > keeps the input schemas stable (snapshot) 1`] = `
           "anyOf": [
             {
               "maximum": 9007199254740991,
-              "minimum": 0,
+              "minimum": 1,
               "type": "integer",
             },
             {
