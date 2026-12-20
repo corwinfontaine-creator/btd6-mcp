@@ -95,7 +95,7 @@ Also confirmed in earlier runs the same day:
 
 Not yet verified live, and degraded until it is:
 - every Purchase kind, `continue_after_defeat`, and `choose_hero` end to end (its buttons are pinned above, so it is no longer degraded; `skin` still is);
-- Abilities that need a position;
+- Ability Targets: Tower (Overclock) pending the live step below; position degraded;
 - Powers and Insta Monkeys (prime, then commit);
 - Hero Panels;
 - recovery from a stuck menu.
@@ -106,3 +106,24 @@ Not yet verified live, and degraded until it is:
 - **The game answers Hero Panel reads for every Hero.** `GetGeraldoShopInventory` returned Geraldo's whole stock and `UpdateTsmThemeInfo` returned `ZephyrStance` for Quincy, who has neither (Geraldo was not even unlocked). `ZephyrStance` is the `TSMThemeZephyrSense` toggle of the `ZephyrSenseToggle` tower behaviour, not a Quincy control. The shop is now listed only for Geraldo, and selection-menu entries only for a Hero whose model names a theme of its own (`towerSelectionMenuThemeId`, not the default). That second gate is not yet verified live.
 - **`level_up` works for every Hero:** it bought Quincy 16 → 17 for 6,590 Cash.
 - **Ability ids are model names** (`AbilityModel_StormOfArrowsAbility`); `use_ability` now also returns the display name `get_tower` shows.
+
+## Ability Targets (2026-12-20, protocol 1.7, not yet run live)
+
+Live on 58.2, Overclock of an Engineer Monkey 0-4-0 was refused: `get_tower` said "needs at", and `use_ability` with `at` on a Druid's position was refused. The refusal came from the mod, before anything reached the game. A static read of the 58.2 interop (signatures and disassembly, kept off the repo, ADR 0006) showed why:
+
+- A targeted **Ability** is not fired by `UnityToSimulation.ActivateAbility`. Its button runs `AbilityButton.CheckAndActivateAbility(alty, inputManager)`, which asks `InGame.GetCustomInputAbility(im, alty, true)` for a `CustomInput` (for Overclock, `OverclockInput`) and calls `InputManager.PrimeCustomInput(ci)`. `CheckPrimes` enters the custom mode on the next `Update`.
+- The click runs `InputManager.CursorUp()`, which hands the cursor to `customInput.CursorUp(pos, inWorld)`. `OverclockInput.CursorUp` picks the Tower under the cursor (`GetSelection`), checks it against `OverclockCIData.validTowerIds` and the Paragon rule (a refusal shows the banned message and leaves the mode open), then commits with `ApplyCustomInputData(inputId, {objectIdValue = target})` and `ExitCustomMode()`.
+- So Overclock's **Ability Target** is a **Tower**, and the target check exists only in the UI; the sim does not repeat it.
+
+What the mod does now (`PrimeAbility`, then `Commit`, research §4 Q4): presses the Ability through `CheckAndActivateAbility` with any `AbilityButton` instance, then runs the custom-mode part of `CursorUp` with `cursorPositionWorld` set to the target (the target Tower's position for `onTower`). `CancelPrime` exits the mode. The tower lens reads the class with `GetCustomInputClass(true)`, as the button does, and the valid Tower Ids from `GetCustomInputData()` when it is `OverclockCIData`.
+
+**Unverified live**, to check with `pnpm conformance:live abilities` (Medium Deflation, an Engineer 0-4-0 and a Druid) and record here:
+- that an `AbilityButton` instance exists with no Tower selected, and that `CheckAndActivateAbility` reads nothing from `this` on its targeted branch (the disassembly touches `this` only when `ci` is null); if not, the receipt says `ui_changed` "no Ability button found";
+- that `CheckPrimes` enters the custom mode with no Tower selected;
+- that `customInput` is null after `ExitCustomMode`, so the base `OnValidPositionCursorUp` is not run after a successful click;
+- that `GetCustomInputData()` has no side effects outside the targeting mode;
+- which Tower a click at `at` selects: FakeWorld believes the nearest within 8 board units;
+- that a missed click leaves the mode open (`invalid_target`) and `CancelPrime` releases the input (a `place_tower` right after works);
+- whether the Druid shows the Overclock buff on screen.
+
+If the Overclock step fails, degrade `prim.PrimeAbility.tower` with the observed reason before release. Position Ability Targets (Darkshift, Mega Mine, Spirit Walk) use the same mechanism and stay degraded (`prim.PrimeAbility.position`) until one runs live; tower-then-position and multi-point ones (`RedeployInput`, `AmbushTechInput`, Carpet Bomb) are `other` and not mapped.

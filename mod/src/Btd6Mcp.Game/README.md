@@ -51,11 +51,12 @@ Hero Panel control ids: `level_up`, `spell:<CorvusSpellType>`, `shop:<Geraldo it
 | `Sell` | `TowerPrimitives.cs` | `SellTower(inputId, id)` | the Tower is gone after the action queue drains |
 | `SetTargeting` | `TowerPrimitives.cs` | `SetNextTowerTargetType(inputId, id, false)` repeated to reach the option, in `Def.targetTypes` order | the Tower reports that Targeting |
 | `SetTargetPoint` | `TowerPrimitives.cs` | `ApplyTargetTypeData(inputId, id, tower.TargetType, pos)` | the queue drains |
-| `ActivateAbility` | `TowerPrimitives.cs` | `ActivateAbility(inputId, ability.Id)` | the Ability is no longer ready |
+| `ActivateAbility` | `TowerPrimitives.cs` | `ActivateAbility(inputId, ability.Id)`, for an Ability with no Ability Target only | the Ability is no longer ready |
+| `PrimeAbility` | `AbilityTargetPrimitives.cs` | `AbilityButton.CheckAndActivateAbility(alty, im)` (any `AbilityButton` found by `Resources.FindObjectsOfTypeAll`), which runs the game's own checks and `PrimeCustomInput` | `inCustomMode`; refused at once when `customInput` stayed null |
 | `PanelControl` | `HeroPanelPrimitives.cs` | `PurchaseHeroLevelUp(inputId, id, callback)`; `ActivateCorvusSpell(inputId, spell.corvusSpellModel)`; `PerformTsmThemeAction(inputId, id, button, info)` (Geraldo items go through `Prime`/`Commit`, ADR 0004) | callback / drain / drain |
 | `Prime` | `PrimePrimitives.cs` | `InputManager.PrimePower(PowerButton, PowerModel)`, `PrimeInsta(StandardInstaTowerButton, TowerModel)`, `PrimeTowerShopItem(TowerBasedShopMenuItemUi, model)`, with the game's own button found by `Resources.FindObjectsOfTypeAll` | the input mode is entered |
-| `Commit` | `PrimePrimitives.cs` | `InputManager.cursorPositionWorld = pos`, then `TryPlace()` | the mode closed and the owned count went down by one |
-| `CancelPrime` | `PrimePrimitives.cs` | `ExitPowerMode` / `ExitInstaMode` / `ExitGeraldoItemMode`, else `CancelAllPlacementActions` | at once |
+| `Commit` | `PrimePrimitives.cs`, `AbilityTargetPrimitives.cs` | `InputManager.cursorPositionWorld = pos`, then `TryPlace()`. Ability prime: `cursorPositionWorld = pos` (the target Tower's position for `onTower`), `customInput.CursorUp(pos, true)`, then the game's own follow-up (`IsPositionValid` ? `OnValidPositionCursorUp` : `OnInvalidPositionCursorUp`) while `customInput` is set | the mode closed and the owned count went down by one. Ability prime: refused `invalid_target` at once when the mode stayed open; accepted once the Ability is no longer ready |
+| `CancelPrime` | `PrimePrimitives.cs` | `ExitPowerMode` / `ExitInstaMode` / `ExitGeraldoItemMode` / `ExitCustomMode`, else `CancelAllPlacementActions` | at once |
 | `StartRound` | `RoundPrimitives.cs` | `bridge.StartRound()` | `AreRoundsActive` |
 | `SetFastForward` | `RoundPrimitives.cs` | `TimeManager.FastForwardActive = on` | at once |
 | `SetAutoStart` | `RoundPrimitives.cs` | `bridge.SetAutoPlay(on)` | the queue drains |
@@ -89,7 +90,9 @@ Purchases (Monkey Knowledge, Heroes, upgrades, Power and Insta Monkey packs, the
 
 ## Capabilities that start degraded
 
-- `prim.ActivateAbility.at`: targeted Abilities need the game's `CustomInputData` for the position, which is not mapped (research §4 Q3-4). `ActivateAbility` also refuses an Ability whose `GetCustomInputClass` is set.
+- `prim.PrimeAbility.position`: position Ability Targets (Darkshift, Mega Mine, Spirit Walk) commit through the same `CursorUp` as Tower targets but have not run live (research 07).
+- `prim.PrimeAbility.other`: tower-then-position and multi-point Ability Targets (`RedeployInput`, `AmbushTechInput`, `SelectMultiPointInput`, `ParagonCarpetBombSelectMultiPoint`, unknown classes) are not mapped. `ActivateAbility` refuses any Ability whose `GetCustomInputClass(true)` is set.
+- `prim.PrimeAbility.tower` is ok when its members resolve, but is unverified live until `pnpm conformance:live abilities` passes (research 07).
 
 ## Not yet verified (for live conformance)
 
@@ -102,6 +105,7 @@ From research §4, plus what this implementation assumed:
 - **Q11** Which singletons are null during loading: the `screen` lens reports `loading` whenever `InGame.bridge` is null or `UI.isLoadingGame` is set.
 - **Q12** Whether `CreateTowerAt` with checks on can call back `false` for an occupied spot that `CanPlaceTowerAt` allowed (the receipt then says `other`).
 - **Q13** Whether Prime + `cursorPositionWorld` + `TryPlace()` commits at exactly that World Position, and consumes exactly one item. `CreatePlacementTower(pos)` is the alternative. The prime buttons are found with `Resources.FindObjectsOfTypeAll`; the Powers or Insta menu may need opening first (the receipt says `ui_changed`). Matching a Geraldo `TowerBasedShopMenuItemUi` by GameObject name is a guess.
+- **Ability Targets** (research 07, "Ability Targets"): that an `AbilityButton` instance exists with no Tower selected, and that `CheckAndActivateAbility` reads nothing from `this` on its targeted branch; that `CheckPrimes` enters the custom mode with no Tower selected; that `customInput` is null after `ExitCustomMode`; that `GetCustomInputData()` (read by the tower lens for `validTargets`) has no side effects outside the mode; which Tower a click at `at` selects (`GetSelection`'s radius). The receipt for `at` leaves `TowerId` null: the Plan then reports `at`, not the Tower the game buffed.
 - **Q15** `GetWorldFromPointer` affine fit on every map; the sample pixel scaling assumes `Screen.width/height` against the texture size.
 - **Q16** Mode ids. Only `CanGetFlagged()` gates (ADR 0005); it is read on menu Screens too, and fails closed (true) if it throws.
 - **Q18-21** UiPaths for buy buttons, the victory and defeat buttons, hero select; whether `PerformTsmThemeAction` with `UpdateTsmThemeInfo`'s entries drives Rosalia modes and stance toggles.

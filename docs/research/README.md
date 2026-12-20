@@ -72,7 +72,7 @@ Remaining differences that are not errors:
 - Upgrade with `bridge.UpgradeTower(inputId, id, path, 0, cb)` and `UpgradeTowerParagon(inputId, id, 0, cb)`. Get prices and permission from `TowerToSimulation.GetUpgradeCost(...)` or `towerManager.CanUpgradeTower(..., ref cost)`.
 - Sell with `bridge.SellTower(inputId, id)`. Read the refund from `OnTowerSold`.
 - Set targeting with `tower.SetTargetType(tt)`, where `tt` comes from `towerModel.targetTypes`.
-- Use abilities with `Ability.IsReady(false) && CanUseAbility()`, then `Activate(false)`. Targeted abilities use `bridge.ApplyAbilityCustomInputData`.
+- Use abilities with `Ability.IsReady(false) && CanUseAbility()`, then `Activate(false)`. Targeted abilities go through the game's own `CustomInput` (prime, then commit): the **Ability**'s button opens its targeting mode, and the click on the **Ability Target** commits it (corrected 2026-12-20, see Q4).
 - Start rounds with `bridge.StartRound()`. Fast-forward is the static `TimeManager.FastForwardActive`. Auto-start uses `bridge.SetAutoPlay(bool)`.
 - **Powers, Insta Monkeys and Geraldo items use the game's UI input modes:** `InputManager.PrimePower`, `PrimeInsta` and `PrimeTowerShopItem`, then a commit at a world position. This is the path where the game consumes owned powers and instas (`Btd6Player.ConsumeInstaTower`). Corvus uses `CorvusManager.CanSpellBeCast`/`CastSpell`, or clicks on the spellbook UI.
 - **Menus and game flow:**
@@ -118,6 +118,7 @@ These can only be answered once MelonLoader has generated `<GAME>/MelonLoader/Il
 2. The 4th argument of `UnityToSimulation.UpgradeTower` and the 3rd of `UpgradeTowerParagon`, both always `0` in the sources. Also the `bool` in `GetAllAbilities(inputId, bool)`. Source docs: 02, 06.
 3. Whether a bridge-level targeting method exists (`UnityToSimulation.SetTargetType`/`ChangeTargetType`), and the API for target points on Mortar, Dartling and similar towers. Source doc: 02.
 4. The signature of `bridge.ActivateAbility`, and whether a bridge `CastCorvusSpell` exists. Source docs: 02, 03.
+   **Answered (2026-12-20, 58.2 interop, signatures and disassembly read statically):** `UnityToSimulation.ActivateAbility(int inputId, ObjectId abilityId)` is the only overload. An **Ability** that needs an **Ability Target** goes through the UI's `CustomInput` instead: `AbilityButton.CheckAndActivateAbility` primes it (`InputManager.PrimeCustomInput`), and the input's `CursorUp` commits through `ApplyAbilityCustomInputData`, which the sim runs without checking the target again. The mod does not call that directly; it is banned (§5). Overclock's target is a **Tower** (`objectIdValue`), not a position. No `CastCorvusSpell` was looked for in this pass.
 5. `UI.LoadGame` bools 4 and 5, `LoadGameEnumerator` bool 6, and `SetupNormalGame`'s second argument. Whether `ModeScreen.OnModeSelected` still exists. `InGame.Restart` vs `RunRestart`. Source doc: 04.
 6. Whether a public sell-value getter exists, or whether we must use `worth × sellMultiplier`. Whether a single placement-cost-with-discounts helper exists, or whether we port CopyPasteTowers' math. Source doc: 02.
 7. Profile field names: the `powersData[name]` count (`Quantity`?), the profile `InstaTowerModel` namespace and its tiers and quantity fields, and hero `xp` on `Simulation.Towers.Behaviors.Hero`. Source docs: 03, 04.
@@ -168,6 +169,7 @@ These can only be answered once MelonLoader has generated `<GAME>/MelonLoader/Il
   - `bridge.SetRound` and `spawner.SetRound`, `SpawnBloons`.
   - `TowerManager.CreateTower`, and `CreateTowerAt` with `ignore*Checks: true` or a `costOverride`.
   - `IsImmediateMode`, `Ability.Activate(true)`, `Hero.UpgradeToLevel` and `Hero.AddXp`.
+  - `ApplyAbilityCustomInputData`, `SetAbilityCustomInputData`, `AbilityToSimulation.ApplyCustomInputData` and writing `objectIdValue`: the mod never builds **Ability Target** data; only the game's `CustomInput.CursorUp` does, after its own valid-target and Paragon checks.
   - Writing `ParagonTower.investmentInfo`.
   - `simulation.powerManager.Activate(...)`, which hands out free powers.
   - `bridge.ContinueFromCheckpoint`/`ExecuteContinueFromCheckpoint`, which take the cost as an argument.
