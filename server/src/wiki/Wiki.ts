@@ -56,13 +56,33 @@ export interface WikiPageText {
 
 const HEADING = /^(={2,6})\s*(.+?)\s*\1\s*$/;
 
+/** Where a heading is not a heading: inside a comment or a <pre>, <nowiki>, <syntaxhighlight> or <source> block. */
+const VERBATIM = /<!--|-->|<(\/?)(pre|nowiki|syntaxhighlight|source)\b[^>]*?(\/?)>/gi;
+
+/** What still has to close after `line`, given what was open before it: "-->", a tag name, or nothing. */
+function stillOpen(line: string, open: string | undefined): string | undefined {
+  let now = open;
+  for (const m of line.matchAll(VERBATIM)) {
+    const [token, closing, tag, selfClosing] = m;
+    if (now === undefined) {
+      if (token === '<!--') now = '-->';
+      else if (tag && !closing && !selfClosing) now = tag.toLowerCase();
+    } else if (now === '-->' ? token === '-->' : closing && tag?.toLowerCase() === now) {
+      now = undefined;
+    }
+  }
+  return now;
+}
+
 /** Splits wikitext the way MediaWiki numbers sections: the lead is 0, then each heading in order from 1. */
 export function splitSections(wikitext: string): Array<WikiSection & { text: string }> {
   const parts: Array<WikiSection & { text: string }> = [{ index: 0, heading: '', level: 1, text: '' }];
+  let open: string | undefined;
   for (const line of wikitext.split('\n')) {
-    const m = HEADING.exec(line);
+    const m = open === undefined ? HEADING.exec(line) : null;
     if (m) parts.push({ index: parts.length, heading: m[2]!, level: m[1]!.length, text: `${line}\n` });
     else parts[parts.length - 1]!.text += `${line}\n`;
+    open = stillOpen(line, open);
   }
   return parts;
 }

@@ -203,6 +203,26 @@ describe('read_wiki turns wikitext into plain text', () => {
       ].join('\n'),
     );
   });
+
+  it('keeps a piped link inside a template argument, and positional arguments that contain "="', async () => {
+    const text = await read(['Use {{Link|[[Dart Monkey|darts]]}} now.', '{{Note|text with x=1 inside}}', '{{Note|name=hidden}}'].join('\n'));
+    expect(text).toBe(['Use darts now.', 'text with x=1 inside'].join('\n'));
+  });
+
+  it('decodes decimal and hex entities and leaves invalid ones as they are', async () => {
+    const text = await read("a &#99999999; b &#x27;c&#x27; &#39;d&#39; &bogus; &#xZZ;");
+    expect(text).toBe("a &#99999999; b 'c' 'd' &bogus; &#xZZ;");
+  });
+
+  it('drops interlanguage links and shows a pipe-trick link as its title without the parenthesis', async () => {
+    const text = await read(['Pick [[Quincy (BTD6)|]] or [[Tower:Sniper Monkey|]] now.[[es:Dart Monkey]][[pt-br:Dart Monkey]]', 'Keep [[C.H.I.M.P.S.]].'].join('\n'));
+    expect(text).toBe(['Pick Quincy or Sniper Monkey now.', 'Keep C.H.I.M.P.S..'].join('\n'));
+  });
+
+  it('keeps {{!}} as a bar and numbers ordered list items', async () => {
+    const text = await read(['{|', '| a {{!}} b', '|}', '{{Cash|1{{!}}2}}', '# a', '## a.a', '## a.b', '# b', 'Then.', '# again'].join('\n'));
+    expect(text).toBe(['a | b', '1|2', '1. a', '  1. a.a', '  2. a.b', '2. b', 'Then.', '1. again'].join('\n'));
+  });
 });
 
 
@@ -241,6 +261,14 @@ describe('read_wiki caps long answers', () => {
     expect(text.length).toBeLessThan(12_600);
     expect(text).toContain('Lead cut at 12,000 characters.');
     expect(text).toContain('\n1 Only\n');
+  });
+});
+
+describe('FixtureWiki numbers sections the way MediaWiki does', () => {
+  it('ignores headings inside <pre>, <nowiki> and comments', async () => {
+    h = await connect({ wiki: new FixtureWiki({ P: 'lead\n<pre>\n== no ==\n</pre>\n<!--\n== nor ==\n-->\n<nowiki>\n== nope ==\n</nowiki>\n== yes ==\nText.' }) });
+    const result = await h.client.callTool({ name: 'read_wiki', arguments: { page: 'P' } });
+    expect(textOf(result)).toContain('Sections (read one with read_wiki and its number or heading):\n1 yes\nSource:');
   });
 });
 
