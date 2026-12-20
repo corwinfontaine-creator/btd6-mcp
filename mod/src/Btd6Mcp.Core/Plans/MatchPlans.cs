@@ -313,6 +313,10 @@ internal static class MatchPlans
         }
 
         ctx.Require(CapabilityNames.PrimeAbility(a.Target));
+        if (a.Target == AbilityTargets.Tower && onTower is null && at is null)
+            throw Errors.Rejected(RejectionReasons.Other,
+                $"{a.Name} needs a Tower: pass onTower" + (a.ValidTargets is { Count: > 0 } v ? $" (valid: {string.Join(", ", v.Select(t => "#" + t))})." : "."),
+                ValidTargets(a));
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.PrimeAbility(id, a.Id, a.Target)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.Other, $"The game refused to press {a.Name}.");
@@ -320,7 +324,7 @@ internal static class MatchPlans
         foreach (var s in ctx.WaitReceipt(ctx.Actuate(new Primitive.Commit(at ?? new WorldPosition(0, 0), onTower)), receipt)) yield return s;
         if (receipt.Value!.Status == ReceiptStatus.Rejected)
             throw Errors.Rejected(receipt.Value.Reason ?? RejectionReasons.InvalidTarget,
-                $"The game refused {a.Name} on Tower #{onTower}.");
+                $"The game refused {a.Name} " + (onTower is int t ? $"on Tower #{t}." : $"at {Show(at!)}."), ValidTargets(a));
         ctx.PrimeClosed();
 
         var result = new JsonObject { ["tower"] = id, ["ability"] = a.Id, ["name"] = a.Name };
@@ -330,6 +334,22 @@ internal static class MatchPlans
     }
 
     private static string ProbeName(string primitive) => "prim." + primitive;
+
+    /// <summary><c>details.validTargets</c> when the tower lens listed them, for the caller's next try.</summary>
+    private static JsonObject ValidTargets(AbilityView a)
+    {
+        var details = new JsonObject();
+        if (a.ValidTargets is { } v)
+        {
+            var ids = new JsonArray();
+            foreach (var t in v) ids.Add(t);
+            details["validTargets"] = ids;
+        }
+        return details;
+    }
+
+    private static string Show(WorldPosition p) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"({p.X:0.##}, {p.Y:0.##})");
 
     // ---------------- hero_panel ----------------
 

@@ -83,4 +83,59 @@ public class AbilityTargetTests
         var cast = Assert.Single(rig.Journal.Since(0), e => e.Kind == "ability_cast");
         Assert.Equal(2, (int)cast.Data!["target"]!);
     }
+
+    [Fact]
+    public void Overclock_at_the_druids_position_is_the_click_on_the_druid()
+    {
+        // The live failure case (58.2): Claude passed the Druid's position.
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"at":{"x":40,"y":20}}""");
+
+        Assert.True(r.Ok, r.Raw);
+        Assert.Equal(2, (int)r.Result!["onTower"]!);
+        Assert.Equal(new[] { "PrimeAbility", "Commit" }, rig.World.Actuated.Select(p => p.GetType().Name));
+    }
+
+    [Fact]
+    public void Overclock_with_no_target_is_refused_with_the_valid_towers_and_nothing_pressed()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1}""");
+
+        Assert.Equal("rejected_by_game", r.ErrorCode);
+        Assert.Contains("needs a Tower: pass onTower (valid: #1, #2, #5, #6, #7)", (string?)r.Body["error"]!["message"]);
+        Assert.Equal("[1,2,5,6,7]", r.Body["error"]!["details"]!["validTargets"]!.ToJsonString());
+        Assert.Empty(rig.World.Actuated);
+    }
+
+    [Fact]
+    public void Overclock_on_a_banned_tower_is_invalid_target_and_the_mode_is_cancelled()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"onTower":3}""");
+
+        Assert.Equal("invalid_target", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Contains("The game refused Overclock on Tower #3", (string?)r.Body["error"]!["message"]);
+        Assert.Equal("[1,2,5,6,7]", r.Body["error"]!["details"]!["validTargets"]!.ToJsonString());
+        Assert.Equal(new[] { "PrimeAbility", "Commit", "CancelPrime" }, rig.World.Actuated.Select(p => p.GetType().Name));
+        Assert.True((bool)Ability(rig, 1)["ready"]!);
+        Assert.DoesNotContain(rig.Journal.Since(0), e => e.Kind == "ability_cast");
+    }
+
+    [Fact]
+    public void Overclock_on_empty_grass_is_invalid_target_and_the_ability_stays_ready()
+    {
+        var rig = Rig();
+
+        var r = rig.Run("use_ability", """{"tower":1,"at":{"x":0,"y":-100}}""");
+
+        Assert.Equal("invalid_target", (string?)r.Body["error"]!["details"]!["reason"]);
+        Assert.Contains("The game refused Overclock at (0, -100)", (string?)r.Body["error"]!["message"]);
+        Assert.Equal("CancelPrime", rig.World.Actuated.Last().GetType().Name);
+        Assert.True((bool)Ability(rig, 1)["ready"]!);
+        Assert.True(rig.Run("place_tower", """{"towerType":"Druid","at":{"x":0,"y":-100}}""").Ok);
+    }
 }
